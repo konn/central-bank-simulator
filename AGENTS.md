@@ -28,13 +28,13 @@ Package `central-bank-simulator`, the pure core, under `src/CentralBank`:
 
 - `Economy.State`, `Economy.Params`, `Economy.Dynamics`: the state vector and integrator, the coefficients and calibration, and the behavioural equations
 - `Economy`: the economy as an `MSF`, and the defeat conditions
-- `Fiscal`: who decides fiscal policy. Independent governments grant relief at random; a consolidated government obeys the player
+- `Fiscal`: who decides fiscal policy. Independent governments grant relief at random and can lose elections to other parties; a consolidated government obeys the player
 - `Disturbance`, `Random`: supply shocks, fluctuations, incidents, and seeded random streams
 - `Simulation`: closes the loop between all of the above and the player's actions
 - `Scenarios`: the focal situations of §6 as controlled experiments
 - `Countries`: the same situations as countries to govern in the sandbox
 - `Report`: the published statistics and the news, which are all that the UI may show
-- `Game`: meetings, approvals and the passage of time, including the years before the player takes office
+- `Game`: meetings, approvals, terms of office and the passage of time, including the years before the player takes office
 - `Stepping`: the only module that may import dunai's `InternalCore`
 
 Package `central-bank-web`, the browser UI, under `src/CentralBank/Web`:
@@ -48,7 +48,7 @@ Package `central-bank-web`, the browser UI, under `src/CentralBank/Web`:
 - `View.Words`, `View.Glossary`: Japanese text and the explanations of terms
 - `static/`: page, styles, the Wasm loader, and `sound.mjs`, which turns the `data-*` attributes of `<main>` into sounds
 
-`cabal run central-bank-simulator -- situations|incidents|levers|governance|survival` reproduces the numbers in `docs/DESIGN.md` §6. After changing an equation or coefficient, run it and update the tables.
+`cabal run central-bank-simulator -- situations|incidents|levers|parties|governance|survival` reproduces the numbers in `docs/DESIGN.md` §6. After changing an equation or coefficient, run it and update the tables.
 
 ## Architecture rules
 

@@ -10,6 +10,13 @@ module CentralBank.Fiscal
   , moderate
   , fiscal
 
+    -- * Changes of government
+  , Party (..)
+  , Platform (..)
+  , platformOf
+  , turnoverProbability
+  , successors
+
     -- * The yearly budget of an independent government
   , reliefProbability
   , Relief (..)
@@ -26,6 +33,7 @@ import System.Random.SplitMix (SMGen, nextDouble)
 import CentralBank.Economy
 import CentralBank.Economy.Dynamics
 import CentralBank.Economy.Params
+import CentralBank.Random (Streams (..))
 
 data Authority
   = -- | The government makes up its own mind; the player's fiscal wishes are ignored.
@@ -48,6 +56,8 @@ data Temperament = Temperament
     -- ^ Probability that relief is a cash payment rather than a tax cut.
   , rescueZeal :: !Double
     -- ^ \(\iota\)
+  , spendingGoal :: !(Maybe Double)
+    -- ^ \(g_{\mathrm{goal}}\): where spending is headed, if anywhere.
   }
   deriving (Show, Eq, Generic)
   deriving anyclass (NFData)
@@ -61,7 +71,109 @@ moderate =
     , generosity = 1
     , cashPreference = 0.5
     , rescueZeal = 1
+    , spendingGoal = Nothing
     }
+
+-- | Who can run an independent government.
+data Party
+  = Centrists
+  | -- | Insist on a small deficit.
+    Austerians
+  | -- | Spend more.
+    Builders
+  | -- | Cut taxes and support private investment.
+    TaxCutters
+  | -- | Tax incomes and investment, and pay benefits.
+    Levellers
+  deriving (Show, Eq, Ord, Enum, Bounded, Generic)
+  deriving anyclass (NFData)
+
+-- | What a party does once it is in power.
+data Platform = Platform
+  { temperament :: !Temperament
+  , taxShift :: !Double
+    -- ^ Relative to the normal tax rate.
+  , investmentPolicy :: !Double
+    -- ^ See 'investmentSupport'.
+  }
+  deriving (Show, Eq, Generic)
+  deriving anyclass (NFData)
+
+platformOf :: Party -> Platform
+platformOf = \case
+  Centrists ->
+    Platform
+      { temperament = moderate{spendingGoal = Just normalSpendingShare}
+      , taxShift = 0
+      , investmentPolicy = 0
+      }
+  Austerians ->
+    Platform
+      { temperament =
+          moderate
+            { austerity = 0.15
+            , targetDeficit = 0.015
+            , generosity = 0.2
+            , rescueZeal = 0.5
+            }
+      , taxShift = 0.01
+      , investmentPolicy = 0
+      }
+  Builders ->
+    Platform
+      { temperament = moderate{spendingGoal = Just 0.215, generosity = 2}
+      , taxShift = 0
+      , investmentPolicy = 0.02
+      }
+  TaxCutters ->
+    Platform
+      { temperament = moderate{spendingGoal = Just 0.195, cashPreference = 0.1}
+      , taxShift = -0.015
+      , investmentPolicy = 0.03
+      }
+  Levellers ->
+    Platform
+      { temperament =
+          moderate
+            { spendingGoal = Just 0.215
+            , generosity = 1.5
+            , cashPreference = 1
+            , rescueZeal = 0.5
+            }
+      , taxShift = 0.015
+      , investmentPolicy = -0.02
+      }
+
+{- | Probability that the government falls in this year's vote.
+
+It rises with social unrest, unemployment and inflation (docs/DESIGN.md §5.6).
+-}
+turnoverProbability :: Snapshot -> Double
+turnoverProbability x =
+  min 0.9 $
+    0.08
+      + 1.5 * unrest x
+      + 2 * joblessness x
+      + 2 * dearness x
+
+{- | Who may come next, with their relative chances. Voters who lack work want the
+state to spend, and voters who suffer from inflation want it to save.
+-}
+successors :: Party -> Snapshot -> [(Party, Double)]
+successors current x =
+  [(party, appeal party) | party <- [minBound .. maxBound], party /= current]
+  where
+    appeal = \case
+      Centrists -> 1
+      Austerians -> 1 + 50 * dearness x
+      Builders -> 1 + 20 * joblessness x
+      TaxCutters -> 1
+      Levellers -> 1 + 10 * joblessness x
+
+-- | Unemployment beyond the normal rate, and inflation beyond what voters tolerate.
+joblessness, dearness :: Snapshot -> Double
+joblessness x = max 0 (unemployment x - (1 - normalEmployment))
+dearness x = max 0 (x.flow.inflation - 0.04)
 
 data ReliefKind = CashPayment | TaxCut
   deriving (Show, Eq, Ord, Enum, Bounded, Generic)
@@ -91,23 +203,29 @@ reliefProbability mind x =
             - 5 * max 0 (x.flow.inflation - 0.04)
         )
 
-{- | Turn what is known about the economy into fiscal policy.
+{- | Turn what is known about the economy into fiscal policy, and tell who governs.
 
 The snapshot is the previous one: the government cannot react within an instant.
 -}
 fiscal
   :: Authority
+  -> Double
+  -- ^ Scales the probability of a change of government.
   -> Calibration
-  -> SMGen
-  -> MSF Identity (Maybe Snapshot, FiscalInput) FiscalInput
-fiscal ConsolidatedGovernment _ _ = arr snd
-fiscal (IndependentGovernment mind) cal gen0 =
+  -> Streams
+  -> MSF Identity (Maybe Snapshot, FiscalInput) (FiscalInput, Maybe Party)
+fiscal ConsolidatedGovernment _ _ _ = arr (\(_, wishes) -> (wishes, Nothing))
+fiscal (IndependentGovernment mind) turnover cal gens =
   mealy
     step
     ( Office
-        { spending = normalSpendingShare
+        { party = if mind.austerity > 0 then Austerians else Centrists
+        , platform =
+            Platform{temperament = mind, taxShift = 0, investmentPolicy = 0}
+        , spending = normalSpendingShare
         , measures = []
-        , gen = gen0
+        , budgetLuck = gens.budgetStream
+        , votingLuck = gens.politicsStream
         , tick = 0
         }
     )
@@ -115,52 +233,88 @@ fiscal (IndependentGovernment mind) cal gen0 =
     step (Nothing, _) office = (enact office, office{tick = office.tick + 1})
     step (Just seen, _) office = (enact updated, updated)
       where
-        updated =
-          (if isBudgetDay then budget mind seen else id)
-            office
-              { spending =
-                  office.spending
-                    + timeStep * spendingDrift mind office.spending seen
-              , measures = [m | m <- office.measures, m.expires > seen.time]
-              , tick = office.tick + 1
-              }
-        isBudgetDay = office.tick `mod` stepsPerYear == 0
+        updated = budgeted (elected (settled office))
+        settled x =
+          x
+            { spending =
+                x.spending
+                  + timeStep
+                    * spendingDrift x.platform.temperament x.spending seen
+            , measures = [m | m <- x.measures, m.expires > seen.time]
+            , tick = x.tick + 1
+            }
+        budgeted = if dayOfYear == 0 then budget seen else id
+        -- Whoever governs when the player takes office was there before.
+        elected
+          | dayOfYear == stepsPerYear `div` 2 && seen.time >= 0 =
+              vote turnover seen
+          | otherwise = id
+        dayOfYear = office.tick `mod` stepsPerYear
     enact office =
-      FiscalInput
-        { spendingShare = office.spending
-        , taxRate = max 0 (cal.normalTaxRate - total TaxCut)
-        , workerRelief = 0.8 * total CashPayment
-        , ownerRelief = 0.2 * total CashPayment
-        , bankSupport = mind.rescueZeal
-        }
+      ( FiscalInput
+          { spendingShare = office.spending
+          , taxRate =
+              max
+                0
+                (cal.normalTaxRate + office.platform.taxShift - total TaxCut)
+          , workerRelief = 0.8 * total CashPayment
+          , ownerRelief = 0.2 * total CashPayment
+          , bankSupport = office.platform.temperament.rescueZeal
+          , investmentSupport = office.platform.investmentPolicy
+          }
+      , Just office.party
+      )
       where
         total k = sum [m.size | m <- office.measures, m.kind == k]
 
 data Office = Office
-  { spending :: !Double
+  { party :: !Party
+  , platform :: !Platform
+  , spending :: !Double
   , measures :: ![Relief]
-  , gen :: !SMGen
+  , budgetLuck, votingLuck :: !SMGen
   , tick :: !Int
   }
 
+{- | Decide whether the government stays in power. Always draws the same amount of
+randomness. Relief that has been granted already stays in force.
+-}
+vote :: Double -> Snapshot -> Office -> Office
+vote turnover seen office
+  | luck < turnover * turnoverProbability seen =
+      decided{party = winner, platform = platformOf winner}
+  | otherwise = decided
+  where
+    (luck, g1) = nextDouble office.votingLuck
+    (swing, g2) = nextDouble g1
+    decided = office{votingLuck = g2}
+    candidates = successors office.party seen
+    winner = pick (swing * sum (map snd candidates)) candidates
+    pick rest = \case
+      (party, weight) : others
+        | rest < weight || null others -> party
+        | otherwise -> pick (rest - weight) others
+      [] -> office.party
+
 -- | Decide on relief. Always draws the same amount of randomness.
-budget :: Temperament -> Snapshot -> Office -> Office
-budget mind seen office
+budget :: Snapshot -> Office -> Office
+budget seen office
   | luck < reliefProbability mind seen =
       decided{measures = relief : office.measures}
   | otherwise = decided
   where
-    (luck, g1) = nextDouble office.gen
+    (luck, g1) = nextDouble office.budgetLuck
     (taste, g2) = nextDouble g1
     (ambition, g3) = nextDouble g2
-    decided = office{gen = g3}
+    decided = office{budgetLuck = g3}
+    mind = office.platform.temperament
     size = 0.005 + 0.02 * ambition
     relief
       | taste < mind.cashPreference =
           Relief{kind = CashPayment, size, expires = seen.time + 1}
       | otherwise = Relief{kind = TaxCut, size, expires = seen.time + 2}
 
--- | Cut or raise spending towards the deficit target, within political limits.
+-- | Move spending towards the deficit target and the goal, within political limits.
 spendingDrift :: Temperament -> Double -> Snapshot -> Double
 spendingDrift mind spending seen
   | seen.time < mind.austerityBegins = 0
@@ -168,7 +322,7 @@ spendingDrift mind spending seen
   | otherwise = wanted * room (0.28 - spending)
   where
     wanted =
-      -( mind.austerity
-           * (seen.flow.deficit / seen.flow.nominalOutput - mind.targetDeficit)
-       )
+      maybe 0 (\goal -> 0.5 * (goal - spending)) mind.spendingGoal
+        - mind.austerity
+          * (seen.flow.deficit / seen.flow.nominalOutput - mind.targetDeficit)
     room distance = max 0 (min 1 (distance / 0.02))

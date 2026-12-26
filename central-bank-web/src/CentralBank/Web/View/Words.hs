@@ -7,6 +7,7 @@ module CentralBank.Web.View.Words
 
     -- * Time
   , date
+  , duration
   , meetingNumber
 
     -- * The game
@@ -17,8 +18,11 @@ module CentralBank.Web.View.Words
   , occasionTitle
   , occasionStory
   , headline
-  , downfallTitle
-  , downfallStory
+  , partyName
+  , partyStory
+  , offerStory
+  , endingTitle
+  , endingStory
   , alarmName
   , dialName
   , dialHelp
@@ -43,7 +47,7 @@ import Numeric (showFFloat)
 import CentralBank.Countries
 import CentralBank.Disturbance (IncidentKind (..))
 import CentralBank.Economy
-import CentralBank.Fiscal (ReliefKind (..))
+import CentralBank.Fiscal (Party (..), ReliefKind (..))
 import CentralBank.Game
 import CentralBank.Report
 import CentralBank.Web.Briefing
@@ -76,6 +80,15 @@ date t
   where
     months = floor (12 * t + 1e-6) :: Int
 
+-- | From years.
+duration :: Double -> MisoString
+duration t
+  | months < 12 = ms months <> "か月"
+  | months `mod` 12 == 0 = ms (months `div` 12) <> "年"
+  | otherwise = ms (months `div` 12) <> "年" <> ms (months `mod` 12) <> "か月"
+  where
+    months = ceiling (12 * t - 1e-6) :: Int
+
 -- | Which of the eight regular meetings of the year it is.
 meetingNumber :: Double -> MisoString
 meetingNumber t = "第" <> ms ((round (8 * t) - 1) `mod` 8 + 1 :: Int) <> "回"
@@ -105,7 +118,7 @@ mandateName = \case
 
 mandateStory :: Mandate -> MisoString
 mandateStory = \case
-  CentralBankOnly -> "金利と国債売買を決める。財政は政府が自分で決め、給付や減税がいつ行われるかは分からない。"
+  CentralBankOnly -> "金利と国債売買を決める。財政は政府が自分で決め、給付や減税がいつ行われるかは分からない。政権が代わることもある。"
   WholeGovernment -> "金利と国債売買に加え、支出・税・給付・公的資金もすべて自分で決める。"
 
 occasionTitle :: Double -> Occasion -> MisoString
@@ -115,6 +128,7 @@ occasionTitle t = \case
   Extraordinary -> "臨時会合"
   Alarmed _ -> "緊急会合"
   Prompted kind -> incidentName kind
+  Reformed party -> "政権交代: " <> partyName party <> "が与党に"
 
 occasionStory :: Occasion -> MisoString
 occasionStory = \case
@@ -127,6 +141,7 @@ occasionStory = \case
   Alarmed Emergency -> "非常事態が宣言されました。このままでは体制がもちません。"
   Alarmed _ -> "社会不安が広がり、会合が招集されました。"
   Prompted kind -> incidentStory kind <> "様子を見るか、先に手を打つかを決めてください。"
+  Reformed party -> partyStory party <> "新しい方針に合わせて、金融政策を見直すかを決めてください。"
 
 headline :: Event -> MisoString
 headline = \case
@@ -144,6 +159,7 @@ headline = \case
   AlarmRaised Emergency -> "政府、非常事態を宣言"
   AlarmRaised _ -> "各地で抗議のデモ、社会不安が広がる"
   Happened kind -> incidentName kind
+  GovernmentFormed party -> "選挙で政権交代、" <> partyName party <> "の新政府が発足"
 
 incidentName :: IncidentKind -> MisoString
 incidentName = \case
@@ -172,6 +188,46 @@ incidentStory = \case
   Festivity -> "消費が一時的に盛り上がり、雇用も増えそうです。"
   Epidemic -> "外出が減って消費が落ち込み、失業が増えそうです。"
   Disaster -> "生産設備が損なわれ、物価が上がりやすくなりそうです。復興のための投資は増える見込みです。"
+
+partyName :: Party -> MisoString
+partyName = \case
+  Centrists -> "中道派"
+  Austerians -> "緊縮派"
+  Builders -> "積極財政派"
+  TaxCutters -> "減税派"
+  Levellers -> "再分配派"
+
+-- | What a party does in power, and what that usually leads to.
+partyStory :: Party -> MisoString
+partyStory = \case
+  Centrists -> "税率と支出を平常の水準に戻し、投資の補助や課税もやめます。"
+  Austerians ->
+    "税率を上げ、財政赤字を減らすために支出を少しずつ削ります。年を追うごとに失業が増えそうです。"
+  Builders ->
+    "政府支出を増やし、企業の投資にも補助を出します。失業は減り、物価は上がりやすくなりそうです。"
+  TaxCutters ->
+    "税率を下げ、企業の投資に手厚い補助を出します。景気はすぐに熱を帯び、物価が上がりやすくなりそうです。"
+  Levellers ->
+    "所得税を上げて投資にも課税し、支出と給付に回します。はじめは失業が増えますが、支出が増えるにつれて和らぎそうです。"
+
+offerStory :: Mandate -> MisoString
+offerStory = \case
+  CentralBankOnly -> "政府から、もう1期続けてほしいと打診がありました。"
+  WholeGovernment -> "国民の多くが、あなたの続投を望んでいます。"
+
+endingTitle :: Ending -> MisoString
+endingTitle = \case
+  Defeated why -> downfallTitle why
+  Dismissed -> "総裁、再任されず"
+  Retired -> "総裁、惜しまれて退任"
+
+endingStory :: Mandate -> Ending -> MisoString
+endingStory mandate = \case
+  Defeated why -> downfallStory why
+  Dismissed -> case mandate of
+    CentralBankOnly -> "政府は任期満了にあたり、後任の総裁を指名した。十分な信頼を得られなかったとみられる。"
+    WholeGovernment -> "任期満了にあたり、国民は別の指導者を選んだ。十分な信頼を得られなかったとみられる。"
+  Retired -> "続投の求めを辞退し、任期満了で職を退いた。経済は次の総裁に引き継がれる。"
 
 downfallTitle :: Collapse -> MisoString
 downfallTitle = \case
@@ -237,6 +293,8 @@ momentName = \case
   Meeting -> "● 決定を待っています"
   Shaken -> "● 出来事: 決定を待っています"
   Alerted -> "● 緊急: 決定を待っています"
+  Asked -> "● 続投するかを決めてください"
+  Honoured -> "■ 退任しました"
   Lost -> "■ 終了"
 
 speedDetail :: Speed -> MisoString

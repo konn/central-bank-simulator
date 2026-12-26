@@ -41,7 +41,7 @@ test_dynamics =
               f.workerNetIncome
                 + f.ownerNetIncome
                 - s.priceLevel * (f.workerConsumption + f.ownerConsumption)
-            firms = f.firmProfit - f.firmDividend - s.priceLevel * f.realInvestment
+            firms = f.firmProfit + f.investmentGrants - f.firmDividend - s.priceLevel * f.realInvestment
             banks = f.bankProfit + f.defaults - f.bankDividend + f.capitalInjection
         check
           (show (f.debtIssue, households, firms, banks))

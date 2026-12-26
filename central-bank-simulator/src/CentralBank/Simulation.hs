@@ -9,6 +9,7 @@ module CentralBank.Simulation
   , Strategy
   , steady
   , rateSchedule
+  , World (..)
   , simulate
   , incidentsOf
   , play
@@ -66,12 +67,21 @@ data Action = Action
   deriving (Show, Eq, Generic)
   deriving anyclass (NFData)
 
+-- | What there is to know at one instant.
+data World = World
+  { outcome :: !Outcome
+  , rulers :: !(Maybe Party)
+    -- ^ 'Nothing' if the player is the government.
+  }
+  deriving (Show, Eq, Generic)
+  deriving anyclass (NFData)
+
 {- | The game as a signal function from the player's decisions to the true state.
 
 A scenario, a seed, and a sequence of actions determine the run completely.
 -}
 simulate
-  :: Scenario -> Seed -> Either CalibrationError (MSF Identity Action Outcome)
+  :: Scenario -> Seed -> Either CalibrationError (MSF Identity Action World)
 simulate scenario seed = game scenario seed <$> calibrate scenario.params
 
 -- | Everything that will happen in a run, in chronological order. May be endless.
@@ -88,11 +98,13 @@ incidentsOf scenario seed = merge scenario.incidents surprises
       | otherwise = y : merge (x : xs) ys
     merge xs ys = xs <> ys
 
-game :: Scenario -> Seed -> Calibration -> MSF Identity Action Outcome
+game :: Scenario -> Seed -> Calibration -> MSF Identity Action World
 game scenario seed cal = feedback Nothing $ proc (action, seen) -> do
   now <- clock first -< ()
-  decided <-
-    fiscal scenario.authority cal gens.budgetStream -< (seen, action.wishes)
+  (decided, rulers) <-
+    fiscal scenario.authority scenario.volatility.politicalTurnover cal gens
+      -<
+        (seen, action.wishes)
   disturbance <-
     disturbances
       timeStep
@@ -106,7 +118,7 @@ game scenario seed cal = feedback Nothing $ proc (action, seen) -> do
     economy scenario.regime scenario.params cal first start
       -<
         Inputs{policy = action.policy, fiscal = decided, disturbance}
-  returnA -< (outcome, Just (latest outcome))
+  returnA -< (World{outcome, rulers}, Just (latest outcome))
   where
     first = -scenario.priorYears * stepsPerYear
     gens = streams seed
@@ -136,8 +148,8 @@ play scenario seed strategy years = do
   cal <- calibrate scenario.params
   let loop = feedback Nothing $ proc ((), seen) -> do
         now <- clock (-scenario.priorYears * stepsPerYear) -< ()
-        outcome <- game scenario seed cal -< strategy cal now seen
-        returnA -< (outcome, Just (latest outcome))
+        world <- game scenario seed cal -< strategy cal now seen
+        returnA -< (world.outcome, Just (latest world.outcome))
       ticks = round (years * fromIntegral stepsPerYear) + 1
   pure (untilCollapse (runIdentity (embed loop (replicate ticks ()))))
 

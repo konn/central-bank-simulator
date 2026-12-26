@@ -7,15 +7,19 @@ Everything here is pure. The user interface decides how fast to call 'advance'.
 module CentralBank.Game
   ( -- * Setup
     Setup (..)
+  , Tenure (..)
   , Game
   , begin
 
     -- * Progress
   , Phase (..)
   , Occasion (..)
+  , Ending (..)
   , advance
   , decide
   , callMeeting
+  , stay
+  , retire
 
     -- * What the player can see
   , phase
@@ -34,21 +38,32 @@ module CentralBank.Game
   , ticksPerMeeting
   , approvalTicks
   , ticksUntilMeeting
+
+    -- * Terms of office
+  , yearsPerTerm
+  , currentTerm
+  , ticksUntilTermEnds
+  , renewalChance
+  , rulers
   )
 where
 
 import Control.DeepSeq (NFData)
+import Data.Foldable (toList)
 import Data.Functor.Identity (Identity)
 import Data.List.NonEmpty (NonEmpty (..))
 import Data.List.NonEmpty qualified as NonEmpty
+import Data.Maybe (isJust)
 import Data.MonadicStreamFunction (MSF)
 import GHC.Generics (Generic)
+import System.Random.SplitMix (nextDouble)
 
 import CentralBank.Disturbance (Incident (..), IncidentKind)
 import CentralBank.Economy
 import CentralBank.Economy.Dynamics
 import CentralBank.Economy.Params
-import CentralBank.Random (Seed)
+import CentralBank.Fiscal (Party, ReliefKind (..))
+import CentralBank.Random (Seed, Streams (..), streams)
 import CentralBank.Report
 import CentralBank.Simulation
 import CentralBank.Stepping (step)
@@ -56,14 +71,36 @@ import CentralBank.Stepping (step)
 data Setup = Setup
   { scenario :: !Scenario
   , seed :: !Seed
+  , tenure :: !Tenure
   }
   deriving (Show, Eq, Generic)
+
+-- | How long the player may govern.
+data Tenure
+  = -- | Forever, for free experiments.
+    Endless
+  | -- | Until the end of a term, unless reappointed (docs/DESIGN.md §8.4).
+    Terms
+  deriving (Show, Eq, Ord, Enum, Bounded, Generic)
+  deriving anyclass (NFData)
 
 data Phase
   = -- | Time stands still until the player decides.
     InMeeting !Occasion
   | Underway
-  | Over !Collapse
+  | -- | The term is over, and the player may stay for another one. The meeting that is
+    -- due is held after that.
+    Reappointed !Occasion
+  | Over !Ending
+  deriving (Show, Eq, Generic)
+  deriving anyclass (NFData)
+
+data Ending
+  = Defeated !Collapse
+  | -- | Not reappointed at the end of a term.
+    Dismissed
+  | -- | The player declined another term.
+    Retired
   deriving (Show, Eq, Generic)
   deriving anyclass (NFData)
 
@@ -77,6 +114,8 @@ data Occasion
     Alarmed !Alarm
   | -- | Something happened that may call for a reaction.
     Prompted !IncidentKind
+  | -- | Another party came to power.
+    Reformed !Party
   deriving (Show, Eq, Generic)
   deriving anyclass (NFData)
 
@@ -99,7 +138,7 @@ data News = News
 
 data Game = Game
   { setup :: !Setup
-  , machine :: !(MSF Identity Action Outcome)
+  , machine :: !(MSF Identity Action World)
   , tick :: !Int
     -- ^ Time in steps since the player took office. Negative before that.
   , phase :: !Phase
@@ -110,6 +149,7 @@ data Game = Game
   , ahead :: [Incident]
     -- ^ What is going to happen. Lazy, because it may be endless.
   , current :: !Snapshot
+  , rulers :: !(Maybe Party)
   , reports :: !(NonEmpty Report)
     -- ^ Newest first.
   , news :: ![News]
@@ -148,6 +188,10 @@ standing g =
 awaitingApproval :: Game -> Maybe Approval
 awaitingApproval g = g.awaitingApproval
 
+-- | Who runs the government. 'Nothing' if the player does.
+rulers :: Game -> Maybe Party
+rulers g = g.rulers
+
 latestReport :: Game -> Report
 latestReport g = NonEmpty.head g.reports
 
@@ -174,6 +218,38 @@ approvalTicks = 2 * ticksPerMeeting
 ticksUntilMeeting :: Game -> Int
 ticksUntilMeeting g = ticksPerMeeting - g.tick `mod` ticksPerMeeting
 
+yearsPerTerm :: Int
+yearsPerTerm = 5
+
+ticksPerTerm :: Int
+ticksPerTerm = yearsPerTerm * stepsPerYear
+
+-- | Counted from one. A term includes the moment at which it ends, until the player
+-- agrees to another one. 'Nothing' without terms.
+currentTerm :: Game -> Maybe Int
+currentTerm g = case g.setup.tenure of
+  Endless -> Nothing
+  Terms -> Just (max 1 (if expired then full else full + 1))
+  where
+    (full, rest) = g.tick `divMod` ticksPerTerm
+    expired =
+      rest == 0 && case g.phase of
+        Reappointed _ -> True
+        Over _ -> True
+        _ -> False
+
+ticksUntilTermEnds :: Game -> Maybe Int
+ticksUntilTermEnds g =
+  (\term -> term * ticksPerTerm - g.tick) <$> currentTerm g
+
+{- | The probability of being reappointed if the term ended now (§8.4). It depends
+only on what everybody knows.
+-}
+renewalChance :: Report -> Double
+renewalChance x
+  | x.alarm == Emergency = 0
+  | otherwise = min 1 (x.trust / 0.8)
+
 {- | Open the first meeting of a new game. The years before it have passed under a
 predecessor who left every instrument at its neutral setting.
 -}
@@ -183,7 +259,7 @@ begin chosen = do
   start <- simulate chosen.scenario chosen.seed
   let neutral =
         Action{policy = neutralPolicy, wishes = neutralFiscal cal}
-      (outcome, machine) = step start neutral
+      (World{outcome, rulers = governing}, machine) = step start neutral
       current = snapshotOf outcome
       -- The predecessor passes every meeting without changes.
       idle g = case g.phase of
@@ -198,7 +274,7 @@ begin chosen = do
           , tick = -lead
           , phase = case outcome of
               Running _ -> Underway
-              Collapsed why _ -> Over why
+              Collapsed why _ -> Over (Defeated why)
           , inForce = neutral
           , awaitingApproval = Nothing
           , alerted = Quiet
@@ -207,6 +283,7 @@ begin chosen = do
                 ((<= current.time) . (.begins))
                 (incidentsOf chosen.scenario chosen.seed)
           , current
+          , rulers = governing
           , reports = publish current :| []
           , news = []
           , decisions = []
@@ -232,12 +309,17 @@ advance g = case g.phase of
   Underway -> case outcome of
     Running _ ->
       seen
-        { phase = maybe Underway InMeeting occasion
+        { phase = case occasion of
+            Nothing -> Underway
+            Just why
+              | not termEnds -> InMeeting why
+              | fortunate -> Reappointed why
+              | otherwise -> Over Dismissed
         , alerted = if alarm > g.alerted then alarm else relaxed
         , reports = NonEmpty.cons (publish now) g.reports
         }
     -- The last sound snapshot is already on record.
-    Collapsed why _ -> g{machine, tick, phase = Over why}
+    Collapsed why _ -> g{machine, tick, phase = Over (Defeated why)}
   _ -> g
   where
     tick = g.tick + 1
@@ -246,8 +328,15 @@ advance g = case g.phase of
       _ -> Nothing
     applied =
       maybe g.inForce (\request -> withSupport request.level g.inForce) approved
-    (outcome, machine) = step g.machine applied
+    (World{outcome, rulers = governing}, machine) = step g.machine applied
     now = snapshotOf outcome
+    reform = if governing == g.rulers then Nothing else governing
+    -- Terms end on the day of a regular meeting.
+    termEnds =
+      g.setup.tenure == Terms && tick > 0 && tick `mod` ticksPerTerm == 0
+    fortunate =
+      luckOfTerm g.setup.seed (tick `div` ticksPerTerm)
+        < renewalChance (publish now)
     seen =
       g
         { machine
@@ -257,16 +346,21 @@ advance g = case g.phase of
             maybe g.awaitingApproval (const Nothing) approved
         , ahead = later
         , current = now
+        , rulers = governing
         , news =
             [ News{time = now.time, event}
             | event <-
                 [AlarmRaised alarm | alarm > g.alerted]
+                  <> map GovernmentFormed (toList reform)
                   <> map (Happened . (.kind)) struck
-                  <> happenings
-                    g.setup.scenario.authority
-                    g.setup.scenario.shocks
-                    g.current
-                    now
+                  <> filter
+                    (not . (isJust reform &&) . aboutTaxes)
+                    ( happenings
+                        g.setup.scenario.authority
+                        g.setup.scenario.shocks
+                        g.current
+                        now
+                    )
             ]
               <> g.news
         }
@@ -276,9 +370,37 @@ advance g = case g.phase of
     relaxed = min g.alerted (alarmOf (unrest now + 0.1))
     occasion
       | alarm > g.alerted = Just (Alarmed alarm)
+      | Just party <- reform = Just (Reformed party)
       | x : _ <- struck = Just (Prompted x.kind)
       | tick `mod` ticksPerMeeting == 0 = Just Regular
       | otherwise = Nothing
+
+-- | The tax policy of a new government is neither relief nor its end.
+aboutTaxes :: Event -> Bool
+aboutTaxes = \case
+  ReliefEnacted TaxCut _ -> True
+  ReliefExpired TaxCut -> True
+  _ -> False
+
+-- | A number in [0, 1) that decides about the reappointment after the given term.
+luckOfTerm :: Seed -> Int -> Double
+luckOfTerm seed term =
+  fst
+    ( iterate (nextDouble . snd) (nextDouble (streams seed).renewalStream)
+        !! (term - 1)
+    )
+
+-- | Accept another term, and open the meeting that is due.
+stay :: Game -> Game
+stay g = case g.phase of
+  Reappointed why -> g{phase = InMeeting why}
+  _ -> g
+
+-- | Decline another term, which ends the game in honour.
+retire :: Game -> Game
+retire g = case g.phase of
+  Reappointed _ -> g{phase = Over Retired}
+  _ -> g
 
 -- | Interrupt the course of time for an extraordinary meeting.
 callMeeting :: Game -> Game

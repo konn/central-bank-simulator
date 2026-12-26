@@ -1,5 +1,6 @@
 module CentralBank.Web.BriefingSpec (test_briefing) where
 
+import Data.List.NonEmpty (NonEmpty (..))
 import Test.Tasty (TestTree, testGroup)
 import Test.Tasty.HUnit (assertFailure, testCase, (@?=))
 
@@ -8,7 +9,7 @@ import CentralBank.Disturbance (still)
 import CentralBank.Economy (Regime (..))
 import CentralBank.Game
 import CentralBank.Random (Seed (..))
-import CentralBank.Report (Report (..))
+import CentralBank.Report (Alarm (..), Report (..))
 import CentralBank.Web.Briefing
 
 test_briefing :: TestTree
@@ -26,9 +27,19 @@ test_briefing =
         advise x{unemployment = 0.1} 3 @?= Ease
         advise x{unemployment = 0.1} 0 @?= EaseWithBonds
         advise x{inflation = 0.04, unemployment = 0.1} 3 @?= Torn
+    , testCase "the record covers the period asked for, and nothing before" $ do
+        x <- calmReport
+        let y = x{inflation = 0.04, alarm = Warning, time = 2}
+            r = recordSince 1 (y :| [x{inflation = 0.02, time = 1}, x{inflation = 0.5, time = 0}])
+        (round (10 * r.averageInflation), r.before.time, r.after.time, r.tenseYears) @?= (30 :: Int, 1, 2, 1 / 48)
     ]
 
 calmReport :: IO Report
 calmReport =
   either (assertFailure . show) (pure . latestReport) $
-    begin (Setup (sandbox Ordinary CentralBankOnly still Unshakeable) (Seed 0))
+    begin
+      ( Setup
+          (sandbox Ordinary CentralBankOnly still Unshakeable)
+          (Seed 0)
+          Endless
+      )

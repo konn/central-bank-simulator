@@ -59,6 +59,9 @@ data FiscalInput = FiscalInput
   , ownerRelief :: !Double
   , bankSupport :: !Double
     -- ^ \(\iota\): how fast the government recapitalises weak banks.
+  , investmentSupport :: !Double
+    -- ^ \(\varsigma\): the share of the cost of investment that the government
+    -- pays. Negative if it taxes investment instead.
   }
   deriving (Show, Eq, Generic)
   deriving anyclass (NFData)
@@ -72,6 +75,7 @@ neutralFiscal cal =
     , workerRelief = 0
     , ownerRelief = 0
     , bankSupport = 1
+    , investmentSupport = 0
     }
 
 -- | Everything that nobody decides.
@@ -120,6 +124,8 @@ data Flows = Flows
   , publicInterest :: !Double
     -- ^ Interest paid by the government and the central bank together.
   , deficit :: !Double
+  , investmentGrants :: !Double
+    -- ^ What the government pays towards investment, or takes from it if negative.
   , debtIssue :: !Double
     -- ^ The deficit plus net bank recapitalisation.
   , centralBankPurchases, workerBondPurchases, ownerBondPurchases :: !Double
@@ -212,6 +218,8 @@ flows q cal Inputs{policy, fiscal, disturbance} s = Flows{..}
                         - (cal.normalLoanRate - inflationTarget)
                     )
                 + q.investmentConfidenceSensitivity * s.confidence
+                -- Firms spend the support on top of what they would invest anyway.
+                + fiscal.investmentSupport * (realGrowth + depreciation)
                 + disturbance.investmentNoise
           , slope = q.investmentUtilisationSensitivity / normalCapacity
           , interestDrag =
@@ -295,8 +303,10 @@ flows q cal Inputs{policy, fiscal, disturbance} s = Flows{..}
       (1 - fiscal.taxRate) * ownerIncome + fiscal.ownerRelief * nominalOutput
     remittance = s.averageBondRate * s.centralBankBonds - r * reserves
     publicInterest = s.averageBondRate * s.publicDebt - remittance
+    investmentGrants = fiscal.investmentSupport * p * realInvestment
     deficit =
       p * realPurchases
+        + investmentGrants
         + benefits
         + (fiscal.workerRelief + fiscal.ownerRelief) * nominalOutput
         + publicInterest
@@ -346,6 +356,7 @@ derivative q cal inputs s =
           + f.firmDividend
           - f.firmProfit
           + f.speculativePayout
+          - f.investmentGrants
           - f.defaults
     , bankEquity = f.bankProfit - f.bankDividend + f.capitalInjection
     , publicDebt = f.debtIssue

@@ -1,11 +1,12 @@
 {- | Reproduces the experiments of docs/DESIGN.md §6.
 
-Usage: @central-bank-simulator [situations|incidents|levers|governance|survival]@. Without an
-argument, everything is printed.
+Usage: @central-bank-simulator [situations|incidents|levers|parties|governance|survival]@.
+Without an argument, everything is printed.
 -}
 module Main (main) where
 
 import Data.List (find, unfoldr)
+import Data.Maybe (fromMaybe)
 import System.Environment (getArgs)
 import System.Random.SplitMix (mkSMGen, nextDouble)
 import Text.Printf (printf)
@@ -15,6 +16,7 @@ import CentralBank.Economy
 import CentralBank.Economy.Dynamics
 import CentralBank.Economy.Params
 import CentralBank.Economy.State (State (..))
+import CentralBank.Fiscal
 import CentralBank.Random (Seed (..))
 import CentralBank.Scenarios
 import CentralBank.Simulation
@@ -22,15 +24,17 @@ import CentralBank.Simulation
 main :: IO ()
 main =
   getArgs >>= \case
-    [] -> situations >> incidents >> levers >> governance >> survival
+    [] ->
+      situations >> incidents >> levers >> parties >> governance >> survival
     ["situations"] -> situations
     ["incidents"] -> incidents
     ["levers"] -> levers
+    ["parties"] -> parties
     ["governance"] -> governance
     ["survival"] -> survival
     _ ->
       putStrLn
-        "usage: central-bank-simulator [situations|incidents|levers|governance|survival]"
+        "usage: central-bank-simulator [situations|incidents|levers|parties|governance|survival]"
 
 -- | A run, reduced to its snapshots and how it ended.
 data Run = Run{snapshots :: [Snapshot], ending :: Maybe (Double, Collapse)}
@@ -201,6 +205,59 @@ levers =
         (d publicDebtRatio)
         (d firmDebtRatio)
         (d capitalAdequacy)
+      where
+        d :: (Snapshot -> Double) -> Double
+        d f = 100 * (f x - f y)
+
+-- | What the platform of each party does to an ordinary economy when the central bank
+-- does not react, compared with a government that changes nothing.
+parties :: IO ()
+parties = mapM_ party [minBound .. maxBound]
+  where
+    party who = do
+      printf "%s\n" (show who)
+      let rule = platformOf who
+          mind = rule.temperament
+          -- The player plays the government here, except for the deficit target,
+          -- which only an independent government pursues.
+          scenario
+            | mind.austerity > 0 =
+                conventional
+                  { authority = IndependentGovernment mind{generosity = 0}
+                  }
+            | otherwise = conventional{authority = ConsolidatedGovernment}
+          xs = (run scenario (governed rule) 10).snapshots
+          base = (run conventional steady 10).snapshots
+      mapM_
+        ( \t ->
+            mapM_ (row t) (find ((>= t - 1e-9) . (.time) . fst) (zip xs base))
+        )
+        [0.5, 1, 2, 5, 10]
+    governed rule cal t seen =
+      let calmly = steady cal t seen
+          wishes = calmly.wishes :: FiscalInput
+          goal = fromMaybe normalSpendingShare rule.temperament.spendingGoal
+       in Action
+            { policy = calmly.policy
+            , wishes =
+                wishes
+                  { spendingShare =
+                      goal + (normalSpendingShare - goal) * exp (-(t / 2))
+                  , taxRate = wishes.taxRate + rule.taxShift
+                  , investmentSupport = rule.investmentPolicy
+                  }
+            }
+    row :: Double -> (Snapshot, Snapshot) -> IO ()
+    row t (x, y) =
+      printf
+        "   t%5.2f  jobless %+5.2f  inflation %+5.2f  deficit %+5.2f  public debt %+6.2f  firm debt %+6.2f  spending %5.2f\n"
+        t
+        (d unemployment)
+        (d (.flow.inflation))
+        (d (\z -> z.flow.deficit / z.flow.nominalOutput))
+        (d publicDebtRatio)
+        (d firmDebtRatio)
+        (100 * x.inputs.fiscal.spendingShare)
       where
         d :: (Snapshot -> Double) -> Double
         d f = 100 * (f x - f y)

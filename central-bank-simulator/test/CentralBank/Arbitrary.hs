@@ -84,6 +84,7 @@ genInputs = do
       <*> between 0 0.03
       <*> between 0 0.03
       <*> between 0 4
+      <*> between (-0.1) 0.15
   disturbance <-
     Disturbance
       <$> between 0 0.2
@@ -112,9 +113,10 @@ genScenario = do
   kind <- Gen.elem (minBound :| [succ minBound .. maxBound])
   strikes <- between (-3) 10
   severity <- between 0 1.5
+  politicalTurnover <- between 0 5
   pure
     Scenario
-      { volatility = ordinary
+      { volatility = ordinary{politicalTurnover}
       , shocks = [SupplyShock{ends = begins + lasts, ..}]
       , incidents = [Incident{kind, begins = strikes, severity}]
       , ..
@@ -128,6 +130,7 @@ genTemperament = do
   generosity <- between 0 3
   cashPreference <- between 0 1
   rescueZeal <- between 0 4
+  spendingGoal <- Gen.choose (pure Nothing) (Just <$> between 0.15 0.28)
   pure Temperament{..}
 
 -- | Twenty years of random settings, two a year.

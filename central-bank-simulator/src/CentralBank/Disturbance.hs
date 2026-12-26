@@ -47,6 +47,8 @@ data Volatility = Volatility
   , pricing :: !Fluctuation
   , incidentsPerYear :: !Double
     -- ^ How often something newsworthy happens, on average.
+  , politicalTurnover :: !Double
+    -- ^ Scales the probability that the government changes. Zero means never.
   }
   deriving (Show, Eq, Generic)
   deriving anyclass (NFData)
@@ -59,11 +61,12 @@ ordinary =
     , investment = Fluctuation 0.003 0.75
     , pricing = Fluctuation 0.005 0.25
     , incidentsPerYear = 2
+    , politicalTurnover = 1
     }
 
--- | No fluctuations and no random incidents, for experiments.
+-- | No fluctuations, no random incidents and no changes of government, for experiments.
 still :: Volatility
-still = Volatility none none none 0
+still = Volatility none none none 0 0
   where
     none = Fluctuation 0 1
 

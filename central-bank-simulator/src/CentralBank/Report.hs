@@ -27,7 +27,7 @@ import CentralBank.Disturbance (IncidentKind, SupplyShock, shortageAt)
 import CentralBank.Economy
 import CentralBank.Economy.Dynamics
 import CentralBank.Economy.State (State (..))
-import CentralBank.Fiscal (Authority (..), ReliefKind (..))
+import CentralBank.Fiscal (Authority (..), Party, ReliefKind (..))
 
 -- | All ratios are fractions, not percentages. Amounts are relative to GDP.
 data Report = Report
@@ -48,6 +48,8 @@ data Report = Report
     -- ^ How much each field contributes to 'trust', which is their sum.
   , alarm :: !Alarm
   , spendingShare, taxRate, workerRelief, ownerRelief :: !Double
+  , investmentSupport :: !Double
+    -- ^ Share of the cost of investment. Negative if investment is taxed.
   , publicStake :: !Double
     -- ^ Public money that the banks have not paid back yet.
   }
@@ -80,6 +82,7 @@ publish x =
     , taxRate = x.inputs.fiscal.taxRate
     , workerRelief = x.inputs.fiscal.workerRelief
     , ownerRelief = x.inputs.fiscal.ownerRelief
+    , investmentSupport = x.inputs.fiscal.investmentSupport
     , publicStake = x.state.publicStake / x.flow.nominalOutput
     }
 
@@ -105,11 +108,12 @@ data Event
   | BanksFailed
   | AlarmRaised !Alarm
   | Happened !IncidentKind
+  | GovernmentFormed !Party
   deriving (Show, Eq, Generic)
   deriving anyclass (NFData)
 
-{- | What the newspapers write about, given two successive states. Incidents are not
-included, because a state does not tell them apart from ordinary fluctuations.
+{- | What the newspapers write about, given two successive states. Incidents and
+changes of government are not included, because a state does not reveal them.
 -}
 happenings :: Authority -> [SupplyShock] -> Snapshot -> Snapshot -> [Event]
 happenings authority shocks old new =

@@ -77,8 +77,8 @@ test_scenarios =
         case simulate austere (Seed 0) of
           Left problem -> assertFailure (show problem)
           Right game -> do
-            let action = Action{policy = PolicyInput 0 0.25, wishes = FiscalInput 0 0 0 0 0}
-                outcomes = dropWhile isRunning (runIdentity (embed game (replicate (60 * stepsPerYear) action)))
+            let action = Action{policy = PolicyInput 0 0.25, wishes = FiscalInput 0 0 0 0 0 0}
+                outcomes = dropWhile isRunning (map (.outcome) (runIdentity (embed game (replicate (60 * stepsPerYear) action))))
             assertBool "collapses" (length outcomes > 1)
             assertBool "frozen" (and (zipWith (==) outcomes (drop 1 outcomes)))
     ]

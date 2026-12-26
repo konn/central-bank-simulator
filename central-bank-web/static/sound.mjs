@@ -1,7 +1,7 @@
 // Sounds that tell when a decision is due and how tense the country is.
 //
 // The game describes itself in data attributes of its <main> element:
-//   data-moment: running | meeting | incident | alarm | over
+//   data-moment: running | meeting | incident | alarm | offer | farewell | over
 //   data-alarm:  quiet | warning | emergency
 //   data-sound:  on | off
 // This module only listens to them, so the game itself knows nothing about audio.
@@ -41,6 +41,8 @@ const cues = {
     [587, 415, 587, 415, 587, 415].forEach((f, i) => note(f, 0.2 * i, 0.28, 0.45, "sawtooth")),
   running: () => note(196, 0, 0.18, 0.6, "triangle"),
   relief: () => [523, 659, 784].forEach((f, i) => note(f, 0.09 * i, 1.1, 0.35)),
+  offer: () => [523, 659, 784, 1047].forEach((f, i) => note(f, 0.14 * i, 0.9, 0.45)),
+  farewell: () => [784, 659, 698, 523].forEach((f, i) => note(f, 0.3 * i, 1.4, 0.4)),
   over: () => [392, 330, 262, 131].forEach((f, i) => note(f, 0.38 * i, 1.4, 0.6, "triangle")),
 };
 

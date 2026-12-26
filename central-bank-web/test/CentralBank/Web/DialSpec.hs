@@ -31,7 +31,10 @@ test_dial =
     ]
   where
     start =
-      Action{policy = neutralPolicy, wishes = FiscalInput 0.2 0.25 0.01 0.02 1}
+      Action
+        { policy = neutralPolicy
+        , wishes = FiscalInput 0.2 0.25 0.01 0.02 1 0
+        }
     anyDial = gen (Gen.inRange (Range.enum (minBound, maxBound)))
     anyValue =
       fromIntegral <$> gen (Gen.inRange (Range.inclusive (-50, 150 :: Int)))

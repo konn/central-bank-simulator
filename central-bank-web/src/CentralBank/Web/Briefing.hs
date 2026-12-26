@@ -10,10 +10,16 @@ module CentralBank.Web.Briefing
   , findings
   , Advice (..)
   , advise
+  , Record (..)
+  , recordSince
   )
 where
 
-import CentralBank.Report (Report)
+import Data.List.NonEmpty (NonEmpty (..))
+import Data.List.NonEmpty qualified as NonEmpty
+
+import CentralBank.Economy (stepsPerYear)
+import CentralBank.Report (Alarm (..), Report (..))
 import CentralBank.Web.Statistic
 
 data Finding = Finding
@@ -53,6 +59,32 @@ findings x =
           | gap <= -farBelow || gap >= farAbove = Alarming
           | gap <= -below || gap >= above = Notable
           | otherwise = Normal
+
+-- | How a period went, in per cent.
+data Record = Record
+  { averageInflation, averageUnemployment :: !Double
+  , before, after :: !Report
+  , tenseYears :: !Double
+    -- ^ How long social unrest was visible.
+  }
+  deriving (Show, Eq)
+
+-- | The record from the given time until the latest report. Reports are newest first.
+recordSince :: Double -> NonEmpty Report -> Record
+recordSince start (latest :| earlier) =
+  Record
+    { averageInflation = mean Inflation
+    , averageUnemployment = mean Unemployment
+    , before = NonEmpty.last period
+    , after = latest
+    , tenseYears =
+        fromIntegral (length (NonEmpty.filter ((> Quiet) . (.alarm)) period))
+          / fromIntegral stepsPerYear
+    }
+  where
+    period = latest :| takeWhile ((>= start - 1e-9) . (.time)) earlier
+    mean statistic =
+      sum (fmap (measure statistic) period) / fromIntegral (length period)
 
 data Advice
   = Tighten

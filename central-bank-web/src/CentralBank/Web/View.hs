@@ -13,8 +13,9 @@ import Miso.String (MisoString, fromMisoString, ms)
 import Text.Read (readMaybe)
 
 import CentralBank.Countries
-import CentralBank.Economy (Collapse, Regime (..), stepsPerYear)
+import CentralBank.Economy (Regime (..), stepsPerYear)
 import CentralBank.Economy.Dynamics (financeWeight, jobWeight, priceWeight)
+import CentralBank.Fiscal (Party)
 import CentralBank.Game
 import CentralBank.Report
 import CentralBank.Web.Briefing
@@ -44,7 +45,7 @@ choosing c failed =
     [ H.header_
         []
         [ H.h1_ [] [text "中央銀行総裁"]
-        , H.p_ [] [text "金利と国債を動かして、ひとつの国の経済を預かる。任期のない箱庭で、何度でも試せます。"]
+        , H.p_ [] [text "金利と国債を動かして、ひとつの国の経済を預かる。何度でも試せる箱庭です。"]
         , H.button_ [HE.onClick (ReadGuide True)] [text "はじめての方へ: 手引きを読む"]
         ]
     , H.fieldset_
@@ -64,7 +65,17 @@ choosing c failed =
     , H.fieldset_
         [HP.class_ "options"]
         [ H.legend_ [] [text "条件"]
-        , toggle c.fluctuating "景気の揺らぎと、突然の出来事を入れる" (ChooseFluctuating (not c.fluctuating))
+        , toggle
+            c.fluctuating
+            ( case c.mandate of
+                CentralBankOnly -> "景気の揺らぎ、突然の出来事、政権交代を入れる"
+                WholeGovernment -> "景気の揺らぎと、突然の出来事を入れる"
+            )
+            (ChooseFluctuating (not c.fluctuating))
+        , toggle
+            (c.tenured == Terms)
+            ("任期を" <> ms yearsPerTerm <> "年とし、信頼が低いと再任されない")
+            (ChooseTenure (if c.tenured == Terms then Endless else Terms))
         , toggle
             (c.regime == Overthrowable)
             "社会不安が限界に達したら、体制が崩壊して終わる"
@@ -119,61 +130,86 @@ guide :: Mandate -> View context props
 guide mandate =
   H.main_
     [HP.class_ "guide"]
-    [ H.header_
-        []
-        [ H.h1_ [] [text "総裁の手引き"]
-        , H.button_ [HP.class_ "primary", HE.onClick (ReadGuide False)] [text "手引きを閉じる"]
-        ]
-    , H.section_
-        []
-        [ H.h2_ [] [text "あなたの仕事"]
-        , H.p_ [] [text "国の経済を安定させることです。見るべきものは、大きく4つあります。"]
-        , H.ul_
-            [HP.class_ "goals"]
-            [ H.li_ [] [term (Figure s), H.span_ [] [text (guideline s)]]
-            | s <- [Inflation, Unemployment, CapitalAdequacy, FirmDebt]
-            ]
-        , H.p_ [] [text "点線の付いた言葉は、マウスを重ねるか、タップすると説明が出ます。"]
-        ]
-    , H.section_
-        []
-        [ H.h2_ [] [text "会合の進め方"]
-        , H.ol_
-            []
-            [ H.li_ [] [text "「事務局の報告」で、目安から外れている指標を探します。"]
-            , H.li_ [] [text "つまみを動かします。迷ったら、現状維持でも構いません。"]
-            , H.li_ [] [text "決定すると時間が進みます。次の会合や大きな出来事で、自動的に止まります。"]
-            , H.li_ [] [text "効果が出そろうまで数年かかります。すぐに変わらなくても、慌てて動かしすぎないのがこつです。"]
-            , H.li_ [] [text "社会不安が広がると、画面が黄色(警告)、赤(非常事態)に変わり、音でも知らせます。早めに手を打ってください。"]
-            ]
-        ]
-    , H.section_
-        []
-        ( [ H.h2_ [] [text "操作すると何が起きるか"]
-          , H.p_ [] [text "ほかに何も起きない「ふつうの国」で、つまみを上げたままにしたときの目安です。下げると、おおむね逆になります。"]
+    $ [ H.header_
+          []
+          [ H.h1_ [] [text "総裁の手引き"]
+          , H.button_ [HP.class_ "primary", HE.onClick (ReadGuide False)] [text "手引きを閉じる"]
           ]
-            <> map lever (dialsFor mandate)
-        )
-    , H.section_
-        []
-        [ H.h2_ [] [text "よくある場面"]
-        , H.table_
+      , H.section_
+          []
+          [ H.h2_ [] [text "あなたの仕事"]
+          , H.p_ [] [text "国の経済を安定させることです。見るべきものは、大きく4つあります。"]
+          , H.ul_
+              [HP.class_ "goals"]
+              [ H.li_ [] [term (Figure s), H.span_ [] [text (guideline s)]]
+              | s <- [Inflation, Unemployment, CapitalAdequacy, FirmDebt]
+              ]
+          , H.p_ [] [text "点線の付いた言葉は、マウスを重ねるか、タップすると説明が出ます。"]
+          ]
+      , H.section_
+          []
+          [ H.h2_ [] [text "会合の進め方"]
+          , H.ol_
+              []
+              [ H.li_ [] [text "「事務局の報告」で、目安から外れている指標を探します。"]
+              , H.li_ [] [text "つまみを動かします。迷ったら、現状維持でも構いません。"]
+              , H.li_ [] [text "決定すると時間が進みます。次の会合や大きな出来事で、自動的に止まります。"]
+              , H.li_ [] [text "効果が出そろうまで数年かかります。すぐに変わらなくても、慌てて動かしすぎないのがこつです。"]
+              , H.li_ [] [text "社会不安が広がると、画面が黄色(警告)、赤(非常事態)に変わり、音でも知らせます。早めに手を打ってください。"]
+              ]
+          ]
+      , H.section_
+          []
+          [ H.h2_ [] [text "任期と再任"]
+          , H.p_ [] [text ("任期は" <> ms yearsPerTerm <> "年です。終わりが来ると、総裁への信頼が高いほど高い確率で再任を打診され、続投するか退任するかを選べます。信頼が80点以上なら必ず打診されます。非常事態の間は打診されません。")]
+          , H.p_ [] [text "任期のないゲームも、始める前に選べます。"]
+          ]
+      ]
+      <> politics
+      <> [ H.section_
+             []
+             ( [ H.h2_ [] [text "操作すると何が起きるか"]
+               , H.p_ [] [text "ほかに何も起きない「ふつうの国」で、つまみを上げたままにしたときの目安です。下げると、おおむね逆になります。"]
+               ]
+                 <> map lever (dialsFor mandate)
+             )
+         , H.section_
+             []
+             [ H.h2_ [] [text "よくある場面"]
+             , H.table_
+                 []
+                 [ H.tbody_
+                     []
+                     [ H.tr_ [] [H.th_ [] [text scene], H.td_ [] [text answer]]
+                     | (scene, answer) <- scenes
+                     ]
+                 ]
+             ]
+         , H.section_
+             []
+             [ H.h2_ [] [text "教科書どおりとは限りません"]
+             , H.p_ [] [text "ここに書いたのは一般論です。金利の効き方も、利子を受け取るのが誰かも、国によって違います。数字が思ったとおりに動かないときは、その国の事情を疑ってください。"]
+             ]
+         , H.button_ [HP.class_ "primary", HE.onClick (ReadGuide False)] [text "手引きを閉じる"]
+         ]
+  where
+    politics = case mandate of
+      WholeGovernment -> []
+      CentralBankOnly ->
+        [ H.section_
             []
-            [ H.tbody_
+            [ H.h2_ [] [text "政権交代"]
+            , H.p_ [] [text "年に1度、選挙があります。社会不安、失業、物価高がひどいほど、政権は代わりやすくなります。新しい政府は、税率、支出、企業の投資への補助を変えます。"]
+            , H.table_
                 []
-                [ H.tr_ [] [H.th_ [] [text scene], H.td_ [] [text answer]]
-                | (scene, answer) <- scenes
+                [ H.tbody_
+                    []
+                    [ H.tr_ [] [H.th_ [] [text (partyName p)], H.td_ [] [text (partyStory p)]]
+                    | p <- [minBound .. maxBound]
+                    ]
                 ]
             ]
         ]
-    , H.section_
-        []
-        [ H.h2_ [] [text "教科書どおりとは限りません"]
-        , H.p_ [] [text "ここに書いたのは一般論です。金利の効き方も、利子を受け取るのが誰かも、国によって違います。数字が思ったとおりに動かないときは、その国の事情を疑ってください。"]
-        ]
-    , H.button_ [HP.class_ "primary", HE.onClick (ReadGuide False)] [text "手引きを閉じる"]
-    ]
-  where
     scenes =
       [ ("物価が高く、失業が少ない", "景気が熱くなりすぎています。利上げで冷まします。")
       , ("物価が低く、失業が多い", "景気が冷えています。利下げで支えます。金利が0%に近ければ、国債の買い増しも使います。")
@@ -217,6 +253,7 @@ playing audible c s =
         []
         [ H.h1_ [] [text (countryName c.country)]
         , H.p_ [HP.class_ "date"] [text (date now.time)]
+        , H.p_ [HP.class_ "tenure"] [text (tenureLeft s.game)]
         , H.p_ [HP.class_ "status"] [text (momentName (moment s))]
         , H.p_
             [HP.class_ "mandate"]
@@ -231,7 +268,7 @@ playing audible c s =
         , H.section_
             [HP.class_ "board"]
             [ briefing s
-            , standingWithPublic (reference s) now
+            , standingWithPublic (isJust (currentTerm s.game) && not (isOver s.game)) (reference s) now
             , conditions (reference s) now
             , H.div_
                 [HP.class_ "charts", HE.onPointerLeave (const (PointAt Nothing))]
@@ -249,6 +286,8 @@ playing audible c s =
       Meeting -> "meeting"
       Shaken -> "incident"
       Alerted -> "alarm"
+      Asked -> "offer"
+      Honoured -> "farewell"
       Lost -> "over"
     alarmKey = \case
       Quiet -> "quiet"
@@ -276,9 +315,30 @@ panel c s = case phase s.game of
       <> [H.button_ [HE.onClick CallMeeting] [text "時間を止めて臨時会合を開く"]]
       <> pace
       <> government
-  Over why -> downfall why now.time
+  Reappointed _ ->
+    [ H.h2_ [] [text (maybe "任期満了" (\n -> "第" <> ms n <> "期の任期が満了") (currentTerm s.game))]
+    , H.p_ [] [text (offerStory c.mandate <> "この任期の成績は次のとおりです。")]
+    , achievements (recordSince termStart (history s.game))
+    , H.p_ [HP.class_ "question"] [text ("もう" <> ms yearsPerTerm <> "年、続投しますか?")]
+    , H.button_ [HP.class_ "primary", HE.onClick (Answer True)] [text "続投する"]
+    , H.button_ [HE.onClick (Answer False)] [text "退任する"]
+    ]
+  Over why ->
+    [ H.article_
+        [HP.classList_ [("downfall", True), ("farewell", why == Retired)]]
+        [ H.p_ [HP.class_ "edition"] [text ("号外 " <> date now.time)]
+        , H.h2_ [] [text (endingTitle why)]
+        , H.p_ [] [text (endingStory c.mandate why)]
+        ]
+    , H.h3_ [] [text "在任中の成績"]
+    , achievements (recordSince 0 (history s.game))
+    , H.button_ [HP.class_ "primary", HE.onClick Start] [text "同じ条件でやり直す"]
+    , H.button_ [HE.onClick Leave] [text "国を選び直す"]
+    ]
   where
     now = latestReport s.game
+    termStart =
+      maybe 0 (\n -> fromIntegral ((n - 1) * yearsPerTerm)) (currentTerm s.game)
     weeks =
       ms
         ( round
@@ -312,12 +372,21 @@ panel c s = case phase s.game of
       CentralBankOnly ->
         [ H.h3_ [] [text "政府が決めていること"]
         , facts
-            [ ("政府支出", "平時のGDPの" <> percent 1 now.spendingShare)
+            [ ("政権", maybe "" partyName governing)
+            , ("政府支出", "平時のGDPの" <> percent 1 now.spendingShare)
             , ("税率", percent 1 now.taxRate)
             , ("現金給付", if payments > 0 then "GDP比で年" <> percent 1 payments else "なし")
+            , ("企業の投資", investment)
             ]
         ]
     payments = now.workerRelief + now.ownerRelief
+    investment
+      | support > 0 = "費用の" <> percent 1 support <> "を補助"
+      | support < 0 = "費用の" <> percent 1 (-support) <> "を課税"
+      | otherwise = "補助も課税もなし"
+      where
+        support = now.investmentSupport
+    governing = rulers s.game :: Maybe Party
 
     knob open old new pending dial =
       H.div_
@@ -380,6 +449,43 @@ panel c s = case phase s.game of
         before = reading dial old
         after = reading dial new
 
+-- | How a period in office went.
+achievements :: Record -> View context props
+achievements r =
+  facts
+    [ ("平均のインフレ率", fixed 1 r.averageInflation <> "%")
+    , ("平均の失業率", fixed 1 r.averageUnemployment <> "%")
+    , ("総裁への信頼", change Trust "点")
+    , ("企業の債務", change FirmDebt "%")
+    , ("社会不安が続いた期間", if r.tenseYears > 0 then duration r.tenseYears else "なし")
+    ]
+  where
+    change statistic unit =
+      fixed 0 (measure statistic r.before)
+        <> " → "
+        <> fixed 0 (measure statistic r.after)
+        <> unit
+
+isOver :: Game -> Bool
+isOver g = case phase g of
+  Over _ -> True
+  _ -> False
+
+tenureLeft :: Game -> MisoString
+tenureLeft g = case (currentTerm g, ticksUntilTermEnds g) of
+  (Just n, Just ticks) ->
+    "第"
+      <> ms n
+      <> "期"
+      <> ( if ticks > 0
+             then
+               "(残り"
+                 <> duration (fromIntegral ticks / fromIntegral stepsPerYear)
+                 <> ")"
+             else "(満了)"
+         )
+  _ -> "任期なし"
+
 -- | A row of buttons, of which one is pressed.
 switch
   :: MisoString
@@ -397,18 +503,6 @@ switch label options =
         | (name, detail, on, message) <- options
         ]
     ]
-
-downfall :: Collapse -> Double -> [View context props]
-downfall why t =
-  [ H.article_
-      [HP.class_ "downfall"]
-      [ H.p_ [HP.class_ "edition"] [text ("号外 " <> date t)]
-      , H.h2_ [] [text (downfallTitle why)]
-      , H.p_ [] [text (downfallStory why)]
-      ]
-  , H.button_ [HP.class_ "primary", HE.onClick Start] [text "同じ条件でやり直す"]
-  , H.button_ [HE.onClick Leave] [text "国を選び直す"]
-  ]
 
 -- * Statistics
 
@@ -452,40 +546,49 @@ difference statistic old new =
   "(" <> signed 1 (measure statistic new - measure statistic old) <> ")"
 
 -- | The trust in the governor, as points in the three fields that make it up.
-standingWithPublic :: Report -> Report -> View context props
-standingWithPublic old now =
+standingWithPublic :: Bool -> Report -> Report -> View context props
+standingWithPublic termed old now =
   H.section_
     [HP.class_ "trust"]
-    [ H.h3_
-        []
-        [ term (Figure Trust)
-        , H.b_ [] [text (fixed 0 (measure Trust now))]
-        , H.small_ [] [text ("/ 100点 " <> difference Trust old now)]
-        ]
-    , H.div_
-        [HP.class_ "fields"]
-        [ H.div_
-            []
-            [ H.p_
-                []
-                [ term (Figure field)
-                , H.b_ [] [text (fixed 0 (measure field now))]
-                , H.small_ [] [text ("/ " <> fixed 0 (100 * full) <> " " <> difference field old now)]
-                ]
-            , H.div_
-                [HP.class_ "track", HP.role_ "presentation"]
-                [ H.div_
-                    [CSS.style_ [CSS.width (fixed 1 (measure field now / full) <> "%")]]
-                    []
-                ]
-            ]
-        | (field, full) <-
-            [ (TrustInPrices, priceWeight)
-            , (TrustInJobs, jobWeight)
-            , (TrustInFinance, financeWeight)
-            ]
-        ]
-    ]
+    $ [ H.h3_
+          []
+          [ term (Figure Trust)
+          , H.b_ [] [text (fixed 0 (measure Trust now))]
+          , H.small_ [] [text ("/ 100点 " <> difference Trust old now)]
+          ]
+      , H.div_
+          [HP.class_ "fields"]
+          [ H.div_
+              []
+              [ H.p_
+                  []
+                  [ term (Figure field)
+                  , H.b_ [] [text (fixed 0 (measure field now))]
+                  , H.small_ [] [text ("/ " <> fixed 0 (100 * full) <> " " <> difference field old now)]
+                  ]
+              , H.div_
+                  [HP.class_ "track", HP.role_ "presentation"]
+                  [ H.div_
+                      [CSS.style_ [CSS.width (fixed 1 (measure field now / full) <> "%")]]
+                      []
+                  ]
+              ]
+          | (field, full) <-
+              [ (TrustInPrices, priceWeight)
+              , (TrustInJobs, jobWeight)
+              , (TrustInFinance, financeWeight)
+              ]
+          ]
+      ]
+      <> [ H.p_ [HP.class_ "renewal"] [text renewal]
+         | termed
+         ]
+  where
+    chance = renewalChance now
+    renewal
+      | now.alarm == Emergency = "非常事態の間に任期が終わると、再任されません。"
+      | chance >= 1 = "いま任期が終われば、必ず再任を打診されます。"
+      | otherwise = "いま任期が終わった場合、再任を打診される確率は" <> percent 0 chance <> "です。"
 
 conditions :: Report -> Report -> View context props
 conditions old now =

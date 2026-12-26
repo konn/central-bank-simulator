@@ -8,6 +8,7 @@ module CentralBank.Random
   )
 where
 
+import Data.Bits (complement)
 import Data.Functor.Identity (Identity)
 import Data.MonadicStreamFunction (MSF, mealy)
 import Data.Word (Word64)
@@ -25,6 +26,8 @@ data Streams = Streams
   , pricingStream :: !SMGen
   , budgetStream :: !SMGen
   , incidentStream :: !SMGen
+  , politicsStream :: !SMGen
+  , renewalStream :: !SMGen
   }
 
 streams :: Seed -> Streams
@@ -34,6 +37,8 @@ streams (Seed seed) = Streams{..}
     (left, right) = splitSMGen sectors
     (consumptionStream, investmentStream) = splitSMGen left
     (pricingStream, budgetStream) = splitSMGen right
+    -- A second root, so that these did not change the course of older games.
+    (politicsStream, renewalStream) = splitSMGen (mkSMGen (complement seed))
 
 -- | A draw from the standard normal distribution (Box–Muller).
 standardNormal :: SMGen -> (Double, SMGen)

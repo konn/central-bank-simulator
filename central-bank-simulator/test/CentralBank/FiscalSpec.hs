@@ -1,8 +1,12 @@
 module CentralBank.FiscalSpec (test_fiscal) where
 
+import Data.Foldable (for_)
 import Data.Functor.Identity (runIdentity)
+import Data.List.NonEmpty (NonEmpty (..))
+import Data.List.NonEmpty qualified as NonEmpty
 import Data.MonadicStreamFunction (embed)
 import Test.Falsify (gen)
+import Test.Falsify.Generator qualified as Gen
 import Test.Tasty (TestTree, testGroup)
 import Test.Tasty.Falsify (testProperty)
 import Test.Tasty.HUnit (assertBool, testCase, (@?=))
@@ -11,6 +15,7 @@ import CentralBank.Arbitrary
 import CentralBank.Economy
 import CentralBank.Economy.Dynamics
 import CentralBank.Economy.Params
+import CentralBank.Economy.State (State (..))
 import CentralBank.Fiscal
 import CentralBank.Random
 import CentralBank.Scenarios (conventional)
@@ -48,19 +53,43 @@ test_fiscal =
     , testCase "a government without generosity never enacts relief" $
         sum [length (changes (decisions (IndependentGovernment moderate{generosity = 0}) seed anything)) | seed <- [1 .. 20]]
           @?= 0
+    , testCase "governments fall more often in hard times" $ do
+        let falls years = sum [reforms (govern 1 (IndependentGovernment moderate) seed years anything) | seed <- [1 .. 100]]
+            slump = [x{flow = x.flow{employmentRate = 0.85}} | x <- calmYears] :: [Snapshot]
+            riots = [x{state = x.state{jobUnrest = 0.5}} | x <- calmYears] :: [Snapshot]
+            yearly n = fromIntegral n / 2000 :: Double
+        assertBool (show (falls calmYears)) (abs (yearly (falls calmYears) - 0.08) < 0.02)
+        assertBool (show (falls slump)) (abs (yearly (falls slump) - 0.28) < 0.04)
+        assertBool (show (falls riots)) (abs (yearly (falls riots) - 0.83) < 0.05)
+    , testCase "a new government is never the old one, and carries out its platform" $ do
+        let course = govern 20 (IndependentGovernment moderate) 5 calmYears anything
+            changed = [(old, new, input) | ((_, old), (input, new)) <- zip course (drop 1 course), old /= new]
+        assertBool "often" (length changed > 10)
+        for_ changed $ \(_, new, input) ->
+          Just input.investmentSupport @?= fmap ((.investmentPolicy) . platformOf) new
+    , testProperty "the voters can choose any other party, and nobody else" $ do
+        current <- gen (Gen.elem (minBound :| [succ minBound .. maxBound]))
+        x <- gen (Gen.elem (NonEmpty.fromList calmYears))
+        check "candidates" (map fst (successors current x) == filter (/= current) [minBound .. maxBound])
+        check "chances" (all ((> 0) . snd) (successors current x))
     ]
   where
-    anything = FiscalInput 0 0 0 0 0
+    anything = FiscalInput 0 0 0 0 0 0
     decisions authority seed wanted =
+      map fst (govern 0 authority seed calmYears wanted)
+    govern turnover authority seed years wanted =
       case calibrate baseline of
         Left problem -> error (show problem)
         Right cal ->
           runIdentity $
             embed
-              (fiscal authority cal (streams (Seed seed)).budgetStream)
-              (zip (Nothing : map Just calmYears) (wanted <$ calmYears))
+              (fiscal authority turnover cal (streams (Seed seed)))
+              (zip (Nothing : map Just years) (wanted <$ years))
     -- Moments at which the budget became more expensive.
     changes xs = [() | (x, y) <- zip xs (drop 1 xs), cost y > cost x + 1e-9]
+    reforms course =
+      length
+        [() | ((_, old), (_, new)) <- zip course (drop 1 course), old /= new]
     cost x = x.workerRelief + x.ownerRelief - x.taxRate
 
 -- | Twenty uneventful years.

@@ -52,6 +52,7 @@ data Choice = Choice
   , country :: !Country
   , fluctuating :: !Bool
   , regime :: !Regime
+  , tenured :: !Tenure
   , seedNumber :: !Word64
   }
   deriving (Show, Eq)
@@ -100,6 +101,7 @@ initial =
           , country = Ordinary
           , fluctuating = True
           , regime = Unshakeable
+          , tenured = Terms
           , seedNumber = 1
           }
     , screen = Choosing Nothing
@@ -114,6 +116,7 @@ data Message
   | ChooseCountry !Country
   | ChooseFluctuating !Bool
   | ChooseRegime !Regime
+  | ChooseTenure !Tenure
   | ChooseSeed !Word64
   | -- | Also starts the same game over again.
     Start
@@ -121,6 +124,8 @@ data Message
   | Turn !Dial !Double
   | Conclude
   | CallMeeting
+  | -- | Whether to stay for another term.
+    Answer !Bool
   | SetSpeed !Speed
   | SetCadence !Cadence
   | HeedIncidents !Bool
@@ -145,6 +150,7 @@ respond message model = case message of
   ChooseCountry country -> choosing \c -> c{country}
   ChooseFluctuating fluctuating -> choosing \c -> c{fluctuating}
   ChooseRegime regime -> choosing \c -> c{regime}
+  ChooseTenure tenured -> choosing \c -> c{tenured}
   ChooseSeed seedNumber -> choosing \c -> c{seedNumber}
   Start -> restarted case begin (setupOf model.choice) of
     Left problem -> model{screen = Choosing (Just problem)}
@@ -174,6 +180,9 @@ respond message model = case message of
           , lastDecision = Just (latestReport s.game).time
           }
   CallMeeting -> playing \s -> settle s{game = callMeeting s.game}
+  Answer yes ->
+    restarted $ playing \s ->
+      settle s{game = (if yes then stay else retire) s.game}
   SetSpeed speed -> restarted $ playing \s -> s{speed}
   SetCadence cadence -> playing \s -> s{cadence}
   HeedIncidents heedsIncidents -> playing \s -> s{heedsIncidents}
@@ -229,6 +238,9 @@ data Moment
   | Meeting
   | Shaken
   | Alerted
+  | -- | The player may stay for another term.
+    Asked
+  | Honoured
   | Lost
   deriving (Show, Eq, Ord, Enum, Bounded)
 
@@ -236,8 +248,11 @@ moment :: Session -> Moment
 moment s = case phase s.game of
   Underway -> Passing
   InMeeting (Prompted _) -> Shaken
+  InMeeting (Reformed _) -> Shaken
   InMeeting (Alarmed _) -> Alerted
   InMeeting _ -> Meeting
+  Reappointed _ -> Asked
+  Over Retired -> Honoured
   Over _ -> Lost
 
 -- | Pass a meeting that the player does not want, and prepare the next draft.
@@ -250,6 +265,7 @@ settle s
     unwanted = case phase s.game of
       InMeeting Regular -> not scheduled
       InMeeting (Prompted _) -> not (s.heedsIncidents || scheduled)
+      InMeeting (Reformed _) -> not (s.heedsIncidents || scheduled)
       _ -> False
     scheduled =
       onCalendar && case s.cadence of
@@ -272,4 +288,5 @@ setupOf c =
           (if c.fluctuating then ordinary else still)
           c.regime
     , seed = Seed c.seedNumber
+    , tenure = c.tenured
     }

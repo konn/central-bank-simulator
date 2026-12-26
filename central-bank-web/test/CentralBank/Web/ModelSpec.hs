@@ -1,5 +1,6 @@
 module CentralBank.Web.ModelSpec (test_model) where
 
+import Data.Foldable (for_)
 import Data.Maybe (isJust, isNothing)
 import Test.Tasty (TestTree, testGroup)
 import Test.Tasty.HUnit (Assertion, assertBool, assertFailure, testCase, (@?=))
@@ -79,6 +80,24 @@ test_model =
         let later = untilStopped (after [Conclude] (untilStopped (after [Conclude] opened)))
         withSession later \s ->
           ((reference s).time, (latestReport s.game).time) @?= (1 / 2, 1)
+    , testCase "at the end of a term, the player stays or retires" $ do
+        let asked = untilStopped (after [quiet, Start, SetCadence OnlyAlarms, Conclude] initial)
+        withSession asked \s -> do
+          (moment s, (latestReport s.game).time) @?= (Asked, 5)
+        assertBool "the clock goes on" (isJust (nextBeat (after [Answer True] asked)))
+        withSession (untilStopped (after [Answer True] asked)) \s ->
+          (moment s, currentTerm s.game) @?= (Asked, Just 2)
+        withSession (after [Answer False] asked) \s -> moment s @?= Honoured
+        assertBool "the clock stops" (isNothing (nextBeat (after [Answer False] asked)))
+    , testCase "those who do not care about incidents are stopped only by alarms" $
+        for_ [1 .. 20] \seed -> do
+          let running =
+                after [ChooseSeed seed, ChooseTenure Endless, Start, SetCadence OnlyAlarms, HeedIncidents False, Conclude] initial
+          withSession (iterate tick running !! 960) \s -> case phase s.game of
+            Underway -> pure ()
+            InMeeting (Alarmed _) -> pure ()
+            Over (Defeated _) -> pure ()
+            other -> assertFailure (show other)
     , testCase "time stands still while the guide is open" $ do
         let running = after [Start, Conclude] initial
             reading' = after [ReadGuide True] running
