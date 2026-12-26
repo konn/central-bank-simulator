@@ -64,7 +64,7 @@ choosing texts c failed =
     [HP.class_ "choosing"]
     $ [ H.header_
           []
-          [ H.h1_ [] [text "中央銀行総裁"]
+          [ H.h1_ [] [text texts.title]
           , H.p_ [] [text "金利と国債を動かして、ひとつの国の経済を預かる。何度でも試せる箱庭です。"]
           , H.button_ [HE.onClick (ReadGuide True)] [text "はじめての方へ: 手引きを読む"]
           ]

@@ -67,8 +67,12 @@ async function boot() {
     if (!response.ok) throw new Error(`${name}: HTTP ${response.status}`);
     return response;
   };
-  const [program, texts] = await Promise.all([load("game.wasm"), load("texts.json")]);
-  globalThis.centralBankTexts = await texts.text(); // Read by CentralBank.Web.
+  const loadTexts = async () => {
+    const texts = await (await load("texts.json")).text();
+    document.title = JSON.parse(texts).title;
+    globalThis.centralBankTexts = texts; // Read by CentralBank.Web.
+  };
+  const [program] = await Promise.all([load("game.wasm"), loadTexts()]);
   const module = await WebAssembly.compile(await program.arrayBuffer());
   // Whatever else the C library mentions concerns files, which do not exist here.
   for (const { module: from, name } of WebAssembly.Module.imports(module)) {

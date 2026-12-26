@@ -37,7 +37,9 @@ import CentralBank.Fiscal (Party)
 import CentralBank.Web.Model (Venture)
 
 data Texts = Texts
-  { ventures :: !(Venture -> Card)
+  { title :: !MisoString
+    -- ^ Of the game. The page's loader reads it, too, for the tab of the browser.
+  , ventures :: !(Venture -> Card)
   , mandates :: !(Mandate -> Card)
   , countries :: !(Country -> Card)
   , assignments :: !(Assignment -> Card)
@@ -198,7 +200,8 @@ readTexts input = either (Left . ms) (parseEither parseJSON) (decodePure input)
 instance FromJSON Texts where
   parseJSON = withObject "the file" $ \file -> do
     let sections =
-          [ "ventures"
+          [ "title"
+          , "ventures"
           , "mandates"
           , "countries"
           , "assignments"
@@ -220,6 +223,7 @@ instance FromJSON Texts where
           -> (k -> MisoString -> Value -> Parser a)
           -> Parser (k -> a)
         about title entry = file .: title >>= section title entry
+    title <- file .: "title" >>= fmap plain . template [] "title"
     ventures <- about "ventures" card
     mandates <- about "mandates" card
     countries <- about "countries" card

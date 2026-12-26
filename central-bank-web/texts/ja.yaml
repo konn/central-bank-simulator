@@ -9,6 +9,9 @@
 #   最後の pastimes(他愛もないニュース)と、バブルの会合の題と説明(incidents の Mania と
 #   BubbleBurst、scenes の SoftLandingMeeting)だけ。
 
+# ゲームの題。最初の画面と、ブラウザのタブに出る
+title: 中央銀行総裁
+
 # 遊び方
 ventures:
   FreePlay:
