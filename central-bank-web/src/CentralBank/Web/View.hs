@@ -12,6 +12,7 @@ import Miso.Html.Element qualified as H
 import Miso.Html.Event qualified as HE
 import Miso.Html.Property qualified as HP
 import Miso.String (MisoString, fromMisoString, ms)
+import Miso.String qualified as MS
 import Text.Read (readMaybe)
 
 import CentralBank.Assessment
@@ -28,10 +29,13 @@ import CentralBank.Economy.Params (leaning)
 import CentralBank.Fiscal (Party, persuasion)
 import CentralBank.Game
 import CentralBank.Random (Seed (..))
+import CentralBank.Replay (Change (..), Course (..))
 import CentralBank.Report
 import CentralBank.Simulation (Action (..), Scenario (..))
 import CentralBank.Survey (Precision (..))
+import CentralBank.Web.Archive hiding (Details)
 import CentralBank.Web.Briefing
+import CentralBank.Web.Choice (setupOf)
 import CentralBank.Web.Dial
 import CentralBank.Web.Influence
 import CentralBank.Web.Model
@@ -50,7 +54,9 @@ view :: Texts -> Model -> View context props
 view texts model
   | model.readsGuide = guide texts model.choice
   | otherwise = case model.screen of
-      Choosing problem -> choosing texts model.choice (isJust problem)
+      Choosing problem ->
+        choosing texts model.archive model.choice (isJust problem)
+      Reviewing r -> reviewing texts r
       Playing s
         | Just hindsight <- s.backstage ->
             backstage texts model.choice s.pointedAt hindsight
@@ -58,8 +64,8 @@ view texts model
 
 -- * Before the game
 
-choosing :: Texts -> Choice -> Bool -> View context props
-choosing texts c failed =
+choosing :: Texts -> [Entry] -> Choice -> Bool -> View context props
+choosing texts archive c failed =
   H.main_
     [HP.class_ "choosing"]
     $ [ H.a_
@@ -75,31 +81,33 @@ choosing texts c failed =
           , H.p_ [] [text "金利と国債を動かして、ひとつの国の経済を預かる。何度でも試せる箱庭です。"]
           , H.button_ [HE.onClick (ReadGuide True)] [text "はじめての方へ: 手引きを読む"]
           ]
-      , H.fieldset_
-          []
-          ( H.legend_ [] [text "遊び方"]
-              : [ card "venture" (ventureName texts v) (ventureStory texts v) (v == c.venture) (ChooseVenture v)
-                | v <- [minBound .. maxBound]
-                ]
-          )
-      , H.fieldset_
-          [HP.class_ "countries"]
-          ( H.legend_ [] [text "あなたの権限"]
-              : [ card "mandate" (mandateName texts m) (mandateStory texts m) (m == c.mandate) (ChooseMandate m)
-                | m <- [minBound .. maxBound]
-                ]
-          )
-      , H.fieldset_
-          [HP.class_ "countries"]
-          ( H.legend_ [] [text "治める国"]
-              : case c.venture of
-                FreePlay ->
-                  [ card "country" (countryName texts x) (countryStory texts x) (x == c.country) (ChooseCountry x)
-                  | x <- countriesFor c.mandate
-                  ]
-                Assigned -> onOffer (not . inCrisis)
-          )
       ]
+      <> [records texts archive | not (null archive)]
+      <> [ H.fieldset_
+             []
+             ( H.legend_ [] [text "遊び方"]
+                 : [ card "venture" (ventureName texts v) (ventureStory texts v) (v == c.venture) (ChooseVenture v)
+                   | v <- [minBound .. maxBound]
+                   ]
+             )
+         , H.fieldset_
+             [HP.class_ "countries"]
+             ( H.legend_ [] [text "あなたの権限"]
+                 : [ card "mandate" (mandateName texts m) (mandateStory texts m) (m == c.mandate) (ChooseMandate m)
+                   | m <- [minBound .. maxBound]
+                   ]
+             )
+         , H.fieldset_
+             [HP.class_ "countries"]
+             ( H.legend_ [] [text "治める国"]
+                 : case c.venture of
+                   FreePlay ->
+                     [ card "country" (countryName texts x) (countryStory texts x) (x == c.country) (ChooseCountry x)
+                     | x <- countriesFor c.mandate
+                     ]
+                   Assigned -> onOffer (not . inCrisis)
+             )
+         ]
       <> [ H.fieldset_
              [HP.class_ "countries"]
              (H.legend_ [] [text "危機のさなかに引き継ぐ国"] : onOffer inCrisis)
@@ -175,6 +183,168 @@ choosing texts c failed =
           "社会の安定度が0%になったら、体制が崩壊して終わる"
           (ChooseRegime (if c.regime == Overthrowable then Unshakeable else Overthrowable))
       ]
+
+-- | The games that the browser keeps.
+records :: Texts -> [Entry] -> View context props
+records texts archive =
+  H.section_
+    [HP.class_ "archive"]
+    ( [ H.h2_ [] [text "これまでの記録"]
+      , H.ul_ [] (map row recent)
+      ]
+        <> [ H.details_
+               []
+               [ H.summary_ [] [text ("さらに前の記録(" <> ms (length older) <> "件)")]
+               , H.ul_ [] (map row older)
+               ]
+           | not (null older)
+           ]
+        <> [ H.p_
+               [HP.class_ "hint"]
+               [text "記録はこのブラウザの中だけに残ります。40件を超えると、名前のないものから古い順に消えます。"]
+           ]
+    )
+  where
+    (recent, older) = splitAt 3 archive
+    row x =
+      H.li_
+        [Miso.key_ x.key]
+        [ H.button_
+            [HE.onClick (Open x.key)]
+            [ H.b_ [] [text (entryName texts x)]
+            , H.span_ [HP.class_ "outcome"] [text (outcome texts x.summary <> "(" <> standingOf x.summary <> ")")]
+            , H.small_ [] [text (circumstances texts x)]
+            ]
+        ]
+
+entryName :: Texts -> Entry -> MisoString
+entryName texts x
+  | MS.null (MS.strip x.summary.title) = nationName texts x.summary.conditions
+  | otherwise = x.summary.title
+
+-- | What the name does not tell.
+circumstances :: Texts -> Entry -> MisoString
+circumstances texts x =
+  MS.intercalate
+    "・"
+    ( [nation | nation /= entryName texts x]
+        <> [mandateName texts x.summary.conditions.mandate, x.updated]
+    )
+  where
+    nation = nationName texts x.summary.conditions
+
+outcome :: Texts -> Summary -> MisoString
+outcome texts x =
+  maybe "在任中" (endingTitle texts x.conditions.mandate) x.ending
+
+-- | How long the player was in office, and how trusted at the end.
+standingOf :: Summary -> MisoString
+standingOf x =
+  duration x.years <> "・信頼" <> fixed 0 (100 * x.confidence) <> "点"
+
+-- | Lets the player find the game again. The nation is suggested as the name.
+naming :: Texts -> Choice -> MisoString -> View context props
+naming texts c name =
+  H.label_
+    [HP.class_ "naming"]
+    [ text "この回の名前"
+    , H.input_
+        [ HP.type_ "text"
+        , HP.maxlength_ "40"
+        , HP.placeholder_ (nationName texts c)
+        , HP.value_ name
+        , HE.onInput Rename
+        ]
+    ]
+
+{- | An earlier game. It shows only what was kept, so it works even if this version of the
+model cannot reproduce the game.
+-}
+reviewing :: Texts -> Review -> View context props
+reviewing texts r =
+  H.main_
+    [HP.class_ "reviewing"]
+    [ H.header_
+        []
+        [ H.h1_ [] [text (entryName texts r.entry)]
+        , H.p_ [] [text (circumstances texts r.entry)]
+        , H.div_
+            [HP.class_ "choices"]
+            ( [ H.button_
+                  [HP.class_ "primary", HE.onClick Resume]
+                  [text (if isJust s.ending then "最後の画面を開く" else "続きから再開する")]
+              | not r.lost
+              ]
+                <> [ H.button_ [HE.onClick Start] [text "同じ条件で最初から遊ぶ"]
+                   , H.button_ [HE.onClick Leave] [text "国を選ぶ画面に戻る"]
+                   ]
+            )
+        , H.p_
+            [HP.role_ "status"]
+            [ text "この回のあとでゲームの経済の仕組みが変わったため、続きからは遊べません。記録は見られます。"
+            | r.lost
+            ]
+        ]
+    , H.section_
+        [HP.class_ "panel"]
+        [ H.h2_ [] [text (outcome texts s)]
+        , H.p_ [] [text (standingOf s)]
+        , H.p_ [] [text (maybe "まだ任期の途中です。" (endingStory texts c.mandate) s.ending)]
+        , achievements (recordOf r.details)
+        , reportCard r.details.marks
+        , naming texts c s.title
+        ]
+    , H.section_
+        [HP.class_ "policies"]
+        [ H.h2_ [] [text "決めたこと"]
+        , if null decided
+            then H.p_ [] [text "何も変えませんでした。"]
+            else
+              H.ol_
+                [HP.tabindex_ "0"]
+                [ H.li_ [] [H.time_ [] [text (date t)], text (MS.intercalate "、" (map changeWords change))]
+                | (t, change) <- decided
+                ]
+        ]
+    , evidence
+        Evidence
+          { trading = trades c
+          , precision = (setupOf c).precision
+          , lending
+          , tab = r.leaf
+          , pointedAt = r.inspected
+          , before = NonEmpty.last inOffice
+          , reports = r.details.reports
+          }
+    , H.footer_
+        []
+        ( if r.doomed
+            then
+              [ H.p_ [HP.role_ "alert"] [text "この記録を消します。元には戻せません。"]
+              , H.button_ [HE.onClick Erase] [text "消す"]
+              , H.button_ [HE.onClick (Doom False)] [text "やめる"]
+              ]
+            else [H.button_ [HE.onClick (Doom True)] [text "この記録を消す"]]
+        )
+    ]
+  where
+    s = r.entry.summary
+    c = s.conditions
+    inOffice = since 0 r.details.reports
+    decided =
+      [ (fromIntegral t / fromIntegral stepsPerYear, change)
+      | (t, change) <- r.details.course.decisions
+      , not (null change)
+      ]
+    lending =
+      foldl'
+        ( \old x ->
+            if x.setting == "emergencyLending"
+              then fromMaybe old x.level
+              else old
+        )
+        0
+        (concatMap snd r.details.course.decisions)
 
 -- | How far the world of the sandbox follows standard economics.
 economics :: Choice -> View context props
@@ -409,7 +579,16 @@ playing texts audible c s =
                 [ standingWithPublic (isJust (currentTerm s.game) && not (isOver s.game)) (reference s) now
                 , stabilityMonitor ((setup s.game).scenario.regime) (reference s) reports
                 ]
-            , evidence (trades c) s
+            , evidence
+                Evidence
+                  { trading = trades c
+                  , precision = (setup s.game).precision
+                  , lending = (standing s.game).policy.emergencyLending
+                  , tab = s.tab
+                  , pointedAt = s.pointedAt
+                  , before = reference s
+                  , reports
+                  }
             ]
         ]
     ]
@@ -531,6 +710,7 @@ panel texts c s = case phase s.game of
     , H.h3_ [] [text "在任中の成績"]
     , achievements (recordSince 0 (history s.game))
     , marks 0
+    , naming texts c s.label
     , H.button_ [HP.class_ "primary", HE.onClick (Peek True)] [text "経済の裏側を見る"]
     ]
       <> [ H.button_
@@ -572,6 +752,7 @@ panel texts c s = case phase s.game of
           | v <- [minBound .. maxBound]
           ]
       , toggle s.heedsIncidents "大きな出来事が起きたら止まる" (HeedIncidents (not s.heedsIncidents))
+      , naming texts c s.label
       ]
     dials open =
       [setting d | d <- dialsFor (trades c) c.mandate, not (isSpecial d)]
@@ -1038,39 +1219,51 @@ facts rows =
 icon :: Verdict -> MisoString
 icon = \case Normal -> "○ "; Notable -> "▲ "; Alarming -> "■ "
 
+data Evidence = Evidence
+  { trading :: !Bool
+  , precision :: !Precision
+  , lending :: !Double
+    -- ^ How readily the central bank lends to banks in need.
+  , tab :: !Tab
+  , pointedAt :: !(Maybe Double)
+  , before :: !Report
+    -- ^ What to compare the latest report with.
+  , reports :: !(NonEmpty Report)
+  }
+
 -- | The charts and the detailed figures, one tab at a time.
-evidence :: Bool -> Session -> View context props
-evidence trading s =
+evidence :: Evidence -> View context props
+evidence x =
   H.section_
     [HP.class_ "evidence"]
     ( H.div_
         [HP.class_ "tabs", HP.role_ "group", HP.aria_ "label" "グラフと数字"]
         [ H.button_
-            [ HP.aria_ "pressed" (if tab == s.tab then "true" else "false")
+            [ HP.aria_ "pressed" (if tab == x.tab then "true" else "false")
             , HE.onClick (ShowTab tab)
             ]
-            (text (tabName tab) : mark (concern lending now tab))
-        | tab <- tabsFor trading
+            (text (tabName tab) : mark (concern x.lending now tab))
+        | tab <- tabsFor x.trading
         ]
         : [ H.div_
               [HP.class_ "charts", HE.onPointerLeave (const (PointAt Nothing))]
-              (map (chart (.time) 10 reports s.pointedAt) shown)
+              (map (chart (.time) 10 x.reports x.pointedAt) shown)
           | not (null shown)
           ]
-          <> [ conditions trading (reference s) now
-             | s.tab `elem` [Details, Everything]
+          <> [ conditions x.trading x.before now
+             | x.tab `elem` [Details, Everything]
              ]
-          <> [ table trading precision (toList reports)
-             | s.tab `elem` [Details, Everything]
+          <> [ table x.trading x.precision (toList x.reports)
+             | x.tab `elem` [Details, Everything]
              ]
     )
   where
-    now = latestReport s.game
-    reports = history s.game
-    precision = (setup s.game).precision
-    lending = (standing s.game).policy.emergencyLending
+    now = NonEmpty.head x.reports
     shown =
-      [c | (tab, c) <- charts trading precision, s.tab `elem` [tab, Everything]]
+      [ c
+      | (tab, c) <- charts x.trading x.precision
+      , x.tab `elem` [tab, Everything]
+      ]
 
 charts :: Bool -> Precision -> [(Tab, Chart Report)]
 charts trading precision =

@@ -34,7 +34,7 @@ import CentralBank.Bubble (Craze (..))
 import CentralBank.Countries (Country, Mandate)
 import CentralBank.Disturbance (IncidentKind (..))
 import CentralBank.Fiscal (Party)
-import CentralBank.Web.Model (Venture)
+import CentralBank.Web.Choice (Venture)
 
 data Texts = Texts
   { title :: !MisoString

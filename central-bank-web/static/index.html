@@ -5,10 +5,30 @@
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <title>読み込み中…</title>
     <link rel="icon" href="data:," />
-    <link rel="stylesheet" href="style.css" />
-    <script type="module" src="sound.mjs"></script>
-    <script type="module" src="scroll.mjs"></script>
-    <script type="module" src="boot.mjs"></script>
+    <script>
+      // A page that the browser kept may be older than the site, whose files then have other
+      // names. Get the page anew; only once, in case something else is wrong.
+      async function refresh() {
+        try {
+          if (!sessionStorage.getItem("refreshed")) {
+            sessionStorage.setItem("refreshed", "yes");
+            await fetch(location.href, { cache: "reload" });
+            location.reload();
+            return;
+          }
+        } catch (problem) {
+          console.error(problem);
+        }
+        const message = document.getElementById("loading");
+        if (message) message.textContent = "読み込みに失敗しました。ページを再読み込みしてください。";
+      }
+    </script>
+    <!-- ci/scripts/assemble-web.sh fills in the version. -->
+    <link rel="stylesheet" href="{{version}}/style.css" onerror="refresh()" />
+    <script type="module" src="{{version}}/sound.mjs"></script>
+    <script type="module" src="{{version}}/scroll.mjs"></script>
+    <script type="module" src="{{version}}/archive.mjs"></script>
+    <script type="module" src="{{version}}/boot.mjs" onerror="refresh()"></script>
   </head>
   <body>
     <div id="game"></div>

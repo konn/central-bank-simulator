@@ -9,6 +9,7 @@ module CentralBank.Web.Model
   , Venture (..)
   , Screen (..)
   , Session (..)
+  , Review (..)
   , Pane (..)
   , Speed (..)
   , secondsPerYear
@@ -21,32 +22,39 @@ module CentralBank.Web.Model
   , nextBeat
   , mayPeek
   , trades
+
+    -- * Keeping games
+  , Filing (..)
+  , filing
   )
 where
 
 import Data.Foldable (find)
 import Data.List.NonEmpty qualified as NonEmpty
-import Data.Maybe (fromMaybe, isNothing)
+import Data.Maybe (fromMaybe, isNothing, listToMaybe)
 import Data.Word (Word64)
+import Miso.String (MisoString)
+import Miso.String qualified as MS
 
 import CentralBank.Assignments
 import CentralBank.Countries hiding (trading)
-import CentralBank.Countries qualified as Countries
-import CentralBank.Disturbance (ordinary, still, uneventful)
 import CentralBank.Economy (Regime (..), stepsPerYear)
-import CentralBank.Economy.Params (CalibrationError, Doctrine, leaning)
+import CentralBank.Economy.Params (CalibrationError, Doctrine)
 import CentralBank.Game
 import CentralBank.Hindsight (Hindsight, lookBack)
-import CentralBank.Random (Seed (..))
 import CentralBank.Report (Alarm (..), Report (..))
 import CentralBank.Simulation (Action)
 import CentralBank.Survey (Precision (..))
+import CentralBank.Web.Archive
+import CentralBank.Web.Choice
 import CentralBank.Web.Dial
 import CentralBank.Web.Tab
 
 data Model = Model
   { choice :: !Choice
   , screen :: !Screen
+  , archive :: ![Entry]
+    -- ^ Earlier games, newest first.
   , beat :: !Int
     -- ^ Identifies the latest scheduled tick of the clock. Older ones are void.
   , readsGuide :: !Bool
@@ -55,40 +63,33 @@ data Model = Model
   }
   deriving (Eq)
 
-data Venture
-  = -- | Any country under any conditions, all of them known.
-    FreePlay
-  | -- | A country with hidden traits, under fixed conditions.
-    Assigned
-  deriving (Show, Eq, Ord, Enum, Bounded)
-
--- | What the player picks before a game.
-data Choice = Choice
-  { venture :: !Venture
-  , mandate :: !Mandate
-  , assignment :: !Assignment
-  , country :: !Country
-  , fluctuating :: !Bool
-  , eventful :: !Bool
-    -- ^ Whether incidents escalate and bubbles grow. Only if the economy fluctuates.
-  , trading :: !Bool
-    -- ^ Whether the country of the sandbox trades with others. Those of the scenarios do.
-  , doctrine :: !Doctrine
-    -- ^ How far the country of the sandbox follows standard economics. Scenarios hide theirs.
-  , regime :: !Regime
-  , tenured :: !Tenure
-  , surveying :: !Precision
-  , seedNumber :: !Word64
-  }
-  deriving (Show, Eq)
-
 data Screen
   = Choosing !(Maybe CalibrationError)
   | Playing !Session
+  | -- | An earlier game, as it is in the archive.
+    Reviewing !Review
+  deriving (Eq)
+
+data Review = Review
+  { entry :: !Entry
+  , details :: !Details
+  , leaf :: !Tab
+    -- ^ Which charts are on the screen.
+  , inspected :: !(Maybe Double)
+    -- ^ The time that the pointer is showing in them.
+  , lost :: !Bool
+    -- ^ This version of the model could not bring the game back.
+  , doomed :: !Bool
+    -- ^ The player is asked whether to erase it.
+  }
   deriving (Eq)
 
 data Session = Session
   { game :: !Game
+  , file :: !(Maybe MisoString)
+    -- ^ Where the game is kept in the archive.
+  , label :: !MisoString
+    -- ^ The name that the player gave to it, or nothing.
   , draft :: !Action
     -- ^ The decision that the player is preparing in a meeting.
   , speed :: !Speed
@@ -140,22 +141,9 @@ secondsPerYear = \case
 initial :: Model
 initial =
   Model
-    { choice =
-        Choice
-          { venture = FreePlay
-          , mandate = CentralBankOnly
-          , assignment = IndebtedState
-          , country = Ordinary
-          , fluctuating = True
-          , eventful = True
-          , trading = True
-          , doctrine = leaning 0
-          , regime = Unshakeable
-          , tenured = Terms
-          , surveying = Surveyed
-          , seedNumber = 1
-          }
+    { choice = usual
     , screen = Choosing Nothing
+    , archive = []
     , beat = 0
     , readsGuide = False
     , audible = True
@@ -197,6 +185,20 @@ data Message
   | ShowTab !Tab
   | ShowPane !Pane
   | PointAt !(Maybe Double)
+  | -- | What the archive holds, and the game to go on with, when the page has been opened.
+    Recalled ![Entry] !(Maybe (Entry, Details))
+  | Listed ![Entry]
+  | -- | Where the new game will be kept.
+    Filed !MisoString
+  | -- | Fetch a game from the archive, by its key.
+    Open !MisoString
+  | Opened !Entry !Details
+  | -- | Go on with the game under review, or see its end again.
+    Resume
+  | Rename !MisoString
+  | -- | Whether to erase the game under review, before doing it.
+    Doom !Bool
+  | Erase
   | Beat !Int
   deriving (Show, Eq)
 
@@ -227,30 +229,10 @@ respond message model = case message of
   ChooseTenure tenured -> choosing \c -> c{tenured}
   ChoosePrecision surveying -> choosing \c -> c{surveying}
   ChooseSeed seedNumber -> choosing \c -> c{seedNumber}
-  Start -> restarted case begin (setupOf model.choice) of
-    Left problem -> model{screen = Choosing (Just problem)}
+  Start -> restarted case begin (setupOf chosen) of
+    Left problem -> model{choice = chosen, screen = Choosing (Just problem)}
     Right game ->
-      model
-        { screen =
-            Playing
-              Session
-                { game
-                , draft = standing game
-                , speed = kept (.speed) Brisk
-                , cadence = kept (.cadence) HalfYearly
-                , heedsIncidents = kept (.heedsIncidents) True
-                , lastDecision = Nothing
-                , pane = Deciding
-                , watched = kept (.watched) Reading
-                , tab =
-                    if kept (.tab) Activity `elem` tabsFor (trades model.choice)
-                      then kept (.tab) Activity
-                      else Activity
-                , pointedAt = Nothing
-                , warned = Nothing
-                , backstage = Nothing
-                }
-        }
+      model{choice = chosen, screen = Playing (opening chosen game)}
   Leave -> restarted model{screen = Choosing Nothing}
   Turn dial value -> playing \s -> case phase s.game of
     InMeeting _ -> s{draft = turn dial value s.draft}
@@ -285,10 +267,65 @@ respond message model = case message of
   Rewind -> restarted $ playing \s -> case s.warned of
     Just g -> settle s{game = g, lastDecision = Nothing, pointedAt = Nothing}
     Nothing -> s
-  ShowTab tab -> playing \s -> s{tab, pointedAt = Nothing}
+  ShowTab tab -> case model.screen of
+    Reviewing r ->
+      model{screen = Reviewing r{leaf = tab, inspected = Nothing}}
+    _ -> playing \s -> s{tab, pointedAt = Nothing}
   ShowPane pane -> playing \s ->
     s{pane, watched = if pane == Deciding then s.watched else pane}
-  PointAt pointedAt -> playing \s -> s{pointedAt}
+  PointAt pointedAt -> case model.screen of
+    Reviewing r -> model{screen = Reviewing r{inspected = pointedAt}}
+    _ -> playing \s -> s{pointedAt}
+  Recalled archive unfinished ->
+    fromMaybe model{archive} do
+      (entry, details) <- unfinished
+      resumed entry details model{archive}
+  Listed archive -> model{archive}
+  Filed key -> playing \s -> s{file = Just key}
+  Open _ -> model
+  Opened entry details -> case model.screen of
+    Choosing _ ->
+      model
+        { screen =
+            Reviewing
+              Review
+                { entry
+                , details
+                , leaf = Activity
+                , inspected = Nothing
+                , lost = False
+                , doomed = False
+                }
+        }
+    _ -> model
+  Resume -> case model.screen of
+    Reviewing r ->
+      fromMaybe
+        model{screen = Reviewing r{lost = True}}
+        (resumed r.entry r.details model)
+    _ -> model
+  Rename wanted -> case model.screen of
+    Reviewing Review{entry = Entry{key, updated, summary}, ..} ->
+      model
+        { screen =
+            Reviewing
+              Review
+                { entry =
+                    Entry{key, updated, summary = summary{title = label}}
+                , ..
+                }
+        }
+    _ -> playing \s -> s{label}
+    where
+      label = MS.take 40 wanted
+  Doom doomed -> reviewing \r -> r{doomed}
+  Erase -> case model.screen of
+    Reviewing r ->
+      model
+        { screen = Choosing Nothing
+        , archive = filter ((/= r.entry.key) . (.key)) model.archive
+        }
+    _ -> model
   Beat n
     | n == model.beat ->
         restarted $ playing \s -> settle s{game = advance s.game}
@@ -296,15 +333,60 @@ respond message model = case message of
   where
     choosing f = case model.screen of
       Choosing _ -> model{choice = f model.choice}
-      Playing _ -> model
+      _ -> model
     playing f = case model.screen of
       Playing s -> model{screen = Playing (facing s (f s))}
-      Choosing _ -> model
+      _ -> model
+    reviewing f = case model.screen of
+      Reviewing r -> model{screen = Reviewing (f r)}
+      _ -> model
+    -- A game under review can be played again from its beginning.
+    chosen = case model.screen of
+      Reviewing r -> r.entry.summary.conditions
+      _ -> model.choice
     restarted m = m{beat = model.beat + 1}
+    opening choice game =
+      Session
+        { game
+        , file = Nothing
+        , label = ""
+        , draft = standing game
+        , speed = kept (.speed) Brisk
+        , cadence = kept (.cadence) HalfYearly
+        , heedsIncidents = kept (.heedsIncidents) True
+        , lastDecision = Nothing
+        , pane = Deciding
+        , watched = kept (.watched) Reading
+        , tab =
+            if kept (.tab) Activity `elem` tabsFor (trades choice)
+              then kept (.tab) Activity
+              else Activity
+        , pointedAt = Nothing
+        , warned = Nothing
+        , backstage = Nothing
+        }
+    -- Time stands still at first, because the player may have forgotten everything.
+    resumed entry details m = do
+      let choice = entry.summary.conditions
+      game <- callMeeting <$> reopen choice details
+      pure . restarted $
+        m
+          { choice
+          , screen =
+              Playing
+                (opening choice game)
+                  { file = Just entry.key
+                  , label = entry.summary.title
+                  , lastDecision = do
+                      (t, _) <- listToMaybe (decisions game)
+                      find ((<= t) . ticksOf) (history game)
+                  }
+          }
+    ticksOf x = round (x.time * fromIntegral stepsPerYear) :: Int
     kept :: (Session -> a) -> a -> a
     kept field preset = case model.screen of
       Playing old -> field old
-      Choosing _ -> preset
+      _ -> preset
 
 {- | Whether the player may see hidden values: always in the sandbox, and after the end
 of a scenario.
@@ -382,6 +464,58 @@ facing old new = case (moment old, moment new) of
   (Passing, _) -> new{pane = Deciding}
   _ -> new
 
+-- | What to write into the archive.
+data Filing = Filing
+  { key :: !MisoString
+  , summary :: !Summary
+  , details :: !(Maybe Details)
+    -- ^ 'Nothing' if only the summary has changed.
+  , unfinished :: !Bool
+    -- ^ Whether to go on with this game when the page is opened again.
+  }
+  deriving (Show, Eq)
+
+{- | What has to be kept after a message, given the model that it led to. Games without any
+decision are not worth it. While the time runs, a few months may get lost.
+-}
+filing :: Message -> Model -> Maybe Filing
+filing message model = case model.screen of
+  Playing s
+    | Just key <- s.file
+    , not (null (decisions s.game))
+    , Just complete <- extent s ->
+        let summary = summarise s.label model.choice s.game
+         in Just
+              Filing
+                { key
+                , summary
+                , details =
+                    if complete then Just (detailsOf s.game) else Nothing
+                , unfinished = isNothing summary.ending
+                }
+  Reviewing Review{entry = Entry{key, summary}}
+    | Rename _ <- message ->
+        Just
+          Filing
+            { key
+            , summary
+            , details = Nothing
+            , unfinished = isNothing summary.ending
+            }
+  _ -> Nothing
+  where
+    extent s = case message of
+      Rename _ -> Just False
+      Beat _
+        | moment s /= Passing || elapsed s.game `mod` 12 == 0 -> Just True
+      Filed _ -> Just True
+      Conclude -> Just True
+      CallMeeting -> Just True
+      Answer _ -> Just True
+      Rewind -> Just True
+      Leave -> Just True
+      _ -> Nothing
+
 -- | Pass a meeting that the player does not want, and prepare the next draft.
 settle :: Session -> Session
 settle s
@@ -411,38 +545,3 @@ settle s
       round ((latestReport s.game).time * fromIntegral stepsPerYear) :: Int
     (meetings, rest) = ticks `divMod` ticksPerMeeting
     onCalendar = rest == 0
-
--- | Whether the country trades with others, which the player always knows.
-trades :: Choice -> Bool
-trades c = case c.venture of
-  Assigned -> True
-  FreePlay -> c.trading
-
-setupOf :: Choice -> Setup
-setupOf c = case c.venture of
-  Assigned ->
-    Setup
-      { scenario = assign c.assignment c.mandate seed
-      , seed
-      , tenure = Terms
-      , precision = Surveyed
-      }
-  FreePlay ->
-    Setup
-      { scenario =
-          following c.doctrine . (if c.trading then Countries.trading else id) $
-            sandbox
-              c.country
-              c.mandate
-              ( case (c.fluctuating, c.eventful) of
-                  (False, _) -> still
-                  (True, False) -> uneventful ordinary
-                  (True, True) -> ordinary
-              )
-              c.regime
-      , seed
-      , tenure = c.tenured
-      , precision = c.surveying
-      }
-  where
-    seed = Seed c.seedNumber

@@ -476,3 +476,41 @@ circle.s4 { fill: var(--s4); }
   .findings .subject small { display: block; margin: 0; }
   .desk { padding: 0 0.75rem 0.75rem; }
 }
+
+/* Earlier games */
+.archive { display: grid; gap: 0.6rem; }
+.archive h2 { font-size: 1rem; }
+.archive ul { list-style: none; padding: 0; display: grid; gap: 0.4rem; }
+.archive summary { cursor: pointer; color: var(--ink-2); font-size: 0.88rem; }
+.archive details ul { margin-top: 0.4rem; }
+.archive li button { width: 100%; display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 0.1rem 1rem; text-align: left; }
+.archive li b { overflow-wrap: anywhere; }
+.archive li small { grid-column: 1 / -1; color: var(--ink-2); }
+.naming { display: grid; gap: 0.25rem; font-size: 0.85rem; color: var(--ink-2); }
+.naming input {
+  font: inherit;
+  width: 100%;
+  padding: 0.35rem 0.6rem;
+  color: var(--ink);
+  background: var(--page);
+  border: 1px solid var(--hairline);
+  border-radius: 6px;
+}
+.reviewing { max-width: 72rem; margin: 0 auto; padding: 2.5rem 1.25rem 4rem; display: grid; grid-template-columns: 21rem minmax(0, 1fr); gap: 1.25rem; align-items: start; }
+.reviewing > :is(header, .evidence, footer) { grid-column: 1 / -1; min-width: 0; }
+.reviewing > header { display: grid; gap: 0.6rem; }
+.reviewing > header h1 { font-size: 2rem; overflow-wrap: anywhere; }
+.reviewing > header p { color: var(--ink-2); }
+.reviewing .choices, .reviewing footer { display: flex; flex-wrap: wrap; gap: 0.6rem; align-items: center; }
+.reviewing .panel { position: static; grid-area: auto; }
+.policies { display: grid; gap: 0.6rem; }
+.policies h2 { font-size: 1.25rem; }
+.policies ol { list-style: none; padding: 0; max-height: 26rem; overflow: auto; display: grid; gap: 0.35rem; }
+.policies li { display: grid; grid-template-columns: 7rem minmax(0, 1fr); gap: 0.6rem; font-size: 0.9rem; }
+.policies time { color: var(--ink-2); }
+@media (max-width: 62rem) {
+  .reviewing { grid-template-columns: minmax(0, 1fr); padding: 1.25rem 0.75rem 3rem; }
+}
+@media (max-width: 44rem) {
+  .archive li button { grid-template-columns: minmax(0, 1fr); }
+}

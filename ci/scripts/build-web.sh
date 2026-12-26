@@ -9,14 +9,14 @@ wasm_cabal=(cabal --project-file=cabal-wasm.project --builddir=dist-wasm)
 "${wasm_cabal[@]}" build -v1 -j5 exe:central-bank-web
 wasm=$("${wasm_cabal[@]}" list-bin -v0 exe:central-bank-web)
 
-ci/scripts/build-texts.sh
-cp central-bank-web/static/* _site/
-node "$(wasm32-wasi-ghc-9.12 --print-libdir)/post-link.mjs" -i "$wasm" -o _site/ghc_wasm_jsffi.js
+ci/scripts/build-texts.sh --only
+node "$(wasm32-wasi-ghc-9.12 --print-libdir)/post-link.mjs" -i "$wasm" -o dist-web/ghc_wasm_jsffi.js
 if [[ "${1:-}" == --fast ]]; then
-  cp "$wasm" _site/game.wasm
+  cp "$wasm" dist-web/game.wasm
 else
   wasm-opt -Oz --enable-bulk-memory --enable-nontrapping-float-to-int \
     --enable-sign-ext --enable-reference-types --enable-simd \
-    "$wasm" -o _site/game.wasm
+    "$wasm" -o dist-web/game.wasm
 fi
-ls -lh _site/game.wasm
+ls -lh dist-web/game.wasm
+ci/scripts/assemble-web.sh

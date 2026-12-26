@@ -1,0 +1,483 @@
+{- | Games that are kept in the browser (docs/DESIGN.md §8.8): their JSON, and how a
+game is brought back from it.
+
+There are two parts per game. The list of all games needs only the 'Summary'. The
+'Details' are the decisions, from which 'reopen' reproduces the game, and the published
+statistics, which can be looked at even if the model has changed since.
+
+The names in the JSON are in the players' browsers. New things may be added if the reader
+has a default for them. Whatever cannot be read is dropped without a word.
+-}
+module CentralBank.Web.Archive
+  ( Entry (..)
+  , Summary (..)
+  , Details (..)
+  , summarise
+  , detailsOf
+  , reopen
+  , recordOf
+
+    -- * JSON
+  , encodeSummary
+  , encodeDetails
+  , decodeSummary
+  , decodeDetails
+  , decodeShelf
+  )
+where
+
+import Data.Either (partitionEithers)
+import Data.List (find, transpose)
+import Data.List.NonEmpty (NonEmpty (..))
+import Data.List.NonEmpty qualified as NonEmpty
+import Data.Maybe (catMaybes, fromMaybe)
+import Miso.JSON
+import Miso.String (MisoString, fromMisoString, ms)
+
+import CentralBank.Assessment (Mark (..), assess)
+import CentralBank.Economy (Collapse (..), stepsPerYear)
+import CentralBank.Economy.Params (Doctrine (..))
+import CentralBank.Game
+  ( Ending (..)
+  , Game
+  , Phase (..)
+  , elapsed
+  , history
+  , latestReport
+  , phase
+  )
+import CentralBank.Replay
+import CentralBank.Report (Alarm (..), Report (..))
+import CentralBank.Web.Briefing (Record (..), recordSince, since)
+import CentralBank.Web.Choice
+
+data Entry = Entry
+  { key :: !MisoString
+  , updated :: !MisoString
+    -- ^ The date and the time, in words.
+  , summary :: !Summary
+  }
+  deriving (Show, Eq)
+
+data Summary = Summary
+  { title :: !MisoString
+    -- ^ The name that the player gave to the game, or nothing.
+  , conditions :: !Choice
+  , years :: !Double
+    -- ^ In office.
+  , confidence :: !Double
+    -- ^ The trust in the governor.
+  , ending :: !(Maybe Ending)
+  }
+  deriving (Show, Eq)
+
+data Details = Details
+  { course :: !Course
+  , reports :: !(NonEmpty Report)
+    -- ^ Newest first. Not all of them, and rounded.
+  , averages :: !(Maybe Averages)
+  , marks :: ![Mark]
+  }
+  deriving (Show, Eq)
+
+-- | What cannot be told exactly from some of the reports.
+data Averages = Averages{meanInflation, meanUnemployment, tension :: !Double}
+  deriving (Show, Eq)
+
+summarise :: MisoString -> Choice -> Game -> Summary
+summarise title conditions g =
+  Summary
+    { title
+    , conditions
+    , years = fromIntegral (elapsed g) / fromIntegral stepsPerYear
+    , confidence = rounded (latestReport g).trust
+    , ending = case phase g of
+        Over why -> Just why
+        _ -> Nothing
+    }
+
+detailsOf :: Game -> Details
+detailsOf g =
+  Details
+    { course = courseOf g
+    , reports = excerpt (history g)
+    , averages =
+        Just
+          Averages
+            { meanInflation = rounded record.averageInflation
+            , meanUnemployment = rounded record.averageUnemployment
+            , tension = rounded record.tenseYears
+            }
+    , marks =
+        [ m{evidence = rounded m.evidence} | m <- assess (since 0 (history g))
+        ]
+    }
+  where
+    record = recordSince 0 (history g)
+
+-- | The whole time in office.
+recordOf :: Details -> Record
+recordOf d = case d.averages of
+  Nothing -> rough
+  Just x ->
+    rough
+      { averageInflation = x.meanInflation
+      , averageUnemployment = x.meanUnemployment
+      , tenseYears = x.tension
+      }
+  where
+    rough = recordSince 0 d.reports
+
+{- | Bring a game back. 'Nothing' if the same decisions do not lead to the same statistics
+any more, because the model has changed.
+-}
+reopen :: Choice -> Details -> Maybe Game
+reopen choice d = do
+  g <- retrace (setupOf choice) d.course
+  if alike (excerpt (history g)) d.reports then Just g else Nothing
+  where
+    alike xs ys =
+      length xs == length ys
+        && and (NonEmpty.zipWith (\x y -> all (agree x y) columns) xs ys)
+    agree x y c =
+      -- Not an equation, so that numbers which are not finite never agree.
+      abs (c.get x - c.get y) <= 1e-4 * abs (c.get x) + 1e-6
+
+{- | One report per month, or fewer after many years. The newest is always there, and so is
+the one from the first day in office.
+-}
+excerpt :: NonEmpty Report -> NonEmpty Report
+excerpt (latest :| earlier) =
+  fmap tidy (latest :| filter ((== 0) . (`mod` stride) . tickOf) earlier)
+  where
+    stride =
+      head' (filter ((<= 240) . (length earlier `div`)) (4 : iterate (2 *) 12))
+    head' = \case
+      x : _ -> x
+      [] -> stepsPerYear
+    tidy x =
+      foldl' (\r c -> c.set (rounded (c.get x)) r) (blankAt (tickOf x)) columns
+
+blankAt :: Int -> Report
+blankAt t = blank{time = fromIntegral t / fromIntegral stepsPerYear}
+
+tickOf :: Report -> Int
+tickOf x = round (x.time * fromIntegral stepsPerYear)
+
+-- | To five significant digits, because a browser keeps only a few megabytes.
+rounded :: Double -> Double
+rounded x
+  | x == 0 || isNaN x || isInfinite x = x
+  | places >= 0 =
+      fromIntegral (round (x * 10 ^ places) :: Integer) / 10 ^ places
+  | otherwise = fromIntegral (round x :: Integer)
+  where
+    places = 4 - floor (logBase 10 (abs x)) :: Int
+
+-- * The statistics
+
+-- | A figure of a 'Report', other than the time.
+data Column = Column
+  { name :: !MisoString
+  , get :: !(Report -> Double)
+  , set :: !(Double -> Report -> Report)
+  }
+
+-- | A figure that a kept game lacks is as it is here.
+blank :: Report
+blank =
+  Report
+    { time = 0
+    , policyRate = 0
+    , longRate = 0
+    , loanRate = 0
+    , centralBankBondShare = 0
+    , inflation = 0
+    , unemployment = 0
+    , outputGap = 0
+    , publicDebt = 0
+    , deficit = 0
+    , publicInterest = 0
+    , firmDebt = 0
+    , capitalAdequacy = 0
+    , creditSupply = 1
+    , trust = 0
+    , trustInPrices = 0
+    , trustInJobs = 0
+    , trustInFinance = 0
+    , unrestOverBanks = 0
+    , unrestOverPrices = 0
+    , unrestOverJobs = 0
+    , alarm = Quiet
+    , debtCredit = 1
+    , debtAlarm = Quiet
+    , spendingShare = 0
+    , taxRate = 0
+    , workerRelief = 0
+    , ownerRelief = 0
+    , investmentSupport = 0
+    , publicStake = 0
+    , reserveCover = 0
+    , emergencyLoans = 0
+    , jobGuarantee = 0
+    , exchangeRate = 1
+    , currentAccount = 0
+    , foreignReserves = 0
+    , intervention = 0
+    , sharePrices = 1
+    , landPrices = 1
+    , workerIncomeShare = 0
+    , workerWealthShare = 0
+    }
+
+columns :: [Column]
+columns =
+  [ Column "policyRate" (.policyRate) \x r -> r{policyRate = x}
+  , Column "longRate" (.longRate) \x r -> r{longRate = x}
+  , Column "loanRate" (.loanRate) \x r -> r{loanRate = x}
+  , Column "centralBankBondShare" (.centralBankBondShare) \x r -> r{centralBankBondShare = x}
+  , Column "inflation" (.inflation) \x r -> r{inflation = x}
+  , Column "unemployment" (.unemployment) \x r -> r{unemployment = x}
+  , Column "outputGap" (.outputGap) \x r -> r{outputGap = x}
+  , Column "publicDebt" (.publicDebt) \x r -> r{publicDebt = x}
+  , Column "deficit" (.deficit) \x r -> r{deficit = x}
+  , Column "publicInterest" (.publicInterest) \x r -> r{publicInterest = x}
+  , Column "firmDebt" (.firmDebt) \x r -> r{firmDebt = x}
+  , Column "capitalAdequacy" (.capitalAdequacy) \x r -> r{capitalAdequacy = x}
+  , Column "creditSupply" (.creditSupply) \x r -> r{creditSupply = x}
+  , Column "trust" (.trust) \x r -> r{trust = x}
+  , Column "trustInPrices" (.trustInPrices) \x r -> r{trustInPrices = x}
+  , Column "trustInJobs" (.trustInJobs) \x r -> r{trustInJobs = x}
+  , Column "trustInFinance" (.trustInFinance) \x r -> r{trustInFinance = x}
+  , Column "unrestOverBanks" (.unrestOverBanks) \x r -> r{unrestOverBanks = x}
+  , Column "unrestOverPrices" (.unrestOverPrices) \x r -> r{unrestOverPrices = x}
+  , Column "unrestOverJobs" (.unrestOverJobs) \x r -> r{unrestOverJobs = x}
+  , Column "alarm" (level . (.alarm)) \x r -> r{alarm = alarmAt x}
+  , Column "debtCredit" (.debtCredit) \x r -> r{debtCredit = x}
+  , Column "debtAlarm" (level . (.debtAlarm)) \x r -> r{debtAlarm = alarmAt x}
+  , Column "spendingShare" (.spendingShare) \x r -> r{spendingShare = x}
+  , Column "taxRate" (.taxRate) \x r -> r{taxRate = x}
+  , Column "workerRelief" (.workerRelief) \x r -> r{workerRelief = x}
+  , Column "ownerRelief" (.ownerRelief) \x r -> r{ownerRelief = x}
+  , Column "investmentSupport" (.investmentSupport) \x r -> r{investmentSupport = x}
+  , Column "publicStake" (.publicStake) \x r -> r{publicStake = x}
+  , Column "reserveCover" (.reserveCover) \x r -> r{reserveCover = x}
+  , Column "emergencyLoans" (.emergencyLoans) \x r -> r{emergencyLoans = x}
+  , Column "jobGuarantee" (.jobGuarantee) \x r -> r{jobGuarantee = x}
+  , Column "exchangeRate" (.exchangeRate) \x r -> r{exchangeRate = x}
+  , Column "currentAccount" (.currentAccount) \x r -> r{currentAccount = x}
+  , Column "foreignReserves" (.foreignReserves) \x r -> r{foreignReserves = x}
+  , Column "intervention" (.intervention) \x r -> r{intervention = x}
+  , Column "sharePrices" (.sharePrices) \x r -> r{sharePrices = x}
+  , Column "landPrices" (.landPrices) \x r -> r{landPrices = x}
+  , Column "workerIncomeShare" (.workerIncomeShare) \x r -> r{workerIncomeShare = x}
+  , Column "workerWealthShare" (.workerWealthShare) \x r -> r{workerWealthShare = x}
+  ]
+  where
+    level = fromIntegral . fromEnum
+    alarmAt x
+      | x < 0.5 = Quiet
+      | x < 1.5 = Warning
+      | otherwise = Emergency
+
+-- * Writing
+
+-- | Raise this if old games cannot be read any more, not even with defaults.
+format :: Int
+format = 1
+
+encodeSummary :: Summary -> MisoString
+encodeSummary s =
+  encodePure . object $
+    [ "format" .= format
+    , "title" .= s.title
+    , "choice" .= choiceValue s.conditions
+    , "years" .= s.years
+    , "trust" .= s.confidence
+    ]
+      <> ["ending" .= shown why | Just why <- [s.ending]]
+
+encodeDetails :: Details -> MisoString
+encodeDetails d =
+  encodePure . object $
+    [ "format" .= format
+    , "decisions" .= map decision d.course.decisions
+    , "tick" .= d.course.tick
+    , "stand" .= shown d.course.stand
+    , "ticks" .= map tickOf instants
+    , "statistics" .= object [c.name .= map c.get instants | c <- columns]
+    , "marks" .= [[toJSON (shown m.field), toJSON (shown m.grade), toJSON m.evidence] | m <- d.marks]
+    ]
+      <> [ "averages" .= [x.meanInflation, x.meanUnemployment, x.tension]
+         | Just x <- [d.averages]
+         ]
+  where
+    instants = NonEmpty.toList d.reports
+    decision (t, change) =
+      toJSON t
+        : [ toJSON (toJSON (ms x.setting) : maybe [] (\y -> [toJSON y]) x.level)
+          | x <- change
+          ]
+
+choiceValue :: Choice -> Value
+choiceValue c =
+  object
+    [ "venture" .= shown c.venture
+    , "mandate" .= shown c.mandate
+    , "assignment" .= shown c.assignment
+    , "country" .= shown c.country
+    , "fluctuating" .= c.fluctuating
+    , "eventful" .= c.eventful
+    , "trading" .= c.trading
+    , "doctrine"
+        .= object
+          [ "taxForesight" .= c.doctrine.taxForesight
+          , "riskPremium" .= c.doctrine.riskPremium
+          , "budgetRule" .= c.doctrine.budgetRule
+          , "composure" .= c.doctrine.composure
+          , "foresight" .= c.doctrine.foresight
+          ]
+    , "regime" .= shown c.regime
+    , "tenured" .= shown c.tenured
+    , "surveying" .= shown c.surveying
+    , "seed" .= (fromIntegral c.seedNumber :: Double)
+    ]
+
+shown :: Show a => a -> MisoString
+shown = ms . show
+
+-- * Reading
+
+decodeSummary :: MisoString -> Maybe Summary
+decodeSummary = reading $ withObject "a summary" \o -> do
+  current o
+  title <- o .:? "title" .!= ""
+  conditions <- o .: "choice" >>= choiceFrom
+  years <- o .: "years"
+  confidence <- o .:? "trust" .!= 0
+  ending <- o .:? "ending" >>= traverse (oneOf endings)
+  pure Summary{title, conditions, years, confidence, ending}
+  where
+    endings =
+      [Dismissed, Retired]
+        <> map (Defeated . Overthrown) [minBound .. maxBound]
+        <> map (Defeated . BrokenDown) [minBound .. maxBound]
+
+decodeDetails :: MisoString -> Maybe Details
+decodeDetails = reading $ withObject "details" \o -> do
+  current o
+  decisions <- o .: "decisions" >>= traverse decision
+  tick <- o .: "tick"
+  stand <- o .: "stand" >>= named
+  ticks <- o .: "ticks"
+  figures <-
+    o .: "statistics" >>= withObject "statistics" \table ->
+      catMaybes <$> traverse (columnFrom table (length ticks)) columns
+  reports <-
+    maybe (fail' "no statistics") pure . NonEmpty.nonEmpty $
+      [ foldl'
+          (flip ($))
+          (blankAt t)
+          setters
+      | (t, setters) <- zip ticks (transpose figures <> repeat [])
+      ]
+  averages <-
+    o .:? "averages" >>= \case
+      Just [meanInflation, meanUnemployment, tension] ->
+        pure (Just Averages{meanInflation, meanUnemployment, tension})
+      _ -> pure Nothing
+  marks <- o .:? "marks" .!= [] >>= traverse mark
+  pure
+    Details{course = Course{decisions, tick, stand}, reports, averages, marks}
+  where
+    decision = \case
+      t : change ->
+        (,)
+          <$> parseJSON t
+          <*> traverse (\x -> parseJSON x >>= changeFrom) change
+      [] -> fail' "a decision without a time"
+    changeFrom = \case
+      [setting] ->
+        (\x -> Change (fromMisoString x) Nothing) <$> parseJSON setting
+      [setting, level] ->
+        (\x y -> Change (fromMisoString x) (Just y))
+          <$> parseJSON setting
+          <*> parseJSON level
+      _ -> fail' "not a change"
+    columnFrom table n c =
+      table .:? c.name >>= \case
+        Nothing -> pure Nothing
+        Just xs
+          | length xs == n -> pure (Just (map c.set xs))
+          | otherwise -> fail' "a column of another length"
+    mark = \case
+      [field, grade, evidence] ->
+        Mark
+          <$> (parseJSON field >>= named)
+          <*> (parseJSON grade >>= named)
+          <*> parseJSON evidence
+      _ -> fail' "not a mark"
+
+{- | The list of all games, as static/archive.mjs gives it, and the keys of those that this
+version cannot read.
+-}
+decodeShelf :: MisoString -> ([MisoString], [Entry])
+decodeShelf input =
+  partitionEithers (map sorted (fromMaybe [] (reading parseJSON input)))
+  where
+    sorted (key, updated, content) = case decodeSummary content of
+      Just summary -> Right Entry{key, updated, summary}
+      Nothing -> Left key
+
+choiceFrom :: Value -> Parser Choice
+choiceFrom = withObject "a choice" \o -> do
+  let known field preset = o .:? field >>= maybe (pure preset) named
+  venture <- known "venture" usual.venture
+  mandate <- known "mandate" usual.mandate
+  assignment <- known "assignment" usual.assignment
+  country <- known "country" usual.country
+  fluctuating <- o .:? "fluctuating" .!= usual.fluctuating
+  eventful <- o .:? "eventful" .!= usual.eventful
+  trading <- o .:? "trading" .!= usual.trading
+  doctrine <- o .:? "doctrine" >>= maybe (pure usual.doctrine) doctrineFrom
+  regime <- known "regime" usual.regime
+  tenured <- known "tenured" usual.tenured
+  surveying <- known "surveying" usual.surveying
+  seed <- o .: "seed"
+  if seed >= (0 :: Double) && seed < 1e9
+    then pure Choice{seedNumber = truncate seed, ..}
+    else fail' "not a seed"
+  where
+    doctrineFrom = withObject "a doctrine" \o -> do
+      let part field preset = o .:? field .!= preset
+      taxForesight <- part "taxForesight" usual.doctrine.taxForesight
+      riskPremium <- part "riskPremium" usual.doctrine.riskPremium
+      budgetRule <- part "budgetRule" usual.doctrine.budgetRule
+      composure <- part "composure" usual.doctrine.composure
+      foresight <- part "foresight" usual.doctrine.foresight
+      pure Doctrine{..}
+
+reading :: (Value -> Parser a) -> MisoString -> Maybe a
+reading parser input =
+  either
+    (const Nothing)
+    (either (const Nothing) Just . parseEither parser)
+    (eitherDecode input)
+
+current :: Object -> Parser ()
+current o = do
+  found <- o .: "format"
+  if found == format then pure () else fail' "another format"
+
+named :: (Show a, Enum a, Bounded a) => MisoString -> Parser a
+named = oneOf [minBound .. maxBound]
+
+oneOf :: Show a => [a] -> MisoString -> Parser a
+oneOf options wanted =
+  maybe
+    (fail' ("unknown: " <> wanted))
+    pure
+    (find ((== wanted) . shown) options)
+
+fail' :: MisoString -> Parser a
+fail' = Parser . Left

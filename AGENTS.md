@@ -40,6 +40,7 @@ Package `central-bank-simulator`, the pure core, under `src/CentralBank`:
 - `Report`: the published statistics and the news, which are all that the UI may show
 - `Survey`: how late and how wrongly the statistics are published, and their revisions
 - `Assessment`: separate grades for prices, jobs, finance and fairness
+- `Replay`: a game as the list of its decisions, and back. The names of the settings are in the players' browsers: keep the old ones
 - `Hindsight`: the true course of a game and its replays under other policies. The UI may use it only in spoiler mode
 - `Game`: meetings, approvals, terms of office and the passage of time, including the years before the player takes office
 - `Stepping`: the only module that may import dunai's `InternalCore`
@@ -47,17 +48,19 @@ Package `central-bank-simulator`, the pure core, under `src/CentralBank`:
 Package `central-bank-web`, the browser UI, under `src/CentralBank/Web`:
 
 - `Model`: the UI state and its pure reaction to messages. Put logic here and test it on native GHC
+- `Choice`: what the player picks before a game. A new field needs a default in `usual`, and a line in `Archive`
+- `Archive`: the JSON of kept games (`docs/DESIGN.md` §8.8). Add things with a default for games that lack them; a new figure of `Report` belongs into `blank` and `columns`. Raise `format` only if old games cannot be read at all
 - `Dial`, `Statistic`: the instruments and the published figures that the UI talks about
 - `Briefing`: the staff's textbook judgement, from published statistics only
 - `Press`: what is on the front page: fresh news, a crisis that goes on, or a light story
 - `Tab`: how the charts and the detailed figures are divided, and which tabs hide something alarming
 - `Influence`: what each instrument generally does in an ordinary country that trades, for the guide. The tests compare it with the simulation, so update it after changing an equation
-- `App`: the Miso component, with the clock as its only effect
+- `App`: the Miso component, with the clock and the archive as its only effects
 - `View`, `View.Chart`, `View.Axis`: screens and charts
 - `View.Backstage`: spoiler mode, the only screen that may show hidden values
-- `Texts`: reads `texts/ja.yaml`, which holds the names, news and stories. Put such texts there, not into the program. `ci/scripts/build-texts.sh` checks the file and makes `_site/texts.json` of it, without a new Wasm build
+- `Texts`: reads `texts/ja.yaml`, which holds the names, news and stories. Put such texts there, not into the program. `ci/scripts/build-texts.sh` checks the file and puts it into `_site/`, without a new Wasm build
 - `View.Words`, `View.Glossary`: labels of controls and figures, numbers in words, and the explanations of terms
-- `static/`: page, styles, the Wasm loader, and `sound.mjs`, which turns the `data-*` attributes of `<main>` into sounds, and `scroll.mjs`, which shows new screens and panes from their beginning
+- `static/`: page, styles, the Wasm loader, `sound.mjs`, which turns the `data-*` attributes of `<main>` into sounds, `scroll.mjs`, which shows new screens and panes from their beginning, and `archive.mjs`, which keeps games in the local storage. `ci/scripts/assemble-web.sh` puts all of it, except the page, into a folder of `_site/` named after the contents, so that browsers never mix the cached files of two versions
 
 `cabal run central-bank-simulator -- assignments|difficulty|situations|incidents|levers|parties|governance|survival` reproduces the numbers in `docs/DESIGN.md` §6. After changing an equation or coefficient, run it and update the tables.
 

@@ -42,6 +42,7 @@ module CentralBank.Game
     -- * Calendar
   , ticksPerMeeting
   , approvalTicks
+  , elapsed
   , ticksUntilMeeting
 
     -- * Terms of office
@@ -248,6 +249,10 @@ ticksPerMeeting = stepsPerYear `div` 8
 -- | More support for the banks is approved after two regular meetings (§7).
 approvalTicks :: Int
 approvalTicks = 2 * ticksPerMeeting
+
+-- | Ticks since the player took office.
+elapsed :: Game -> Int
+elapsed g = g.tick
 
 ticksUntilMeeting :: Game -> Int
 ticksUntilMeeting g = ticksPerMeeting - g.tick `mod` ticksPerMeeting

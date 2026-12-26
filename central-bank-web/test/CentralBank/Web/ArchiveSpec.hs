@@ -1,0 +1,145 @@
+module CentralBank.Web.ArchiveSpec (test_archive) where
+
+import Data.List.NonEmpty (NonEmpty (..))
+import Data.List.NonEmpty qualified as NonEmpty
+import Data.Maybe (isJust, isNothing)
+import Data.Text qualified as T
+import Miso.JSON (encodePure)
+import Miso.String (MisoString, fromMisoString, ms)
+import Test.Falsify (Property, assert, gen)
+import Test.Falsify.Generator qualified as Gen
+import Test.Falsify.Predicate qualified as P
+import Test.Falsify.Range qualified as Range
+import Test.Tasty (TestTree, testGroup)
+import Test.Tasty.Falsify (testProperty)
+import Test.Tasty.HUnit (assertBool, assertFailure, testCase, (@?=))
+
+import CentralBank.Assignments (assignmentsFor)
+import CentralBank.Countries (countriesFor)
+import CentralBank.Economy (Regime (..))
+import CentralBank.Economy.Params (Doctrine (..))
+import CentralBank.Game
+import CentralBank.Replay (Course (..))
+import CentralBank.Report (Report (..))
+import CentralBank.Web.Archive
+import CentralBank.Web.Choice
+import CentralBank.Web.Dial
+
+test_archive :: TestTree
+test_archive =
+  testGroup
+    "CentralBank.Web.Archive"
+    [ testProperty "a game comes back from its JSON, and is the same" $ do
+        choice <- anyChoice
+        g <- anyGame choice
+        let kept = decodeDetails (encodeDetails (detailsOf g))
+        equal "details" kept (Just (detailsOf g))
+        equal "game" (kept >>= reopen choice) (Just g)
+    , testProperty "decodeSummary (encodeSummary s) == Just s" $ do
+        choice <- anyChoice
+        g <- anyGame choice
+        title <- gen (Gen.elem ("" :| ["二度目の挑戦", "\"\\ \n 😀"]))
+        let s = summarise title choice g
+        equal "summary" (decodeSummary (encodeSummary s)) (Just s)
+    , testCase "a game from before a condition, a setting or a figure existed can be read" $ do
+        let old = without "\"trading\":true," . without "\"venture\":\"FreePlay\","
+        fmap (.conditions) (decodeSummary (old (encodeSummary summary))) @?= Just usual
+        case decodeDetails (renamed "landPrices" "formerFigure" (encodeDetails details)) of
+          Nothing -> assertFailure "the details cannot be read"
+          Just d -> do
+            map (.landPrices) (take 2 (NonEmpty.toList d.reports)) @?= [1, 1]
+            fmap (.inflation) d.reports @?= fmap (.inflation) details.reports
+            d.course @?= details.course
+        case decodeDetails (renamed "policyRate" "formerSetting" (encodeDetails details)) of
+          Nothing -> assertFailure "the details cannot be read"
+          Just d -> assertBool "another game" (isNothing (reopen usual d))
+    , testCase "a game from another model can be read, but not continued" $ do
+        assertBool "continued" (isJust (reopen usual details))
+        let changed = details{reports = fmap warmer details.reports}
+            warmer x = x{inflation = x.inflation + 0.001}
+        assertBool "refused" (isNothing (reopen usual changed))
+        let skipped = details{course = details.course{decisions = []}}
+        assertBool "refused" (isNothing (reopen usual skipped))
+    , testCase "what cannot be read is reported, and the rest is kept" $ do
+        let good = encodeSummary summary
+            shelf =
+              [ ("1", "きょう", good)
+              , ("2", "きょう", renamed "Ordinary" "Atlantis" good)
+              , ("3", "きのう", renamed "\"format\":1" "\"format\":999" good)
+              , ("4", "きのう", "{}")
+              , ("5", "きのう", "not JSON")
+              ]
+                :: [(MisoString, MisoString, MisoString)]
+        decodeShelf (encodePure shelf)
+          @?= (["2", "3", "4", "5"], [Entry{key = "1", updated = "きょう", summary}])
+        decodeShelf "" @?= ([], [])
+        map (isNothing . decodeDetails) ["", "{}", "[]", T.take 500 `within` encodeDetails details]
+          @?= replicate 4 True
+    , testCase "forty years fit into a hundred kilobytes" $ do
+        g <- playedFor (40 * 48) usual{surveying = minBound, tenured = Endless, fluctuating = False}
+        let size = T.length (fromMisoString (encodeDetails (detailsOf g)))
+        assertBool (show size) (size < 100000)
+    ]
+  where
+    summary = summarise "旧作" usual sample
+    details = detailsOf sample
+    sample = either (error . show) (play 60) (begin (setupOf usual))
+    playedFor n choice =
+      either (assertFailure . show) (pure . play n) (begin (setupOf choice))
+    f `within` x = ms (f (fromMisoString x :: T.Text)) :: MisoString
+    renamed a b = within (T.replace a b)
+    without a = renamed a ""
+    equal name actual expected =
+      assert
+        ( P.eq
+            P..$ (name, actual == expected)
+            P..$ ("expected", True)
+        )
+
+-- | Changes the rate now and then.
+play :: Int -> Game -> Game
+play n start = foldl' move start [1 .. n]
+  where
+    move g i = case phase g of
+      InMeeting _ ->
+        decide
+          ( if i `mod` 5 == 0
+              then
+                turn PolicyRate (2 + fromIntegral (i `mod` 3) / 4) (standing g)
+              else standing g
+          )
+          g
+      Underway -> advance g
+      Reappointed _ -> stay g
+      Over _ -> g
+
+anyGame :: Choice -> Property Game
+anyGame choice = do
+  n <- gen (Gen.inRange (Range.inclusive (0, 300)))
+  either (error . show) (pure . play n) (begin (setupOf choice))
+
+anyChoice :: Property Choice
+anyChoice = gen $ do
+  venture <- oneOf
+  mandate <- oneOf
+  assignment <- among (assignmentsFor mandate)
+  country <- among (countriesFor mandate)
+  fluctuating <- oneOf
+  eventful <- oneOf
+  trading <- oneOf
+  taxForesight <- share
+  riskPremium <- share
+  budgetRule <- share
+  composure <- share
+  foresight <- share
+  regime <- Gen.elem (Overthrowable :| [Unshakeable])
+  tenured <- oneOf
+  surveying <- oneOf
+  seedNumber <- Gen.inRange (Range.inclusive (0, 999999999))
+  pure Choice{doctrine = Doctrine{..}, ..}
+  where
+    oneOf :: (Enum a, Bounded a) => Gen.Gen a
+    oneOf = among [minBound .. maxBound]
+    among xs = maybe (error "nothing to choose") Gen.elem (NonEmpty.nonEmpty xs)
+    share =
+      (/ 10) . fromIntegral <$> Gen.inRange (Range.inclusive (0 :: Int, 10))

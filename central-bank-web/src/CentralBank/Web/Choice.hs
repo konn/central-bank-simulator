@@ -1,0 +1,101 @@
+-- | What the player picks before a game.
+module CentralBank.Web.Choice
+  ( Choice (..)
+  , Venture (..)
+  , usual
+  , trades
+  , setupOf
+  )
+where
+
+import Data.Word (Word64)
+
+import CentralBank.Assignments
+import CentralBank.Countries hiding (trading)
+import CentralBank.Countries qualified as Countries
+import CentralBank.Disturbance (ordinary, still, uneventful)
+import CentralBank.Economy (Regime (..))
+import CentralBank.Economy.Params (Doctrine, leaning)
+import CentralBank.Game (Setup (..), Tenure (..))
+import CentralBank.Random (Seed (..))
+import CentralBank.Survey (Precision (..))
+
+data Venture
+  = -- | Any country under any conditions, all of them known.
+    FreePlay
+  | -- | A country with hidden traits, under fixed conditions.
+    Assigned
+  deriving (Show, Eq, Ord, Enum, Bounded)
+
+-- | What the player picks before a game.
+data Choice = Choice
+  { venture :: !Venture
+  , mandate :: !Mandate
+  , assignment :: !Assignment
+  , country :: !Country
+  , fluctuating :: !Bool
+  , eventful :: !Bool
+    -- ^ Whether incidents escalate and bubbles grow. Only if the economy fluctuates.
+  , trading :: !Bool
+    -- ^ Whether the country of the sandbox trades with others. Those of the scenarios do.
+  , doctrine :: !Doctrine
+    -- ^ How far the country of the sandbox follows standard economics. Scenarios hide theirs.
+  , regime :: !Regime
+  , tenured :: !Tenure
+  , surveying :: !Precision
+  , seedNumber :: !Word64
+  }
+  deriving (Show, Eq)
+
+-- | What is offered at first. A kept game from before a condition existed gets it from here.
+usual :: Choice
+usual =
+  Choice
+    { venture = FreePlay
+    , mandate = CentralBankOnly
+    , assignment = IndebtedState
+    , country = Ordinary
+    , fluctuating = True
+    , eventful = True
+    , trading = True
+    , doctrine = leaning 0
+    , regime = Unshakeable
+    , tenured = Terms
+    , surveying = Surveyed
+    , seedNumber = 1
+    }
+
+-- | Whether the country trades with others, which the player always knows.
+trades :: Choice -> Bool
+trades c = case c.venture of
+  Assigned -> True
+  FreePlay -> c.trading
+
+setupOf :: Choice -> Setup
+setupOf c = case c.venture of
+  Assigned ->
+    Setup
+      { scenario = assign c.assignment c.mandate seed
+      , seed
+      , tenure = Terms
+      , precision = Surveyed
+      }
+  FreePlay ->
+    Setup
+      { scenario =
+          following c.doctrine . (if c.trading then Countries.trading else id) $
+            sandbox
+              c.country
+              c.mandate
+              ( case (c.fluctuating, c.eventful) of
+                  (False, _) -> still
+                  (True, False) -> uneventful ordinary
+                  (True, True) -> ordinary
+              )
+              c.regime
+      , seed
+      , tenure = c.tenured
+      , precision = c.surveying
+      }
+  where
+    seed = Seed c.seedNumber

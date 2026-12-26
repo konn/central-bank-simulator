@@ -60,7 +60,9 @@ library
   exposed-modules:
     CentralBank.Web
     CentralBank.Web.App
+    CentralBank.Web.Archive
     CentralBank.Web.Briefing
+    CentralBank.Web.Choice
     CentralBank.Web.Dial
     CentralBank.Web.Influence
     CentralBank.Web.Model
@@ -118,6 +120,7 @@ test-suite central-bank-web-test
   hs-source-dirs: test
   -- cabal-gild: discover test --exclude=test/Test.hs
   other-modules:
+    CentralBank.Web.ArchiveSpec
     CentralBank.Web.BriefingSpec
     CentralBank.Web.DialSpec
     CentralBank.Web.InfluenceSpec

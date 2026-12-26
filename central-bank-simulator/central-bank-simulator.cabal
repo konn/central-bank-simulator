@@ -70,6 +70,7 @@ library
     CentralBank.Hindsight
     CentralBank.Markets
     CentralBank.Random
+    CentralBank.Replay
     CentralBank.Report
     CentralBank.Scenarios
     CentralBank.Simulation
@@ -120,6 +121,7 @@ test-suite central-bank-simulator-test
     CentralBank.HindsightSpec
     CentralBank.MarketsSpec
     CentralBank.RandomSpec
+    CentralBank.ReplaySpec
     CentralBank.ScenariosSpec
     CentralBank.SimulationSpec
     CentralBank.SurveySpec

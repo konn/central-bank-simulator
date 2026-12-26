@@ -37,6 +37,7 @@ module CentralBank.Web.View.Words
   , dialHelp
   , requestHelp
   , dialValue
+  , changeWords
   , dialStory
   , dialCaution
   , momentName
@@ -77,6 +78,7 @@ import CentralBank.Economy.Params (Doctrine (..))
 import CentralBank.Fiscal (Party, ReliefKind (..))
 import CentralBank.Game
 import CentralBank.Random (Seed (..))
+import CentralBank.Replay (Change (..))
 import CentralBank.Report
 import CentralBank.Simulation (Action, Blunder (..), Scenario (..))
 import CentralBank.Web.Briefing
@@ -444,6 +446,44 @@ delay years
   | otherwise = fixed 0 years <> "年後"
 
 -- | Why an instrument works the way it generally does.
+
+{- | What was decided about one setting. Settings from other versions of the game keep the
+name that they have in the archive.
+-}
+changeWords :: Change -> MisoString
+changeWords x = case lookup x.setting dials of
+  Just dial -> dialName dial <> " " <> maybe "" (inUnits dial) x.level
+  Nothing -> case lookup x.setting requests of
+    Just dial ->
+      dialName dial
+        <> maybe "の要望を取り下げ" (("の要望 " <>) . inUnits dial) x.level
+    Nothing
+      | x.setting == "investmentSupport" ->
+          "企業の投資への補助 " <> maybe "" ((<> "%") . fixed 1 . (100 *)) x.level
+      | otherwise -> ms x.setting <> " " <> maybe "" (fixed 2) x.level
+  where
+    inUnits dial level =
+      dialValue dial (if dial == BankSupport then level else 100 * level)
+    dials =
+      [ ("policyRate", PolicyRate)
+      , ("bondShareTarget", BondHoldings)
+      , ("intervention", ForeignExchange)
+      , ("emergencyLending", EmergencyLoans)
+      , ("reserveRemuneration", ReserveInterest)
+      , ("capitalRequirement", CapitalRule)
+      , ("spendingShare", Spending)
+      , ("taxRate", Tax)
+      , ("workerRelief", WorkerPayments)
+      , ("ownerRelief", OwnerPayments)
+      , ("jobGuarantee", PublicJobs)
+      , ("bankSupport", BankSupport)
+      ]
+    requests =
+      [ ("askedSpending", Spending)
+      , ("askedTaxes", Tax)
+      , ("askedBankSupport", BankSupport)
+      ]
+
 dialStory :: Dial -> MisoString
 dialStory = \case
   PolicyRate ->

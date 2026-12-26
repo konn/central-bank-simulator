@@ -15,6 +15,7 @@ import CentralBank.Random (Seed (..))
 import CentralBank.Report (Report (..))
 import CentralBank.Simulation (Scenario (..))
 import CentralBank.Survey (Precision (..))
+import CentralBank.Web.Archive (Entry (..), Summary (..))
 import CentralBank.Web.Dial
 import CentralBank.Web.Model
 import CentralBank.Web.Tab
@@ -52,7 +53,7 @@ test_model =
         let chosen = after [quiet, Start, ShowTab Abroad] initial
             tabOf m = case m.screen of
               Playing s -> Just s.tab
-              Choosing _ -> Nothing
+              _ -> Nothing
         tabOf (after [Start] initial) @?= Just Activity
         tabOf (untilStopped (after [Conclude] chosen)) @?= Just Abroad
         tabOf (after [Start] chosen) @?= Just Abroad
@@ -60,7 +61,7 @@ test_model =
     , testCase "a small screen turns to the meeting when a decision is due, and back" $ do
         let paneOf m = case m.screen of
               Playing s -> Just s.pane
-              Choosing _ -> Nothing
+              _ -> Nothing
             opened = after [quiet, Start, ShowTab Money] initial
             charting = after [ShowPane Charting, ShowPane Deciding, Conclude] opened
         paneOf opened @?= Just Deciding
@@ -69,6 +70,28 @@ test_model =
         paneOf (untilStopped charting) @?= Just Deciding
         paneOf (after [Conclude] (untilStopped charting)) @?= Just Charting
         paneOf (after [ShowPane Reading, CallMeeting] charting) @?= Just Deciding
+    , testCase "a game is kept once something was decided, and can be resumed" $ do
+        let opened = after [quiet, Start, Filed "7"] initial
+            decided = after [Rename "長期政権", Turn PolicyRate 4, Conclude] opened
+            running = foldl' (\m _ -> tick m) decided [1 .. 3 :: Int]
+        assertBool "nothing to keep yet" (isNothing (filing (Filed "7") opened))
+        case filing CallMeeting running of
+          Just Filing{key, summary, details = Just details, unfinished} -> do
+            (key, summary.title, unfinished) @?= ("7", "長期政権", True)
+            let entry = Entry{key, updated = "", summary}
+                back = after [Recalled [entry] (Just (entry, details))] initial
+            assertBool "time stands still" (isNothing (nextBeat back))
+            withSession back \s -> do
+              (s.file, s.label) @?= (Just "7", "長期政権")
+              phase s.game @?= InMeeting Extraordinary
+              withSession running \r -> history s.game @?= history r.game
+              reading PolicyRate s.draft @?= 4
+            let reviewed = after [Opened entry details] initial{archive = [entry]}
+            withSession (after [Resume] reviewed) \s ->
+              s.file @?= Just "7"
+            withSession (after [Start] reviewed) \s -> s.file @?= Nothing
+            assertBool "erased" (null (after [Erase] reviewed).archive)
+          _ -> assertFailure "the game should be kept"
     , testCase "events escalate only if the player wants them to" $ do
         let escalates choices = case (after (choices <> [Start]) initial).screen of
               Playing s -> Just ((setup s.game).scenario.volatility.escalation > 0)
@@ -165,7 +188,7 @@ test_model =
         let openness choices =
               case (after (choices <> [Start]) initial).screen of
                 Playing s -> Just (setup s.game).scenario.params.openness
-                Choosing _ -> Nothing
+                _ -> Nothing
         fmap (> 0) (openness []) @?= Just True
         openness [ChooseTrading False] @?= Just 0
     , testCase "a request stands until it is withdrawn" $ do
@@ -225,4 +248,4 @@ untilStopped = until (isNothing . nextBeat) tick
 withSession :: Model -> (Session -> Assertion) -> Assertion
 withSession model f = case model.screen of
   Playing s -> f s
-  Choosing _ -> assertFailure "no game has been started"
+  _ -> assertFailure "no game has been started"

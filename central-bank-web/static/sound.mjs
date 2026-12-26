@@ -57,7 +57,7 @@ function react() {
   // Neither the guide nor the start screen describes a moment. The guide only
   // interrupts the game, so what was heard before it still counts.
   if (!now) {
-    if (document.querySelector("main.choosing")) last = null;
+    if (document.querySelector("main.choosing, main.reviewing")) last = null;
     return;
   }
   const before = last;

@@ -56,6 +56,14 @@ function wasi(getMemory) {
   };
 }
 
+function finished() {
+  try {
+    sessionStorage.removeItem("refreshed"); // See index.html.
+  } catch {
+    // No storage, so nothing was written either.
+  }
+}
+
 async function boot() {
   const exports = {};
   const provided = {
@@ -85,8 +93,7 @@ async function boot() {
   document.getElementById("loading")?.remove();
 }
 
-boot().catch((error) => {
+boot().then(finished, (error) => {
   console.error(error);
-  const message = document.getElementById("loading");
-  if (message) message.textContent = "読み込みに失敗しました。ページを再読み込みしてください。";
+  globalThis.refresh();
 });
