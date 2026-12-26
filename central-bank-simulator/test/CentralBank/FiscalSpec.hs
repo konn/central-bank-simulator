@@ -57,14 +57,16 @@ test_fiscal =
         let falls years = sum [reforms (govern 1 (IndependentGovernment moderate) seed years anything) | seed <- [1 .. 100]]
             slump = [x{flow = x.flow{employmentRate = 0.85}} | x <- calmYears] :: [Snapshot]
             riots = [x{state = x.state{jobUnrest = 0.5}} | x <- calmYears] :: [Snapshot]
-            yearly n = fromIntegral n / 2000 :: Double
-        assertBool (show (falls calmYears)) (abs (yearly (falls calmYears) - 0.08) < 0.02)
-        assertBool (show (falls slump)) (abs (yearly (falls slump) - 0.28) < 0.04)
-        assertBool (show (falls riots)) (abs (yearly (falls riots) - 0.83) < 0.05)
+            -- A hundred countries with ten elections each.
+            perElection n = fromIntegral n / 1000 :: Double
+        assertBool (show (falls calmYears)) (abs (perElection (falls calmYears) - 0.08) < 0.02)
+        assertBool (show (falls slump)) (abs (perElection (falls slump) - 0.28) < 0.04)
+        assertBool (show (falls riots)) (abs (perElection (falls riots) - 0.83) < 0.05)
     , testCase "a new government is never the old one, and carries out its platform" $ do
         let course = govern 20 (IndependentGovernment moderate) 5 calmYears anything
-            changed = [(old, new, input) | ((_, old), (input, new)) <- zip course (drop 1 course), old /= new]
-        assertBool "often" (length changed > 10)
+            changed = [(x.time, new, input) | (x, (_, old), (input, new)) <- zip3 (drop 1 calmYears) course (drop 1 course), old /= new]
+        -- The turnover is so high that no government survives an election.
+        [t | (t, _, _) <- changed] @?= [1.5, 3.5 .. 19.5]
         for_ changed $ \(_, new, input) ->
           Just input.investmentSupport @?= fmap ((.investmentPolicy) . platformOf) new
     , testProperty "the voters can choose any other party, and nobody else" $ do

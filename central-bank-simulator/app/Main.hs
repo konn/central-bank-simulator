@@ -217,15 +217,8 @@ parties = mapM_ party [minBound .. maxBound]
     party who = do
       printf "%s\n" (show who)
       let rule = platformOf who
-          mind = rule.temperament
-          -- The player plays the government here, except for the deficit target,
-          -- which only an independent government pursues.
-          scenario
-            | mind.austerity > 0 =
-                conventional
-                  { authority = IndependentGovernment mind{generosity = 0}
-                  }
-            | otherwise = conventional{authority = ConsolidatedGovernment}
+          -- The player plays the government here.
+          scenario = conventional{authority = ConsolidatedGovernment}
           xs = (run scenario (governed rule) 10).snapshots
           base = (run conventional steady 10).snapshots
       mapM_

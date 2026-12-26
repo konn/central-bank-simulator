@@ -77,7 +77,8 @@ moderate =
 -- | Who can run an independent government.
 data Party
   = Centrists
-  | -- | Insist on a small deficit.
+  | -- | Spend less and raise taxes. Elected ones know a limit, unlike an incumbent with
+    -- a deficit target.
     Austerians
   | -- | Spend more.
     Builders
@@ -111,8 +112,7 @@ platformOf = \case
     Platform
       { temperament =
           moderate
-            { austerity = 0.15
-            , targetDeficit = 0.015
+            { spendingGoal = Just 0.19
             , generosity = 0.2
             , rescueZeal = 0.5
             }
@@ -144,7 +144,7 @@ platformOf = \case
       , investmentPolicy = -0.02
       }
 
-{- | Probability that the government falls in this year's vote.
+{- | Probability that the government falls in an election.
 
 It rises with social unrest, unemployment and inflation (docs/DESIGN.md §5.6).
 -}
@@ -244,11 +244,14 @@ fiscal (IndependentGovernment mind) turnover cal gens =
             , tick = x.tick + 1
             }
         budgeted = if dayOfYear == 0 then budget seen else id
+        elected = if isElectionDay then vote turnover seen else id
         -- Whoever governs when the player takes office was there before.
-        elected
-          | dayOfYear == stepsPerYear `div` 2 && seen.time >= 0 =
-              vote turnover seen
-          | otherwise = id
+        isElectionDay =
+          sinceFirstElection >= 0
+            && sinceFirstElection `mod` (yearsBetweenElections * stepsPerYear)
+              == 0
+        sinceFirstElection =
+          round ((seen.time + timeStep - firstElection) / timeStep) :: Int
         dayOfYear = office.tick `mod` stepsPerYear
     enact office =
       ( FiscalInput
@@ -275,6 +278,13 @@ data Office = Office
   , budgetLuck, votingLuck :: !SMGen
   , tick :: !Int
   }
+
+-- | In years since the player took office.
+firstElection :: Double
+firstElection = 1.5
+
+yearsBetweenElections :: Int
+yearsBetweenElections = 2
 
 {- | Decide whether the government stays in power. Always draws the same amount of
 randomness. Relief that has been granted already stays in force.
