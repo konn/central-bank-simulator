@@ -267,13 +267,14 @@ playing audible c s =
         [ H.section_ [HP.classList_ [("panel", True), ("long", c.mandate == WholeGovernment)]] (panel c s)
         , H.section_
             [HP.class_ "board"]
-            [ briefing s
+            [ press s
+            , briefing s
             , standingWithPublic (isJust (currentTerm s.game) && not (isOver s.game)) (reference s) now
             , conditions (reference s) now
             , H.div_
                 [HP.class_ "charts", HE.onPointerLeave (const (PointAt Nothing))]
                 (map (chart reports s.pointedAt) charts)
-            , H.div_ [HP.class_ "papers"] [press s, table (toList reports)]
+            , table (toList reports)
             ]
         ]
     ]
@@ -675,18 +676,25 @@ charts =
   where
     figure statistic = Series (Figure statistic) (measure statistic)
 
+-- | The latest headline in large print, and the earlier ones beside it.
 press :: Session -> View context props
 press s =
   H.section_
     [HP.class_ "press"]
-    [ H.h3_ [] [text "報道"]
-    , case take 12 (news s.game) of
-        [] -> H.p_ [] [text "大きな出来事はまだありません。"]
-        recent ->
-          H.ol_
-            []
-            [H.li_ [HE.onPointerOver (const (PointAt (Just n.time))), HE.onPointerLeave (const (PointAt Nothing))] [H.time_ [] [text (date n.time)], text (headline n.event)] | n <- recent]
-    ]
+    ( H.h3_ [] [text "報道"]
+        : case take 30 (news s.game) of
+          [] -> [H.p_ [] [text "大きな出来事はまだありません。"]]
+          latest : earlier ->
+            [ H.p_ (HP.class_ "lead" : pointing latest) (article latest)
+            , H.ol_ [HP.tabindex_ "0"] [H.li_ (pointing n) (article n) | n <- earlier]
+            ]
+    )
+  where
+    article n = [H.time_ [] [text (date n.time)], text (headline n.event)]
+    pointing n =
+      [ HE.onPointerOver (const (PointAt (Just n.time)))
+      , HE.onPointerLeave (const (PointAt Nothing))
+      ]
 
 -- | The numbers behind the charts, one row per quarter.
 table :: [Report] -> View context props
