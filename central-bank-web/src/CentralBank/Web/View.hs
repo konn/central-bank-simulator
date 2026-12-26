@@ -36,6 +36,7 @@ import CentralBank.Web.Influence
 import CentralBank.Web.Model
 import CentralBank.Web.Press
 import CentralBank.Web.Statistic
+import CentralBank.Web.Tab
 import CentralBank.Web.Texts (Texts (..))
 import CentralBank.Web.View.Backstage
 import CentralBank.Web.View.Chart
@@ -345,20 +346,18 @@ playing texts audible c s =
             [HP.class_ "board"]
             [ press texts s
             , briefing (trades c) c.mandate s
-            , standingWithPublic (isJust (currentTerm s.game) && not (isOver s.game)) (reference s) now
-            , stabilityMonitor ((setup s.game).scenario.regime) (reference s) reports
-            , conditions (trades c) (reference s) now
             , H.div_
-                [HP.class_ "charts", HE.onPointerLeave (const (PointAt Nothing))]
-                (map (chart (.time) 10 reports s.pointedAt) (charts (trades c) precision))
-            , table (trades c) precision (toList reports)
+                [HP.class_ "public"]
+                [ standingWithPublic (isJust (currentTerm s.game) && not (isOver s.game)) (reference s) now
+                , stabilityMonitor ((setup s.game).scenario.regime) (reference s) reports
+                ]
+            , evidence (trades c) s
             ]
         ]
     ]
   where
     now = latestReport s.game
     reports = history s.game
-    precision = (setup s.game).precision
     -- These keys are read by static/sound.mjs and static/style.css.
     momentKey = \case
       Passing -> "running"
@@ -696,7 +695,7 @@ briefing trading mandate s =
     $ [ H.h3_
           []
           [ text "事務局の報告"
-          , H.small_ [] [text ("( )内は" <> origin <> "からの変化")]
+          , H.small_ [] [text ("( )内は" <> origin <> "からの変化。" <> caveat)]
           ]
       , H.div_
           [HP.classList_ [("findings", True), ("trading", trading)]]
@@ -715,13 +714,6 @@ briefing trading mandate s =
              ]
          | marginsSqueezed now
          ]
-      <> [ H.p_
-             [HP.class_ "caveat"]
-             [ text
-                 "インフレ率と失業率は1か月前、GDPとそれに対する比率は3か月前までの速報です。3か月ごとに改定され、数字が変わることがあります。"
-             ]
-         | (setup s.game).precision == Surveyed
-         ]
   where
     now = latestReport s.game
     old = reference s
@@ -731,24 +723,28 @@ briefing trading mandate s =
       Slight -> Notable
       Supported -> Normal
       Severe -> Alarming
+    caveat
+      | (setup s.game).precision == Surveyed =
+          "インフレ率と失業率は1か月前、GDPとそれに対する比率は3か月前までの速報で、あとで改定されます。"
+      | otherwise = ""
     origin = if s.lastDecision == Nothing then "1年前" else "前回の決定"
     finding f =
       H.div_
         [HP.class_ (mood f.verdict)]
-        [ term (Figure f.statistic)
+        [ H.p_
+            [HP.class_ "subject"]
+            [term (Figure f.statistic), H.small_ [] [text (guideline f.statistic)]]
         , H.p_
             [HP.class_ "value"]
             [ text (fixed 1 (measure f.statistic now) <> (if f.statistic == ExchangeRate then "" else "%"))
             , H.small_ [] [text (difference f.statistic old now)]
             ]
-        , H.p_ [HP.class_ "guideline"] [text (guideline f.statistic)]
-        , H.p_ [] [text (icon f.verdict <> remark f)]
+        , H.p_ [HP.class_ "remark"] [text (icon f.verdict <> remark f)]
         ]
     mood = \case
       Normal -> "normal"
       Notable -> "notable"
       Alarming -> "alarming"
-    icon = \case Normal -> "○ "; Notable -> "▲ "; Alarming -> "■ "
 
 difference :: Statistic -> Report -> Report -> MisoString
 difference statistic old new =
@@ -765,34 +761,36 @@ standingWithPublic termed old now =
           , H.b_ [] [text (fixed 0 (measure Trust now))]
           , H.small_ [] [text ("/ 100点 " <> difference Trust old now)]
           ]
-      , H.div_
-          [HP.class_ "fields"]
-          [ H.div_
+      , H.ul_
+          [HP.class_ "legend"]
+          [ H.li_
               []
-              [ H.p_
+              [ term (Figure field)
+              , H.b_ [] [text (fixed 0 (measure field now))]
+              , H.small_ [] [text ("/ " <> fixed 0 (100 * full) <> " " <> difference field old now)]
+              ]
+          | (field, full) <- fields
+          ]
+      , H.div_
+          [HP.class_ "fields", HP.role_ "presentation"]
+          [ H.div_
+              [HP.class_ "track"]
+              [ H.div_
+                  [CSS.style_ [CSS.width (fixed 1 (measure field now / full) <> "%")]]
                   []
-                  [ term (Figure field)
-                  , H.b_ [] [text (fixed 0 (measure field now))]
-                  , H.small_ [] [text ("/ " <> fixed 0 (100 * full) <> " " <> difference field old now)]
-                  ]
-              , H.div_
-                  [HP.class_ "track", HP.role_ "presentation"]
-                  [ H.div_
-                      [CSS.style_ [CSS.width (fixed 1 (measure field now / full) <> "%")]]
-                      []
-                  ]
               ]
-          | (field, full) <-
-              [ (TrustInPrices, priceWeight)
-              , (TrustInJobs, jobWeight)
-              , (TrustInFinance, financeWeight)
-              ]
+          | (field, full) <- fields
           ]
       ]
       <> [ H.p_ [HP.class_ "renewal"] [text renewal]
          | termed
          ]
   where
+    fields =
+      [ (TrustInPrices, priceWeight)
+      , (TrustInJobs, jobWeight)
+      , (TrustInFinance, financeWeight)
+      ]
     chance = renewalChance now
     renewal
       | now.alarm == Emergency = "非常事態の間に任期が終わると、再任されません。"
@@ -811,7 +809,7 @@ stabilityMonitor regime old reports =
         [ term (Figure Stability)
         , H.b_ [] [text (fixed 0 level <> "%")]
         , H.small_ [] [text (difference Stability old now)]
-        , H.span_ [HP.class_ "mood"] [text (icon <> alarmName now.alarm)]
+        , H.span_ [HP.class_ "mood"] [text (symbol <> alarmName now.alarm)]
         ]
     , H.div_
         []
@@ -841,18 +839,18 @@ stabilityMonitor regime old reports =
       Unshakeable -> "限界"
     outlook = case stirring reports of
       ([], _)
-        | level > 99.5 -> "社会は落ち着いています。貸し渋り、10%を超える物価の変動、15%を超える失業が続くと、下がり始めます。"
-        | otherwise -> "下げ止まっています。危機のない状態が続けば、数年かけて戻っていきます。"
+        | level > 99.5 -> "貸し渋り、10%を超える物価の変動、15%を超える失業で下がります。"
+        | otherwise -> "危機のない状態が続けば、数年かけて戻っていきます。"
       (growing, pace) ->
         joined (map statisticName growing)
-          <> "が安定を損なっています。この1か月の変化は"
+          <> "が安定を損なっています(この1か月で"
           <> signed 1 pace
-          <> "ポイントです。"
+          <> "ポイント)。"
     joined = \case
       [] -> ""
       [x] -> x
       x : xs -> x <> "と" <> joined xs
-    (mood, icon) = case now.alarm of
+    (mood, symbol) = case now.alarm of
       Quiet -> ("quiet", "○ ")
       Warning -> ("warning", "▲ ")
       Emergency -> ("emergency", "■ ")
@@ -899,62 +897,112 @@ facts :: [(MisoString, MisoString)] -> View context props
 facts rows =
   H.dl_ [HP.class_ "facts"] [item [] label content | (label, content) <- rows]
 
-charts :: Bool -> Precision -> [Chart Report]
-charts trading precision =
-  [ Chart
-      { title = "物価と金利"
-      , unit = "%"
-      , series =
-          [ figure Inflation
-          , Series (Explained (Instrument PolicyRate)) (Just . (100 *) . (.policyRate)) 0
+-- | How serious a verdict is, told by shape and not only by colour.
+icon :: Verdict -> MisoString
+icon = \case Normal -> "○ "; Notable -> "▲ "; Alarming -> "■ "
+
+-- | The charts and the detailed figures, one tab at a time.
+evidence :: Bool -> Session -> View context props
+evidence trading s =
+  H.section_
+    [HP.class_ "evidence"]
+    ( H.div_
+        [HP.class_ "tabs", HP.role_ "group", HP.aria_ "label" "グラフと数字"]
+        [ H.button_
+            [ HP.aria_ "pressed" (if tab == s.tab then "true" else "false")
+            , HE.onClick (ShowTab tab)
+            ]
+            (text (tabName tab) : mark (concern lending now tab))
+        | tab <- tabsFor trading
+        ]
+        : [ H.div_
+              [HP.class_ "charts", HE.onPointerLeave (const (PointAt Nothing))]
+              (map (chart (.time) 10 reports s.pointedAt) shown)
+          | not (null shown)
           ]
-      , reference = Just (2, "物価目標 2%")
-      , atLeast = (0, 6)
-      }
-  , Chart
-      { title = "雇用と生産"
-      , unit = "%"
-      , series =
-          [ figure Unemployment
-          , figure OutputGap
-          ]
-      , reference = Nothing
-      , atLeast = (-4, 8)
-      }
-  , Chart
-      { title = "債務(GDP比)"
-      , unit = "%"
-      , series =
-          [ figure PublicDebt
-          , figure FirmDebt
-          ]
-      , reference = Nothing
-      , atLeast = (0, 100)
-      }
-  , Chart
-      { title = "銀行の体力"
-      , unit = "%"
-      , series = [figure CapitalAdequacy]
-      , reference = Just (7, "これを割ると貸し渋り")
-      , atLeast = (0, 12)
-      }
-  , Chart
-      { title = "信頼と社会の安定度"
-      , unit = "点"
-      , series = [figure Trust, figure Stability]
-      , reference = Just (70, "安定度がここを割ると警告")
-      , atLeast = (0, 100)
-      }
-  , Chart
-      { title = "労働者の取り分"
-      , unit = "%"
-      , series = [figure WorkerIncome, figure WorkerWealth]
-      , reference = Nothing
-      , atLeast = (0, 100)
-      }
-  ]
-    <> (if trading then foreignCharts else [])
+          <> [ conditions trading (reference s) now
+             | s.tab `elem` [Details, Everything]
+             ]
+          <> [ table trading precision (toList reports)
+             | s.tab `elem` [Details, Everything]
+             ]
+    )
   where
+    now = latestReport s.game
+    reports = history s.game
+    precision = (setup s.game).precision
+    lending = (standing s.game).policy.emergencyLending
+    shown =
+      [c | (tab, c) <- charts trading precision, s.tab `elem` [tab, Everything]]
+    mark = \case
+      Normal -> []
+      verdict ->
+        [ H.span_
+            [ HP.class_ (if verdict == Alarming then "alarming" else "notable")
+            , HP.role_ "img"
+            , HP.aria_ "label" (if verdict == Alarming then "警戒" else "注意")
+            ]
+            [text (if verdict == Alarming then "■" else "▲")]
+        ]
+
+charts :: Bool -> Precision -> [(Tab, Chart Report)]
+charts trading precision =
+  zip [Activity, Activity, Money, Money, People, People] domestic
+    <> (if trading then map (Abroad,) foreignCharts else [])
+  where
+    domestic =
+      [ Chart
+          { title = "物価と金利"
+          , unit = "%"
+          , series =
+              [ figure Inflation
+              , Series (Explained (Instrument PolicyRate)) (Just . (100 *) . (.policyRate)) 0
+              ]
+          , reference = Just (2, "物価目標 2%")
+          , atLeast = (0, 6)
+          }
+      , Chart
+          { title = "雇用と生産"
+          , unit = "%"
+          , series =
+              [ figure Unemployment
+              , figure OutputGap
+              ]
+          , reference = Nothing
+          , atLeast = (-4, 8)
+          }
+      , Chart
+          { title = "債務(GDP比)"
+          , unit = "%"
+          , series =
+              [ figure PublicDebt
+              , figure FirmDebt
+              ]
+          , reference = Nothing
+          , atLeast = (0, 100)
+          }
+      , Chart
+          { title = "銀行の体力"
+          , unit = "%"
+          , series = [figure CapitalAdequacy]
+          , reference = Just (7, "これを割ると貸し渋り")
+          , atLeast = (0, 12)
+          }
+      , Chart
+          { title = "信頼と社会の安定度"
+          , unit = "点"
+          , series = [figure Trust, figure Stability]
+          , reference = Just (70, "安定度がここを割ると警告")
+          , atLeast = (0, 100)
+          }
+      , Chart
+          { title = "労働者の取り分"
+          , unit = "%"
+          , series = [figure WorkerIncome, figure WorkerWealth]
+          , reference = Nothing
+          , atLeast = (0, 100)
+          }
+      ]
     foreignCharts =
       [ Chart
           { title = "為替レート"
@@ -977,26 +1025,38 @@ charts trading precision =
         (Just . measure statistic)
         (delayOf precision statistic)
 
--- | The front page, and the other headlines beside it.
+-- | The front page in one line, with the older headlines behind a button.
 press :: Texts -> Session -> View context props
 press texts s =
   H.section_
     [HP.class_ "press"]
     ( H.h3_ [] [text "報道"]
         : case front of
-          Newsworthy n -> H.p_ (HP.class_ "lead" : pointing n) (article n)
+          Newsworthy n ->
+            H.p_
+              ( HP.class_ "lead"
+                  : HP.title_ (headline texts n.event)
+                  : pointing n
+              )
+              (article n)
           Pastime t issue ->
             H.p_
               [HP.class_ "lead"]
               [ H.time_ [] [text (date t)]
               , text (pastime texts.pastimes seed issue)
               ]
-        : [ H.ol_
-              [HP.tabindex_ "0"]
-              [H.li_ (pointing n) (article n) | n <- recent, front /= Newsworthy n]
+        : [ H.details_
+              []
+              [ H.summary_ [] [text "過去の報道"]
+              , H.ol_
+                  [HP.tabindex_ "0"]
+                  [H.li_ (pointing n) (article n) | n <- others]
+              ]
+          | not (null others)
           ]
     )
   where
+    others = [n | n <- recent, front /= Newsworthy n]
     recent = take 30 (news s.game)
     front = lead (latestReport s.game) recent
     Seed seed = (setup s.game).seed
@@ -1009,9 +1069,9 @@ press texts s =
 -- | The numbers behind the charts, one row per quarter.
 table :: Bool -> Precision -> [Report] -> View context props
 table trading precision reports =
-  H.details_
-    [HP.class_ "table"]
-    [ H.summary_ [] [text "数値を表で見る(四半期ごと)"]
+  H.div_
+    [HP.class_ "table", HP.tabindex_ "0"]
+    [ H.h3_ [] [text "四半期ごとの推移"]
     , H.table_
         []
         [ H.thead_ [] [H.tr_ [] (H.th_ [] [text "時期"] : [H.th_ [] [text (labelText s.subject)] | s <- columns])]
@@ -1023,7 +1083,7 @@ table trading precision reports =
         ]
     ]
   where
-    columns = concatMap (.series) (charts trading precision)
+    columns = concatMap ((.series) . snd) (charts trading precision)
     now = maximum (map (.time) (take 1 reports))
     entry s x
       | x.time > now - fromIntegral s.delay / fromIntegral stepsPerYear + 1e-9 =

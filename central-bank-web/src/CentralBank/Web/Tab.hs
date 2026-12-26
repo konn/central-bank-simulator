@@ -1,0 +1,58 @@
+{- | How the charts and the detailed figures are divided, so that they need no scrolling.
+
+What the player needs for every decision is not here: it stays on the screen.
+-}
+module CentralBank.Web.Tab
+  ( Tab (..)
+  , tabsFor
+  , concern
+  )
+where
+
+import CentralBank.Report (Alarm (..), Report (..))
+import CentralBank.Web.Briefing
+import CentralBank.Web.Statistic
+
+data Tab
+  = Activity
+  | Money
+  | Abroad
+  | People
+  | Details
+  | Everything
+  deriving (Show, Eq, Ord, Enum, Bounded)
+
+-- | The argument is whether the country trades.
+tabsFor :: Bool -> [Tab]
+tabsFor trades = filter (\tab -> trades || tab /= Abroad) [minBound ..]
+
+{- | How serious the worst thing is that a tab shows, so that nothing goes wrong unseen.
+The first argument is how readily the central bank lends in an emergency, from 0 to 1.
+-}
+concern :: Double -> Report -> Tab -> Verdict
+concern lending x = \case
+  Activity -> worst [Inflation, Unemployment]
+  Money -> worst [FirmDebt, CapitalAdequacy]
+  Abroad -> worst [ExchangeRate, ForeignReserves]
+  People -> case x.alarm of
+    Quiet -> Normal
+    Warning -> Notable
+    Emergency -> Alarming
+  Details -> max credit $ case reserveStrain lending x of
+    Just Severe -> Alarming
+    Just Slight -> Notable
+    _ -> Normal
+  Everything -> Normal
+  where
+    worst statistics =
+      maximum
+        ( Normal
+            : [ f.verdict
+              | f <- findings x <> foreignFindings x
+              , f.statistic `elem` statistics
+              ]
+        )
+    credit
+      | x.creditSupply < 0.5 = Alarming
+      | x.creditSupply < 0.99 = Notable
+      | otherwise = Normal

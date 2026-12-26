@@ -66,6 +66,7 @@ library
     CentralBank.Web.Model
     CentralBank.Web.Press
     CentralBank.Web.Statistic
+    CentralBank.Web.Tab
     CentralBank.Web.Texts
     CentralBank.Web.View
     CentralBank.Web.View.Axis
@@ -122,6 +123,7 @@ test-suite central-bank-web-test
     CentralBank.Web.InfluenceSpec
     CentralBank.Web.ModelSpec
     CentralBank.Web.PressSpec
+    CentralBank.Web.TabSpec
     CentralBank.Web.TextsSpec
     CentralBank.Web.View.AxisSpec
 

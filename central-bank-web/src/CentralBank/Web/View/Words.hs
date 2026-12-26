@@ -42,6 +42,7 @@ module CentralBank.Web.View.Words
   , speedDetail
   , cadenceName
   , statisticName
+  , tabName
   , fieldName
   , gradeName
   , evidenceOf
@@ -78,6 +79,7 @@ import CentralBank.Web.Model
   , Venture (..)
   )
 import CentralBank.Web.Statistic
+import CentralBank.Web.Tab
 import CentralBank.Web.Texts (Card (..), Texts (..), fill, plain)
 import CentralBank.Web.Texts qualified as Texts
 
@@ -400,6 +402,15 @@ statisticName = \case
   UnrestOverBanks -> "銀行の危機"
   UnrestOverPrices -> "物価の混乱"
   UnrestOverJobs -> "失業"
+
+tabName :: Tab -> MisoString
+tabName = \case
+  Activity -> "景気"
+  Money -> "お金と銀行"
+  Abroad -> "外国"
+  People -> "人々"
+  Details -> "細かい数字"
+  Everything -> "すべて"
 
 fieldName :: Field -> MisoString
 fieldName = \case

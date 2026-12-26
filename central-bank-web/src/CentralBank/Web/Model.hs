@@ -41,6 +41,7 @@ import CentralBank.Report (Alarm (..), Report (..))
 import CentralBank.Simulation (Action)
 import CentralBank.Survey (Precision (..))
 import CentralBank.Web.Dial
+import CentralBank.Web.Tab
 
 data Model = Model
   { choice :: !Choice
@@ -91,6 +92,8 @@ data Session = Session
     -- ^ Hold a meeting whenever something happens.
   , lastDecision :: !(Maybe Report)
     -- ^ What was known when the player last concluded a meeting.
+  , tab :: !Tab
+    -- ^ Which charts are on the screen.
   , pointedAt :: !(Maybe Double)
     -- ^ The time that the pointer is showing in the charts.
   , warned :: !(Maybe Game)
@@ -168,6 +171,7 @@ data Message
     Peek !Bool
   | -- | Return to the meeting in which the warning was given.
     Rewind
+  | ShowTab !Tab
   | PointAt !(Maybe Double)
   | Beat !Int
   deriving (Show, Eq)
@@ -210,6 +214,10 @@ respond message model = case message of
                 , cadence = kept (.cadence) HalfYearly
                 , heedsIncidents = kept (.heedsIncidents) True
                 , lastDecision = Nothing
+                , tab =
+                    if kept (.tab) Activity `elem` tabsFor (trades model.choice)
+                      then kept (.tab) Activity
+                      else Activity
                 , pointedAt = Nothing
                 , warned = Nothing
                 , backstage = Nothing
@@ -249,6 +257,7 @@ respond message model = case message of
   Rewind -> restarted $ playing \s -> case s.warned of
     Just g -> settle s{game = g, lastDecision = Nothing, pointedAt = Nothing}
     Nothing -> s
+  ShowTab tab -> playing \s -> s{tab, pointedAt = Nothing}
   PointAt pointedAt -> playing \s -> s{pointedAt}
   Beat n
     | n == model.beat ->

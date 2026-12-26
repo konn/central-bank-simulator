@@ -16,6 +16,7 @@ import CentralBank.Simulation (Scenario (..))
 import CentralBank.Survey (Precision (..))
 import CentralBank.Web.Dial
 import CentralBank.Web.Model
+import CentralBank.Web.Tab
 
 test_model :: TestTree
 test_model =
@@ -46,6 +47,15 @@ test_model =
           reading PolicyRate (inForce s.game) @?= 3
         withSession (after [Conclude] drafted) \s ->
           reading PolicyRate (inForce s.game) @?= 5
+    , testCase "the chosen tab stays until the country no longer has it" $ do
+        let chosen = after [quiet, Start, ShowTab Abroad] initial
+            tabOf m = case m.screen of
+              Playing s -> Just s.tab
+              Choosing _ -> Nothing
+        tabOf (after [Start] initial) @?= Just Activity
+        tabOf (untilStopped (after [Conclude] chosen)) @?= Just Abroad
+        tabOf (after [Start] chosen) @?= Just Abroad
+        tabOf (after [Start] chosen{choice = (chosen.choice){trading = False}}) @?= Just Activity
     , testCase "dials are locked while time runs" $ do
         let running = after [Start, Conclude] initial
         assertBool "locked" (after [Turn PolicyRate 5] running == running)
