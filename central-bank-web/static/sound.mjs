@@ -4,7 +4,6 @@
 //   data-moment: running | meeting | summoned | incident | alarm | offer | farewell | over
 //   data-alarm:  quiet | warning | emergency
 //   data-sound:  on | off
-// The switch for the sound is inside an element with data-switch="sound".
 // This module only listens to them, so the game itself knows nothing about audio.
 //
 // If a device stays silent, open the page with #sound at the end of its address:
@@ -23,23 +22,6 @@ let notes = 0; // the notes played so far, for #sound
 for (const gesture of ["pointerup", "touchend", "click", "keydown"]) {
   addEventListener(gesture, unlock, { capture: true, passive: true });
 }
-
-// Phones in silent mode mute the sounds of a page, unless it calls them playback,
-// which also stops the music of other apps. Only do so for players who turn the
-// sound on themselves. The context is made anew at once, because a running
-// context may not notice the change, and only a touch allows a new one.
-addEventListener("click", ({ target }) => {
-  if (!target.matches?.('[data-switch="sound"] input')) return;
-  const session = navigator.audioSession;
-  if (!session) return;
-  try {
-    session.type = read()?.sound === "off" ? "playback" : "auto";
-  } catch (error) {
-    problem = String(error);
-  }
-  stale = true;
-  unlock();
-}, { capture: true });
 
 // Safari on phones interrupts the sound of a hidden page. Afterwards the context
 // may stay interrupted, or claim to run in silence. Only a new one is reliable.
