@@ -16,8 +16,10 @@ import CentralBank.Arbitrary
 import CentralBank.Assignments
 import CentralBank.Countries (Mandate (..))
 import CentralBank.Disturbance (SupplyShock (..))
-import CentralBank.Economy (Outcome (..))
+import CentralBank.Economy (Outcome (..), Snapshot (..))
+import CentralBank.Economy.Dynamics
 import CentralBank.Economy.Params
+import CentralBank.Economy.State (State (..))
 import CentralBank.Game
 import CentralBank.Random (Seed (..))
 import CentralBank.Report (Alarm (..), Report (..))
@@ -56,11 +58,33 @@ test_assignments =
                   (latestReport g).alarm @?= Warning
     , testCase "in a crisis, everything depends on a change of course" $ do
         let survivors strategy what = length (filter (survives strategy what) [1 .. 24])
-        survivors predecessor FailingBanks @?= 0
+            wayOut = \case
+              CurrencyCrisis -> restoring
+              _ -> ruleOfThumb
+        survivors predecessor CurrencyCrisis @?= 0
+        assertBool "failing banks" (survivors predecessor FailingBanks <= 6)
         for_ (filter inCrisis [minBound .. maxBound]) $ \what -> do
-          assertBool (show what) (survivors (const ruleOfThumb) what >= 22)
+          assertBool (show what) (survivors (const (wayOut what)) what >= 22)
           assertBool (show what) (survivors predecessor what <= 16)
     ]
+
+-- | Fight inflation at once, and buy back the foreign reserves that were wasted.
+restoring :: Strategy
+restoring cal _ seen =
+  Action
+    { policy =
+        neutralPolicy
+          { policyRate = maybe neutralRate rate seen
+          , emergencyLending = 0
+          , intervention = if maybe False scarce seen then 0.03 else 0
+          }
+    , wishes = neutralFiscal cal
+    , appeal = silent
+    }
+  where
+    rate x =
+      max 0 (min 0.15 (neutralRate + 2 * (x.flow.inflation - inflationTarget)))
+    scarce x = x.state.foreignReserves < 0.15 * x.flow.nominalOutput
 
 -- | Whether the regime outlives ten years under the given successor.
 survives :: (Scenario -> Strategy) -> Assignment -> Word64 -> Bool

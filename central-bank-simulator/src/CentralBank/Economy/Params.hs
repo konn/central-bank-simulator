@@ -7,6 +7,7 @@ module CentralBank.Economy.Params
   ( -- * Coefficients that vary between countries
     Params (..)
   , baseline
+  , opened
 
     -- * Calibration
   , Calibration (..)
@@ -74,6 +75,12 @@ data Params = Params
     -- ^ The workers' share of the bonds that households hold.
   , workerDepositShare :: !Double
     -- ^ The workers' share of deposits.
+  , openness :: !Double
+    -- ^ \(\mu\): the normal share of imports in spending. Zero for a closed economy.
+  , initialForeignReserves :: !Double
+    -- ^ Relative to GDP.
+  , currencyFragility :: !Double
+    -- ^ \(\kappa_e\): how strongly distrust drives money out of the country.
   }
   deriving (Show, Eq, Generic)
   deriving anyclass (NFData)
@@ -99,7 +106,14 @@ baseline =
     , initialFirmDebt = 0.8
     , workerBondShare = 0.2
     , workerDepositShare = 0.35
+    , openness = 0
+    , initialForeignReserves = 0
+    , currencyFragility = 1
     }
+
+-- | Let a country trade with the rest of the world.
+opened :: Params -> Params
+opened q = q{openness = 0.15, initialForeignReserves = 0.15}
 
 productivityGrowth
   , labourGrowth
@@ -254,6 +268,13 @@ calibrate q = do
         , centralBankBonds = centralBankHeld
         , publicStake = 0
         , ownerCash = 0
+        , exchangeRate = 1
+        , foreignPrices = 1
+          -- Foreigners were paid for the foreign reserves with deposits, and trade
+          -- is balanced, so nobody is in debt abroad on balance.
+        , foreignReserves = q.initialForeignReserves
+        , reserveMoney = q.initialForeignReserves
+        , foreignDeposits = q.initialForeignReserves
         , averageBondRate = bondRate
         , expectedPolicyRate = neutralRate
         , workerExpectedIncome = workerNet

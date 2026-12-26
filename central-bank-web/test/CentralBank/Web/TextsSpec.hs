@@ -39,6 +39,7 @@ test_texts =
                 <> map ReliefExpired reliefs
                 <> [ShortageBegan, ShortageEnded, BailoutBegan, BailoutRepaid]
                 <> [BanksFailed, ReservesRanShort, ReservesRestored]
+                <> [ForeignReservesRanLow]
                 <> map AlarmRaised [minBound ..]
                 <> map Happened [minBound ..]
                 <> map GovernmentFormed [minBound ..]

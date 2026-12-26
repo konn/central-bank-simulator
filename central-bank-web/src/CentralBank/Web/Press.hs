@@ -40,6 +40,8 @@ ongoing now news x = case x.event of
   BanksFailed -> tight
   BailoutBegan -> now.publicStake > 1e-3 && tight
   ReservesRanShort -> shortOfReserves now
+  ForeignReservesRanLow ->
+    now.foreignReserves < scarceReserves && now.exchangeRate > 1.1
   ShortageBegan ->
     null [() | y <- news, y.event == ShortageEnded, y.time > x.time]
   Happened kind
@@ -56,9 +58,14 @@ dire = \case
   Epidemic -> True
   Disaster -> True
   BankRumour -> True
+  CapitalFlight -> True
+  ForeignRecession -> True
+  ForeignTightening -> True
   CheapResources -> False
   RichHarvest -> False
   MarketRally -> False
   Invention -> False
   Scandal -> False
   Festivity -> False
+  CapitalInflow -> False
+  ForeignBoom -> False

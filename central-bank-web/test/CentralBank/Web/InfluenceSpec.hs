@@ -4,6 +4,7 @@ import Data.List (find)
 import Test.Tasty (TestTree, testGroup)
 import Test.Tasty.HUnit (assertBool, assertFailure, testCase)
 
+import CentralBank.Countries (trading)
 import CentralBank.Economy (Outcome (..), Snapshot (..))
 import CentralBank.Random (Seed (..))
 import CentralBank.Report (Report, publish)
@@ -31,10 +32,11 @@ test_influence =
         (show claim <> " but the simulation says " <> show actual)
         (abs (actual - claim.change) <= 0.05 + 0.1 * abs claim.change)
 
--- | The published statistics after some years of a strategy in an ordinary country.
+-- | The published statistics after some years of a strategy in an ordinary country that
+-- trades.
 at :: Double -> Strategy -> IO Report
 at years strategy =
-  case play conventional (Seed 0) strategy (years + 0.1) of
+  case play (trading conventional) (Seed 0) strategy (years + 0.1) of
     Left problem -> assertFailure (show problem)
     Right outcomes ->
       maybe

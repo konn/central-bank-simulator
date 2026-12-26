@@ -23,6 +23,10 @@ data Statistic
   | BondShare
   | PublicStake
   | ReserveCover
+  | -- | The price of foreign money. 100 is usual, and more is a weaker currency.
+    ExchangeRate
+  | CurrentAccount
+  | ForeignReserves
   | WorkerIncome
   | WorkerWealth
   | Trust
@@ -52,6 +56,9 @@ measure statistic x =
     BondShare -> x.centralBankBondShare
     PublicStake -> x.publicStake
     ReserveCover -> x.reserveCover
+    ExchangeRate -> x.exchangeRate
+    CurrentAccount -> x.currentAccount
+    ForeignReserves -> x.foreignReserves
     WorkerIncome -> x.workerIncomeShare
     WorkerWealth -> x.workerWealthShare
     Trust -> x.trust
@@ -76,6 +83,7 @@ delayOf Surveyed statistic = case statistic of
   PublicDebt -> quarterly
   FirmDebt -> quarterly
   PublicStake -> quarterly
+  CurrentAccount -> quarterly
   WorkerIncome -> quarterly
   WorkerWealth -> quarterly
   _ -> 0

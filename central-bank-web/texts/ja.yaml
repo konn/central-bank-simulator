@@ -49,7 +49,7 @@ countries:
     name: 緊縮派の国
     story: 2年目から、政府が財政赤字をゼロにしようとする。
 
-# シナリオの国。最後の3つは、危機のさなかに引き継ぐ
+# シナリオの国。最後の4つは、危機のさなかに引き継ぐ
 assignments:
   IndebtedState:
     name: 国債大国
@@ -75,6 +75,9 @@ assignments:
   DeepDepression:
     name: 大不況のさなか
     story: 高い金利と政府の緊縮が重なり、5人に1人が職を失っている。
+  CurrencyCrisis:
+    name: 通貨危機のさなか
+    story: 低い金利のまま通貨を買い支え、外貨準備を使い果たした。通貨は暴落し、輸入品の値上がりが暮らしを襲っている。
 
 # 政権。story は、手引きと、政権が代わったときの会合に出る
 parties:
@@ -132,6 +135,22 @@ incidents:
   BankRumour:
     name: 「銀行が危ない」との噂、預金の引き出しに列
     story: 預金が現金に替えられ、銀行の準備預金が減っています。足りなくなると貸し出しが滞ります。緊急融資で支えられます。
+  # ここから下は、外国と貿易する国だけで起きる
+  CapitalFlight:
+    name: 投資家が資金を一斉に国外へ、通貨が急落
+    story: 通貨が安くなり、輸入品の値上がりが物価を押し上げそうです。利上げや外貨売りで和らげられますが、外貨準備には限りがあります。
+  CapitalInflow:
+    name: 海外から投資資金が殺到、通貨が急騰
+    story: 通貨が高くなり、輸出企業が苦戦して失業が増えそうです。物価は上がりにくくなります。
+  ForeignRecession:
+    name: 主要な貿易相手国が不況に
+    story: 輸出が落ち込み、失業が増えそうです。
+  ForeignBoom:
+    name: 主要な貿易相手国が好景気に沸く
+    story: 輸出が伸びて雇用が増え、物価も上がりやすくなりそうです。
+  ForeignTightening:
+    name: 外国の中央銀行が大幅な利上げ
+    story: 利回りの高い外国へお金が流れ、通貨が安くなりそうです。輸出には追い風ですが、輸入品は値上がりします。
 
 # そのほかの報道の見出し
 headlines:
@@ -148,6 +167,7 @@ headlines:
   BanksFailed: 大手銀行が破綻処理に、預金者も損失を負担
   ReservesRanShort: 銀行の資金繰りが悪化、中央銀行からの借り入れに頼る
   ReservesRestored: 銀行の資金繰りが落ち着く
+  ForeignReservesRanLow: 外貨準備が底をつく、通貨を買い支える余力なし
   UnrestSpread: 各地で抗議のデモ、社会不安が広がる
   EmergencyDeclared: 政府、非常事態を宣言
   # {party}: 政権の名前

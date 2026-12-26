@@ -8,6 +8,7 @@ module CentralBank.Web.Briefing
   , Verdict (..)
   , Side (..)
   , findings
+  , foreignFindings
   , Advice (..)
   , advise
   , shortOfReserves
@@ -22,7 +23,7 @@ import Data.List.NonEmpty (NonEmpty (..))
 import Data.List.NonEmpty qualified as NonEmpty
 
 import CentralBank.Economy (stepsPerYear)
-import CentralBank.Report (Alarm (..), Report (..))
+import CentralBank.Report (Alarm (..), Report (..), scarceReserves)
 import CentralBank.Survey (monthly)
 import CentralBank.Web.Statistic
 
@@ -43,26 +44,43 @@ data Side = Below | Above
 -- | Prices, jobs, banks, and the debts of firms.
 findings :: Report -> [Finding]
 findings x =
-  [ judge Inflation 2 (2.5, 1) (1, 2.5)
-  , judge Unemployment 5 (5, 1.5) (1.5, 4)
-  , judge CapitalAdequacy 10 (3, 1) (never, never)
-  , judge FirmDebt 80 (never, never) (30, 65)
+  [ judge x Inflation 2 (2.5, 1) (1, 2.5)
+  , judge x Unemployment 5 (5, 1.5) (1.5, 4)
+  , judge x CapitalAdequacy 10 (3, 1) (never, never)
+  , judge x FirmDebt 80 (never, never) (30, 65)
   ]
+
+-- | The currency and the means to defend it, for countries that trade.
+foreignFindings :: Report -> [Finding]
+foreignFindings x =
+  [ judge x ExchangeRate 100 (30, 15) (15, 35)
+  , judge x ForeignReserves 15 (100 * (0.15 - scarceReserves), 8) (never, never)
+  ]
+
+never :: Double
+never = 1 / 0
+
+-- | The usual level, then what is too low (alarming, notable) and what is too high
+-- (notable, alarming), as distances from it.
+judge
+  :: Report
+  -> Statistic
+  -> Double
+  -> (Double, Double)
+  -> (Double, Double)
+  -> Finding
+judge x statistic normal (farBelow, below) (above, farAbove) =
+  Finding
+    { statistic
+    , side = if gap < 0 then Below else Above
+    , verdict
+    }
   where
-    never = 1 / 0
-    -- Below: (alarming, notable); above: (notable, alarming).
-    judge statistic normal (farBelow, below) (above, farAbove) =
-      Finding
-        { statistic
-        , side = if gap < 0 then Below else Above
-        , verdict
-        }
-      where
-        gap = measure statistic x - normal
-        verdict
-          | gap <= -farBelow || gap >= farAbove = Alarming
-          | gap <= -below || gap >= above = Notable
-          | otherwise = Normal
+    gap = measure statistic x - normal
+    verdict
+      | gap <= -farBelow || gap >= farAbove = Alarming
+      | gap <= -below || gap >= above = Notable
+      | otherwise = Normal
 
 -- | How a period went, in per cent.
 data Record = Record

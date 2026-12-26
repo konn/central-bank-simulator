@@ -21,6 +21,8 @@ import CentralBank.Simulation (Action (..), Appeal (..))
 data Dial
   = PolicyRate
   | BondHoldings
+  | -- | Buying foreign money, or selling it. Only for countries that trade.
+    ForeignExchange
   | EmergencyLoans
   | ReserveInterest
   | CapitalRule
@@ -32,12 +34,13 @@ data Dial
   | BankSupport
   deriving (Show, Eq, Ord, Enum, Bounded)
 
--- | What the player decides alone.
-dialsFor :: Mandate -> [Dial]
-dialsFor = \case
-  CentralBankOnly -> [PolicyRate .. CapitalRule]
-  CentralBankWithInfluence -> [PolicyRate .. CapitalRule]
-  WholeGovernment -> [minBound .. maxBound]
+-- | What the player decides alone. The first argument is whether the country trades.
+dialsFor :: Bool -> Mandate -> [Dial]
+dialsFor trades mandate =
+  filter (\dial -> trades || dial /= ForeignExchange) $ case mandate of
+    CentralBankOnly -> [PolicyRate .. CapitalRule]
+    CentralBankWithInfluence -> [PolicyRate .. CapitalRule]
+    WholeGovernment -> [minBound .. maxBound]
 
 -- | What the player can ask the government for.
 requestsFor :: Mandate -> [Dial]
@@ -57,6 +60,7 @@ rangeOf :: Dial -> Range
 rangeOf = \case
   PolicyRate -> Range 0 20 0.25
   BondHoldings -> Range 0 90 1
+  ForeignExchange -> Range (-5) 5 0.25
   EmergencyLoans -> Range 0 100 10
   ReserveInterest -> Range 0 100 5
   CapitalRule -> Range 8 16 0.5
@@ -101,6 +105,7 @@ reading :: Dial -> Action -> Double
 reading dial Action{policy, wishes} = case dial of
   PolicyRate -> 100 * policy.policyRate
   BondHoldings -> 100 * policy.bondShareTarget
+  ForeignExchange -> 100 * policy.intervention
   EmergencyLoans -> 100 * policy.emergencyLending
   ReserveInterest -> 100 * policy.reserveRemuneration
   CapitalRule -> 100 * policy.capitalRequirement
@@ -117,6 +122,8 @@ turn dial wanted Action{policy, wishes, appeal} = case dial of
   PolicyRate -> Action{policy = policy{policyRate = share}, wishes, appeal}
   BondHoldings ->
     Action{policy = policy{bondShareTarget = share}, wishes, appeal}
+  ForeignExchange ->
+    Action{policy = policy{intervention = share}, wishes, appeal}
   EmergencyLoans ->
     Action{policy = policy{emergencyLending = share}, wishes, appeal}
   ReserveInterest ->

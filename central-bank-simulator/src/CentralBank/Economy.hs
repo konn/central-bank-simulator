@@ -78,14 +78,21 @@ unrest x = x.state.financeUnrest + x.state.priceUnrest + x.state.jobUnrest
 balanceSheetError :: Snapshot -> Double
 balanceSheetError Snapshot{state = s, flow = f} =
   ( (f.reserves + s.firmDebt + f.bankBonds)
-      - (s.workerDeposits + s.ownerDeposits + s.bankEquity + f.emergencyLoans)
+      - ( s.workerDeposits
+            + s.ownerDeposits
+            + s.foreignDeposits
+            + s.bankEquity
+            + f.emergencyLoans
+        )
   )
     / f.nominalOutput
 
--- | Public borrowing minus private net lending, relative to GDP. Zero up to rounding (§3.4).
+-- | Public borrowing minus the net lending of everybody else, relative to GDP. Zero up to
+-- rounding (§3.4).
 sectoralBalanceError :: Snapshot -> Double
 sectoralBalanceError Snapshot{state = s, flow = f} =
-  (f.debtIssue - (households + firms + banks)) / f.nominalOutput
+  (f.debtIssue - (households + firms + banks - f.currentAccount))
+    / f.nominalOutput
   where
     households =
       f.workerNetIncome

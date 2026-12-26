@@ -179,6 +179,7 @@ headline texts = \case
   BanksFailed -> says Texts.BanksFailed []
   ReservesRanShort -> says Texts.ReservesRanShort []
   ReservesRestored -> says Texts.ReservesRestored []
+  ForeignReservesRanLow -> says Texts.ForeignReservesRanLow []
   AlarmRaised Emergency -> says Texts.EmergencyDeclared []
   AlarmRaised _ -> says Texts.UnrestSpread []
   Happened kind -> nameOf (texts.incidents kind)
@@ -246,6 +247,7 @@ dialName :: Dial -> MisoString
 dialName = \case
   PolicyRate -> "政策金利"
   BondHoldings -> "国債の保有目標"
+  ForeignExchange -> "為替介入"
   EmergencyLoans -> "銀行への緊急融資"
   ReserveInterest -> "準備預金への付利"
   CapitalRule -> "銀行の自己資本の基準"
@@ -260,6 +262,7 @@ dialHelp :: Dial -> MisoString
 dialHelp = \case
   PolicyRate -> "銀行間の短期金利"
   BondHoldings -> "発行済みの国債のうち、中央銀行が持つ割合"
+  ForeignExchange -> "外貨を売買する額(GDP比、年あたり)。右に動かすと外貨を買って通貨安に、左なら売って通貨高に"
   EmergencyLoans -> "資金繰りに困った銀行に、進んで貸す度合い"
   ReserveInterest -> "政策金利に対する割合"
   CapitalRule -> "貸出に対して、銀行に備えさせる自己資本"
@@ -280,6 +283,10 @@ dialValue :: Dial -> Double -> MisoString
 dialValue dial x = case dial of
   PolicyRate -> fixed 2 x <> "%"
   BondHoldings -> fixed 0 x <> "%"
+  ForeignExchange
+    | x > 0 -> fixed 2 x <> "%を買う"
+    | x < 0 -> fixed 2 (-x) <> "%を売る"
+    | otherwise -> "しない"
   EmergencyLoans -> fixed 0 x <> "%"
   ReserveInterest -> fixed 0 x <> "%"
   CapitalRule -> fixed 1 x <> "%"
@@ -332,6 +339,8 @@ dialStory = \case
   PolicyRate ->
     "お金を借りる費用が増え、企業の投資や家計の買い物が減る。仕事が減って失業が増え、時間をかけて物価の上昇も鈍る。その間、国債の利払いは増える。"
   BondHoldings -> "中央銀行が国債を買うと、長期の金利が少し下がり、景気をわずかに支える。政策金利に比べると、効果はずっと小さい。"
+  ForeignExchange ->
+    "中央銀行が外貨を買うと、自国の通貨が安くなる。輸出が増えて輸入が減り、雇用が増えるが、輸入品の値上がりで物価も上がる。外貨を売れば逆に通貨を支えられるが、売れるのは手持ちの外貨準備がある間だけ。"
   EmergencyLoans ->
     "預金が一斉に引き出されて準備預金が足りなくなった銀行に、中央銀行が貸す。貸し渋りを防げるが、自己資本の不足は直せない。平時から開けておくと、銀行が大胆になって好況期の借金が膨らむ。"
   ReserveInterest ->
@@ -360,6 +369,9 @@ statisticName = \case
   CapitalAdequacy -> "銀行の自己資本比率"
   BondShare -> "中央銀行の国債保有"
   PublicStake -> "銀行に残る公的資金"
+  ExchangeRate -> "為替レート"
+  CurrentAccount -> "経常収支"
+  ForeignReserves -> "外貨準備"
   ReserveCover -> "銀行の準備預金"
   WorkerIncome -> "労働者の所得の割合"
   WorkerWealth -> "労働者の資産の割合"
@@ -404,6 +416,8 @@ guideline = \case
   Unemployment -> "平常 5%前後"
   CapitalAdequacy -> "平常 10%前後"
   FirmDebt -> "110%を超えたら注意"
+  ExchangeRate -> "平常 100。大きいほど通貨安"
+  ForeignReserves -> "平常 GDPの15%前後"
   _ -> ""
 
 remark :: Finding -> MisoString
@@ -423,6 +437,13 @@ remark f = case (f.statistic, f.verdict, f.side) of
   (FirmDebt, Notable, _) -> "借金が多めで、利上げの影響を受けやすい状態です。"
   (FirmDebt, Alarming, _) -> "借金が重く、急な利上げは連鎖倒産を招きかねません。"
   (FirmDebt, Normal, _) -> "無理のない水準です。"
+  (ExchangeRate, Normal, _) -> "平常に近い水準です。"
+  (ExchangeRate, Notable, Above) -> "通貨安です。輸出は伸びますが、輸入品が値上がりします。"
+  (ExchangeRate, Alarming, Above) -> "通貨が大きく売られ、輸入品の値上がりが物価を押し上げています。"
+  (ExchangeRate, _, Below) -> "通貨高です。物価は抑えられますが、輸出企業が苦しくなります。"
+  (ForeignReserves, Normal, _) -> "通貨を支える余力があります。"
+  (ForeignReserves, Notable, _) -> "残りが少なく、投資家が不安を感じ始める水準です。"
+  (ForeignReserves, Alarming, _) -> "ほぼ尽きています。買い戻すまで、通貨は売られやすくなります。"
   _ -> ""
 
 advice :: Advice -> MisoString

@@ -7,6 +7,7 @@ module CentralBank.Countries
   , countriesFor
   , sandbox
   , empowered
+  , trading
   , predecessorYears
   )
 where
@@ -16,6 +17,7 @@ import GHC.Generics (Generic)
 
 import CentralBank.Disturbance (Volatility)
 import CentralBank.Economy (Regime)
+import CentralBank.Economy.Params (opened)
 import CentralBank.Fiscal
 import CentralBank.Scenarios
 import CentralBank.Simulation (Scenario (..))
@@ -74,6 +76,10 @@ sandbox country mandate volatility regime =
       Overborrowed -> fragile
       Undersupplied -> supplyCrunch
       Austere -> austere
+
+-- | Let the country trade with the rest of the world.
+trading :: Scenario -> Scenario
+trading x = x{params = opened x.params}
 
 -- | Give the player the powers of a mandate. The government keeps its temperament.
 empowered :: Mandate -> Scenario -> Scenario

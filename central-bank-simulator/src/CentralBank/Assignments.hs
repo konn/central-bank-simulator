@@ -20,7 +20,12 @@ import GHC.Generics (Generic)
 import System.Random.SplitMix (SMGen, nextDouble, splitSMGen)
 
 import CentralBank.Countries (Mandate (..), empowered, predecessorYears)
-import CentralBank.Disturbance (SupplyShock (..), ordinary)
+import CentralBank.Disturbance
+  ( Incident (..)
+  , IncidentKind (..)
+  , SupplyShock (..)
+  , ordinary
+  )
 import CentralBank.Economy (Outcome (..), Regime (..), unrest)
 import CentralBank.Economy.Params
 import CentralBank.Fiscal
@@ -43,6 +48,7 @@ data Assignment
     FailingBanks
   | RunawayInflation
   | DeepDepression
+  | CurrencyCrisis
   deriving (Show, Eq, Ord, Enum, Bounded, Generic)
   deriving anyclass (NFData)
 
@@ -60,6 +66,7 @@ inCrisis = \case
   FailingBanks -> True
   RunawayInflation -> True
   DeepDepression -> True
+  CurrencyCrisis -> True
   _ -> False
 
 {- | The country that the seed picks. It always admits a steady state. A crisis is always
@@ -89,7 +96,8 @@ assign assignment mandate seed =
 plain :: Scenario
 plain =
   baselineScenario
-    { regime = Overthrowable
+    { params = opened baseline
+    , regime = Overthrowable
     , volatility = ordinary
     , priorYears = predecessorYears
     }
@@ -169,6 +177,9 @@ draw assignment gen = case assignment of
             , initialFirmDebt = 15 `from` (0.4, 1.6)
             , workerBondShare = 16 `from` (0, 0.6)
             , workerDepositShare = 17 `from` (0.2, 0.6)
+            , openness = 19 `from` (0.08, 0.3)
+            , initialForeignReserves = 20 `from` (0.08, 0.25)
+            , currencyFragility = 21 `from` (0.6, 1.4)
             }
       , initialConfidence = 18 `from` (-0.3, 0.3)
       }
@@ -185,6 +196,7 @@ draw assignment gen = case assignment of
               { since = 10 `from` (-1.5, -0.8)
               , rate = quarters (11 `from` (0.08, 0.09))
               , spending = normalSpendingShare
+              , intervention = 0
               }
       }
   RunawayInflation ->
@@ -200,7 +212,13 @@ draw assignment gen = case assignment of
               }
           ]
       , blunder =
-          Just Blunder{since = -5, rate = 0, spending = normalSpendingShare}
+          Just
+            Blunder
+              { since = -5
+              , rate = 0
+              , spending = normalSpendingShare
+              , intervention = 0
+              }
       }
   DeepDepression ->
     plain
@@ -219,6 +237,32 @@ draw assignment gen = case assignment of
               { since = -2.5
               , rate = quarters (3 `from` (0.06, 0.09))
               , spending = 4 `from` (0.15, 0.17)
+              , intervention = 0
+              }
+      }
+  CurrencyCrisis ->
+    plain
+      { priorYears = 4
+      , params =
+          common
+            { openness = 3 `from` (0.25, 0.35)
+            , initialForeignReserves = 4 `from` (0.08, 0.12)
+            , currencyFragility = 5 `from` (0.7, 1.3)
+            }
+      , incidents =
+          [ Incident
+              { kind = CapitalFlight
+              , begins = 6 `from` (-2, -1.2)
+              , severity = 7 `from` (4, 7)
+              }
+          ]
+      , blunder =
+          Just
+            Blunder
+              { since = -4
+              , rate = quarters (8 `from` (0.01, 0.02))
+              , spending = normalSpendingShare
+              , intervention = -0.05
               }
       }
   where
@@ -231,7 +275,7 @@ draw assignment gen = case assignment of
     quarters x = fromIntegral (round (400 * x) :: Int) / 400
     -- What differs a little everywhere.
     common =
-      baseline
+      (opened baseline)
         { socialFragility = 0 `from` (0.4, 1.2)
         , investmentRateSensitivity = 1 `from` (0.12, 0.28)
         , consumptionRateSensitivity = 2 `from` (0.1, 0.3)

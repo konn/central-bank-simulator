@@ -22,6 +22,16 @@ test_briefing =
         x <- calmReport
         map (.verdict) (findings x) @?= replicate 4 Normal
         advise x 3 @?= Wait
+    , testCase "a weak currency and empty reserves are reported" $ do
+        x <- calmReport
+        let judged rate reserves =
+              map
+                (\f -> (f.verdict, f.side))
+                (foreignFindings x{exchangeRate = rate, foreignReserves = reserves})
+        map fst (judged 1 0.15) @?= [Normal, Normal]
+        judged 1.2 0.06 @?= [(Notable, Above), (Notable, Below)]
+        judged 2 0.01 @?= [(Alarming, Above), (Alarming, Below)]
+        map fst (judged 0.8 0.4) @?= [Notable, Normal]
     , testCase "the advice weighs prices against jobs" $ do
         x <- calmReport
         advise x{inflation = 0.04} 3 @?= Tighten

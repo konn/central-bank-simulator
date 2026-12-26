@@ -8,7 +8,7 @@ Read [`docs/DESIGN.md`](docs/DESIGN.md) before changing the economic model, the 
 
 ## Status
 
-Stages 1 to 3 of `docs/DESIGN.md` §9 are implemented: the simulation core, and a game in the browser with modes A, B and C, a sandbox, scenarios with hidden traits, and spoiler mode. Stage 4, the open economy, has not begun. The sibling project [`konn/slidenotes`](https://github.com/konn/slidenotes) (locally `../slidenotes`) is the reference for the Miso + `dunai` + Wasm setup.
+All four stages of `docs/DESIGN.md` §9 are implemented: the simulation core, a game in the browser with modes A, B and C, a sandbox, scenarios with hidden traits, spoiler mode, and the open economy (§5.14). A country with `openness = 0` behaves exactly like a closed economy. The sibling project [`konn/slidenotes`](https://github.com/konn/slidenotes) (locally `../slidenotes`) is the reference for the Miso + `dunai` + Wasm setup.
 
 ## Haskell workflow
 
@@ -47,7 +47,7 @@ Package `central-bank-web`, the browser UI, under `src/CentralBank/Web`:
 - `Dial`, `Statistic`: the instruments and the published figures that the UI talks about
 - `Briefing`: the staff's textbook judgement, from published statistics only
 - `Press`: what is on the front page: fresh news, a crisis that goes on, or a light story
-- `Influence`: what each instrument generally does, for the guide. The tests compare it with the simulation, so update it after changing an equation
+- `Influence`: what each instrument generally does in an ordinary country that trades, for the guide. The tests compare it with the simulation, so update it after changing an equation
 - `App`: the Miso component, with the clock as its only effect
 - `View`, `View.Chart`, `View.Axis`: screens and charts
 - `View.Backstage`: spoiler mode, the only screen that may show hidden values

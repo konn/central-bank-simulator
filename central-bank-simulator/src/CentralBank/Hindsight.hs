@@ -26,7 +26,7 @@ import Data.List.NonEmpty qualified as NonEmpty
 
 import CentralBank.Economy
 import CentralBank.Economy.Dynamics
-import CentralBank.Economy.Params (normalWageShare)
+import CentralBank.Economy.Params (Params (..), normalWageShare)
 import CentralBank.Economy.State (State (..))
 import CentralBank.Game (Game, Setup (..), observations, setup)
 import CentralBank.Report (Report)
@@ -106,14 +106,16 @@ data PriceForces = PriceForces
   { expectations :: !Double
   , costs :: !Double
     -- ^ Wages and resources, compared with the usual share of wages.
+  , imports :: !Double
+    -- ^ The exchange rate, through the prices of imports.
   , shortages :: !Double
     -- ^ Demand beyond the capacity.
   , chance :: !Double
   }
   deriving (Show, Eq)
 
-priceForces :: Snapshot -> PriceForces
-priceForces x =
+priceForces :: Params -> Snapshot -> PriceForces
+priceForces q x =
   PriceForces
     { expectations = x.state.expectedInflation
     , costs =
@@ -122,6 +124,7 @@ priceForces x =
               / normalWageShare
               * (1 + x.inputs.disturbance.costPush)
           )
+    , imports = q.openness * log x.flow.realExchangeRate
     , shortages = 0.5 * max 0 (x.flow.realDemand / x.flow.realCapacity - 1)
     , chance = x.inputs.disturbance.pricingNoise
     }
@@ -130,7 +133,7 @@ priceForces x =
 the others save together.
 -}
 data Balances = Balances
-  { governmentDeficit, workers, owners, firms, banks :: !Double
+  { governmentDeficit, workers, owners, firms, banks, foreigners :: !Double
   }
   deriving (Show, Eq)
 
@@ -149,6 +152,7 @@ balances x =
           )
     , banks =
         share (f.bankProfit + f.defaults - f.bankDividend + f.capitalInjection)
+    , foreigners = share (-f.currentAccount)
     }
   where
     f = x.flow

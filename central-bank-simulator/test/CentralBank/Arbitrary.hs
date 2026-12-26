@@ -54,6 +54,10 @@ genParams = do
   initialFirmDebt <- between 0.4 1.8
   workerBondShare <- between 0 0.6
   workerDepositShare <- between 0.2 0.6
+  openness <- Gen.choose (pure 0) (between 0.05 0.35)
+  initialForeignReserves <-
+    if openness > 0 then between 0.02 0.3 else pure 0
+  currencyFragility <- between 0.5 1.5
   pure Params{..}
 
 -- | Coefficients that admit a steady state, together with that steady state.
@@ -86,6 +90,7 @@ genInputs = do
       <*> between 0 1
       <*> between 0.08 0.16
       <*> between 0 1
+      <*> between (-0.05) 0.05
   fiscal <-
     FiscalInput
       <$> between 0.1 0.3
@@ -103,6 +108,9 @@ genInputs = do
       <*> between (-0.01) 0.01
       <*> between (-0.02) 0.02
       <*> between 0 0.4
+      <*> between (-0.2) 0.3
+      <*> between (-0.3) 0.3
+      <*> between (-0.02) 0.04
   pure Inputs{..}
 
 -- | Any country under any kind of government, possibly hit by a severe shortage.
@@ -136,6 +144,7 @@ genScenario = do
                   <$> between (-3) 0
                   <*> between 0 0.1
                   <*> between 0.15 0.25
+                  <*> between (-0.05) 0.05
               )
       )
   pure

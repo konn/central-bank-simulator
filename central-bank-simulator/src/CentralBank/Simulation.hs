@@ -60,6 +60,7 @@ data Blunder = Blunder
     -- ^ The policy rate from then on.
   , spending :: !Double
     -- ^ Public spending, if the office comes with the powers of the government.
+  , intervention :: !Double
   }
   deriving (Show, Eq, Generic)
   deriving anyclass (NFData)
@@ -117,6 +118,7 @@ incidentsOf scenario seed = merge scenario.incidents surprises
     surprises =
       filter (\x -> x.kind /= BankRumour || x.begins >= 0) $
         randomIncidents
+          (scenario.params.openness > 0)
           scenario.volatility.incidentsPerYear
           (fromIntegral (-scenario.priorYears))
           (streams seed).incidentStream
@@ -175,7 +177,8 @@ predecessor scenario cal now seen = case scenario.blunder of
   Just x
     | now >= x.since - 1e-9 ->
         Action
-          { policy = usual.policy{policyRate = x.rate}
+          { policy =
+              usual.policy{policyRate = x.rate, intervention = x.intervention}
           , wishes = usual.wishes{spendingShare = x.spending}
           , appeal = silent
           }

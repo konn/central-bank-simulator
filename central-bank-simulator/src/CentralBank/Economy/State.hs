@@ -33,6 +33,15 @@ data State a = State
   , ownerCash :: !a
   , publicStake :: !a
     -- ^ Public money put into the banks and not yet repaid.
+  , exchangeRate :: !a
+    -- ^ The price of foreign money, so that the currency is weaker when it is higher.
+  , foreignPrices :: !a
+  , foreignReserves :: !a
+    -- ^ Foreign money of the central bank, at its present value.
+  , reserveMoney :: !a
+    -- ^ What the central bank has paid for it, which is still in the banks' accounts.
+  , foreignDeposits :: !a
+    -- ^ What foreigners have in the banks. Negative if they owe instead.
   , averageBondRate :: !a
   , expectedPolicyRate :: !a
   , workerExpectedIncome :: !a

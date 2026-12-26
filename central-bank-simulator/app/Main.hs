@@ -12,7 +12,7 @@ import System.Random.SplitMix (mkSMGen, nextDouble)
 import Text.Printf (printf)
 
 import CentralBank.Assignments
-import CentralBank.Countries (Mandate (..))
+import CentralBank.Countries (Mandate (..), trading)
 import CentralBank.Disturbance
 import CentralBank.Economy
 import CentralBank.Economy.Dynamics
@@ -119,6 +119,7 @@ assignments =
         , ("rule", const ruleOfThumb)
         , ("tough", const tough)
         , ("firefighter", const firefighter)
+        , ("defender", const defender)
         ]
     , let runs = [play' world seed (strategy world) | (seed, world) <- worlds]
     ]
@@ -148,6 +149,19 @@ assignments =
                 , appeal = silent
                 }
             else action
+    -- As tough, and buy back the foreign reserves until they are ample.
+    defender cal now seen =
+      let action = tough cal now seen
+          scarce x = x.state.foreignReserves < 0.15 * x.flow.nominalOutput
+       in Action
+            { policy =
+                action.policy
+                  { policyRate = action.policy.policyRate
+                  , intervention = if maybe False scarce seen then 0.03 else 0
+                  }
+            , wishes = action.wishes
+            , appeal = silent
+            }
     -- Fight current inflation only, whatever happens to jobs and banks.
     tough cal now seen =
       let action = steady cal now seen
@@ -229,21 +243,25 @@ situations = do
 
 -- | What each incident does to an ordinary economy when nobody reacts.
 incidents :: IO ()
-incidents = mapM_ line [minBound .. maxBound]
+incidents = do
+  putStrLn "without trade"
+  mapM_ (line conventional) (filter (not . fromAbroad) [minBound .. maxBound])
+  putStrLn "with trade"
+  mapM_ (line (trading conventional)) [minBound .. maxBound]
   where
-    line kind =
+    line country kind =
       printf
         "%-16s gap %5.2f to %4.2f  inflation %4.2f to %4.2f\n"
         (show kind)
-        (minimum (gaps kind))
-        (maximum (gaps kind))
-        (minimum (rates kind))
-        (maximum (rates kind))
-    gaps = map ((100 *) . outputGap) . after
-    rates = map ((100 *) . (.flow.inflation)) . after
-    after kind =
+        (minimum (gaps country kind))
+        (maximum (gaps country kind))
+        (minimum (rates country kind))
+        (maximum (rates country kind))
+    gaps country = map ((100 *) . outputGap) . after country
+    rates country = map ((100 *) . (.flow.inflation)) . after country
+    after country kind =
       ( run
-          conventional{incidents = [Incident{kind, begins = 1, severity = 1}]}
+          country{incidents = [Incident{kind, begins = 1, severity = 1}]}
           steady
           4
       ).snapshots
@@ -251,9 +269,9 @@ incidents = mapM_ line [minBound .. maxBound]
 -- | How much each instrument moves the statistics of an ordinary economy, compared
 -- with leaving it alone.
 levers :: IO ()
-levers =
+levers = do
   mapM_
-    (uncurry lever)
+    (uncurry (lever conventional))
     [ ("policy rate +1", \x -> Action{policy = x.policy{policyRate = 0.04}, wishes = x.wishes, appeal = silent})
     , ("bond share +20", \x -> Action{policy = x.policy{bondShareTarget = 0.45}, wishes = x.wishes, appeal = silent})
     , ("interest on reserves -50", \x -> Action{policy = x.policy{reserveRemuneration = 0.5}, wishes = x.wishes, appeal = silent})
@@ -264,13 +282,22 @@ levers =
     , ("owner relief +1", \x -> x{wishes = x.wishes{ownerRelief = 0.01}})
     , ("job guarantee +50", \x -> x{wishes = x.wishes{jobGuarantee = 0.5}})
     ]
+  mapM_
+    (uncurry (lever (trading conventional)))
+    [ ("policy rate +1, with trade", \x -> Action{policy = x.policy{policyRate = 0.04}, wishes = x.wishes, appeal = silent})
+    , ("intervention +1, with trade", \x -> Action{policy = buying 0.01 x, wishes = x.wishes, appeal = silent})
+    , ("intervention -1, with trade", \x -> Action{policy = buying (-0.01) x, wishes = x.wishes, appeal = silent})
+    ]
   where
-    lever :: String -> (Action -> Action) -> IO ()
-    lever name change = do
+    buying :: Double -> Action -> PolicyInput
+    buying amount x =
+      x.policy{policyRate = x.policy.policyRate, intervention = amount}
+    lever :: Scenario -> String -> (Action -> Action) -> IO ()
+    lever country name change = do
       printf "%s\n" name
       let xs =
-            (run conventional (\cal t seen -> change (steady cal t seen)) 10).snapshots
-          base = (run conventional steady 10).snapshots
+            (run country (\cal t seen -> change (steady cal t seen)) 10).snapshots
+          base = (run country steady 10).snapshots
       mapM_
         ( \t ->
             mapM_ (row t) (find ((>= t - 1e-9) . (.time) . fst) (zip xs base))
@@ -279,7 +306,7 @@ levers =
     row :: Double -> (Snapshot, Snapshot) -> IO ()
     row t (x, y) =
       printf
-        "   t%5.2f  jobless %+5.2f  inflation %+5.2f  long %+5.2f  loan %+5.2f  interest %+5.2f  deficit %+5.2f  public debt %+6.2f  firm debt %+6.2f  capital %+5.2f\n"
+        "   t%5.2f  jobless %+5.2f  inflation %+5.2f  long %+5.2f  loan %+5.2f  interest %+5.2f  deficit %+5.2f  public debt %+6.2f  firm debt %+6.2f  capital %+5.2f  currency %+6.2f  current account %+5.2f  reserves %+6.2f\n"
         t
         (d unemployment)
         (d (.flow.inflation))
@@ -290,6 +317,9 @@ levers =
         (d publicDebtRatio)
         (d firmDebtRatio)
         (d capitalAdequacy)
+        (d (.state.exchangeRate))
+        (d (\z -> z.flow.currentAccount / z.flow.nominalOutput))
+        (d (\z -> z.state.foreignReserves / z.flow.nominalOutput))
       where
         d :: (Snapshot -> Double) -> Double
         d f = 100 * (f x - f y)
@@ -353,6 +383,9 @@ governance :: IO ()
 governance = do
   tally "rule-based" [run (country i) ruleOfThumb 30 | i <- [1 .. 150]]
   tally "erratic" [run (country i) (erratic i) 30 | i <- [1 .. 150]]
+  tally
+    "rule-based, with trade"
+    [run (trading (country i)) ruleOfThumb 30 | i <- [1 .. 150]]
   where
     country i =
       baselineScenario

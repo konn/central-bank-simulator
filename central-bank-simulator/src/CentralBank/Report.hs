@@ -16,6 +16,7 @@ module CentralBank.Report
     -- * News
   , Event (..)
   , happenings
+  , scarceReserves
   )
 where
 
@@ -56,6 +57,9 @@ data Report = Report
   , reserveCover, emergencyLoans :: !Double
     -- ^ Relative to deposits.
   , jobGuarantee :: !Double
+  , exchangeRate :: !Double
+    -- ^ The price of foreign money, relative to its usual level.
+  , currentAccount, foreignReserves, intervention :: !Double
   , workerIncomeShare, workerWealthShare :: !Double
     -- ^ What workers have of the net income and the wealth of all households.
   }
@@ -97,13 +101,18 @@ publish x =
     , reserveCover = x.flow.reserveCover
     , emergencyLoans = x.flow.emergencyLoans / deposits
     , jobGuarantee = x.inputs.fiscal.jobGuarantee
+    , exchangeRate = x.state.exchangeRate
+    , currentAccount = x.flow.currentAccount / x.flow.nominalOutput
+    , foreignReserves = x.state.foreignReserves / x.flow.nominalOutput
+    , intervention = x.flow.intervening / x.flow.nominalOutput
     , workerIncomeShare =
         x.flow.workerNetIncome
           / (x.flow.workerNetIncome + x.flow.ownerNetIncome)
     , workerWealthShare = workerWealth / (workerWealth + ownerWealth)
     }
   where
-    deposits = x.state.workerDeposits + x.state.ownerDeposits
+    deposits =
+      x.state.workerDeposits + x.state.ownerDeposits + x.state.foreignDeposits
     workerWealth = x.state.workerDeposits + x.state.workerBonds
     ownerWealth = x.state.ownerDeposits + x.state.ownerBonds + x.state.ownerCash
 
@@ -131,11 +140,17 @@ data Event
   | -- | Banks have to borrow from the central bank.
     ReservesRanShort
   | ReservesRestored
+  | -- | The central bank can hardly support the currency any more.
+    ForeignReservesRanLow
   | AlarmRaised !Alarm
   | Happened !IncidentKind
   | GovernmentFormed !Party
   deriving (Show, Eq, Generic)
   deriving anyclass (NFData)
+
+-- | Foreign reserves, relative to GDP, below which the newspapers worry.
+scarceReserves :: Double
+scarceReserves = 0.03
 
 {- | What the newspapers write about, given two successive states. Incidents and
 changes of government are not included, because a state does not reveal them.
@@ -155,10 +170,14 @@ happenings authority shocks old new =
     , [BanksFailed | new.banksResolved]
     , [ReservesRanShort | not (illiquid old), illiquid new]
     , [ReservesRestored | illiquid old, not (illiquid new)]
+    , [ForeignReservesRanLow | not (depleted old), depleted new]
     ]
   where
     short x = shortageAt shocks x.time
     illiquid x = x.flow.emergencyLoans > 1e-3 * x.flow.nominalOutput
+    -- A country without trade never had any, so that they cannot run low there.
+    depleted x =
+      x.state.foreignReserves < scarceReserves * x.flow.nominalOutput
     bailedOut x = x.state.publicStake > 1e-4 * x.state.firmDebt
     -- Below the smallest relief, and above what persuasion achieves in one step.
     noticeable = 0.003

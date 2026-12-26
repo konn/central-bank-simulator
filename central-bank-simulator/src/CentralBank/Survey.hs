@@ -99,6 +99,7 @@ known Surveyed observations =
         , publicStake = quarter.publicStake
         , workerIncomeShare = quarter.workerIncomeShare
         , workerWealthShare = quarter.workerWealthShare
+        , currentAccount = quarter.currentAccount
         }
 
 -- | The figures for an instant of the given age, as revised by now.
@@ -114,6 +115,7 @@ estimate lag (age, x) =
     , publicInterest = exact.publicInterest / output
     , firmDebt = exact.firmDebt / output
     , publicStake = exact.publicStake / output
+    , currentAccount = exact.currentAccount / output
     }
   where
     exact = publish x.snapshot

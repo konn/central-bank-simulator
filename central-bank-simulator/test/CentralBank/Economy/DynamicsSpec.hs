@@ -7,7 +7,7 @@ import Test.Tasty.Falsify (testProperty)
 
 import CentralBank.Arbitrary
 import CentralBank.Economy.Dynamics
-import CentralBank.Economy.Params (Calibration (..))
+import CentralBank.Economy.Params (Calibration (..), Params (..))
 import CentralBank.Economy.State (State (..))
 
 test_dynamics :: TestTree
@@ -19,7 +19,7 @@ test_dynamics =
         scale <- gen (between 0 5)
         intercept <- gen (between (-0.1) 0.2)
         slope <- gen (between 0 0.05)
-        interestDrag <- gen (between 0 0.05)
+        interestDrag <- gen (between (-0.02) 0.05)
         let z = solveDemand Demand{..}
             investment = scale * max 0 (intercept + slope * z - interestDrag / z)
         check (show (z, autonomous + investment)) (near 1e-9 z (autonomous + investment))
@@ -29,11 +29,15 @@ test_dynamics =
         s <- gen (genNearbyState cal)
         inputs <- gen genInputs
         let d = derivative params cal inputs s
-            assets = d.firmDebt + (d.publicDebt - d.workerBonds - d.ownerBonds) - d.ownerCash
+            assets =
+              d.firmDebt
+                + (d.publicDebt - d.workerBonds - d.ownerBonds)
+                + d.reserveMoney
+                - d.ownerCash
             -- Emergency loans add as much to the reserves as to the liabilities.
-            liabilities = d.workerDeposits + d.ownerDeposits + d.bankEquity
+            liabilities = d.workerDeposits + d.ownerDeposits + d.foreignDeposits + d.bankEquity
         check (show (assets, liabilities)) (near 1e-12 assets liabilities)
-    , testProperty "public borrowing equals private net lending, in any state" $ do
+    , testProperty "public borrowing equals the net lending of everybody else, in any state" $ do
         (params, cal) <- genCalibrated
         s <- gen (genNearbyState cal)
         inputs <- gen genInputs
@@ -45,16 +49,41 @@ test_dynamics =
             firms = f.firmProfit + f.investmentGrants - f.firmDividend - s.priceLevel * f.realInvestment
             banks = f.bankProfit + f.defaults - f.bankDividend + f.capitalInjection
         check
-          (show (f.debtIssue, households, firms, banks))
-          (near 1e-12 f.debtIssue (households + firms + banks))
+          (show (f.debtIssue, households, firms, banks, f.currentAccount))
+          (near 1e-12 f.debtIssue (households + firms + banks - f.currentAccount))
     , testProperty "output is fully used and never exceeds capacity" $ do
         (params, cal) <- genCalibrated
         s <- gen (genNearbyState cal)
         inputs <- gen genInputs
         let f = flows params cal inputs s
-            uses = f.workerConsumption + f.ownerConsumption + f.realInvestment + f.realPurchases
+            uses = f.workerConsumption + f.ownerConsumption + f.realInvestment + f.realPurchases + f.realExports - f.realImports
         check (show (f.realOutput, uses)) (near 1e-12 f.realOutput uses)
         check "within capacity" (f.realOutput <= f.realCapacity)
+    , testProperty "buying foreign money weakens the currency, and higher rates strengthen it" $ do
+        (params, cal) <- genCalibrated
+        s <- gen (genNearbyState cal)
+        Inputs{policy, fiscal, disturbance} <- gen genInputs
+        let growth rate amount =
+              ( flows
+                  params
+                  cal
+                  Inputs
+                    { policy = policy{policyRate = rate, intervention = amount}
+                    , fiscal
+                    , disturbance
+                    }
+                  s
+              ).exchangeRateGrowth
+        check "rate" (growth 0.05 0 < growth 0.03 0)
+        check "purchases" ((growth 0.03 0.02 > growth 0.03 0) == (params.openness > 0))
+    , testProperty "a weaker currency sells more abroad and buys less there" $ do
+        (params, cal) <- genCalibrated
+        inputs <- gen genInputs
+        s <- gen (genNearbyState cal)
+        let now = flows params cal inputs s
+            weaker = flows params cal inputs s{exchangeRate = 1.1 * s.exchangeRate}
+            share f = (f.realExports - f.realImports) / f.realOutput
+        check (show (share now, share weaker)) (params.openness <= 0 || share weaker > share now)
     , testProperty "resolving banks moves losses to deposits and restores lending" $ do
         (_, cal) <- genCalibrated
         ratio <- gen (between (-0.1) 0.1)

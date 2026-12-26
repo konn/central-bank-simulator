@@ -66,6 +66,7 @@ data Headline
   | BanksFailed
   | ReservesRanShort
   | ReservesRestored
+  | ForeignReservesRanLow
   | UnrestSpread
   | EmergencyDeclared
   | GovernmentFormed

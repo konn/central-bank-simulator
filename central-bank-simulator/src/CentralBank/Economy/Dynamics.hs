@@ -47,6 +47,9 @@ data PolicyInput = PolicyInput
     -- ^ \(\kappa_{\mathrm{cap}}\): the capital that banks have to aim for, relative to loans.
   , emergencyLending :: !Double
     -- ^ \(\ell\): how readily banks that run out of reserves get them, from 0 to 1.
+  , intervention :: !Double
+    -- ^ \(\theta_{\mathrm{fx}}\): foreign money bought, which weakens the currency, as an
+    -- annual rate relative to GDP. Negative if it is sold.
   }
   deriving (Show, Eq, Generic)
   deriving anyclass (NFData)
@@ -59,6 +62,7 @@ neutralPolicy =
     , reserveRemuneration = 1
     , capitalRequirement = normalCapitalAdequacy
     , emergencyLending = 0
+    , intervention = 0
     }
 
 -- | What the government decides, whoever that is.
@@ -102,12 +106,19 @@ data Disturbance = Disturbance
   , pricingNoise :: !Double
   , flight :: !Double
     -- ^ Share of the owners' deposits that they would rather hold in cash.
+  , outflow :: !Double
+    -- ^ How much weaker the currency has to be for investors to stay, relative to its
+    -- usual value.
+  , worldDemand :: !Double
+    -- ^ The change of exports at an unchanged exchange rate, relative to the usual.
+  , foreignRate :: !Double
+    -- ^ The interest rate abroad, minus its usual level.
   }
   deriving (Show, Eq, Generic)
   deriving anyclass (NFData)
 
 calm :: Disturbance
-calm = Disturbance 0 0 0 0 0 0
+calm = Disturbance 0 0 0 0 0 0 0 0 0
 
 data Inputs = Inputs
   { policy :: !PolicyInput
@@ -160,6 +171,18 @@ data Flows = Flows
   , reserveCover :: !Double
     -- ^ Reserves without emergency loans, relative to deposits.
   , cashWithdrawals :: !Double
+  , realExchangeRate :: !Double
+    -- ^ \(\epsilon\): foreign prices relative to domestic ones, in the same money.
+  , exchangeRateGrowth :: !Double
+  , realExports, realImports :: !Double
+  , termsOfTradeLoss :: !Double
+    -- ^ What imports cost more than at the usual exchange rate.
+  , currentAccount :: !Double
+    -- ^ Net lending to the rest of the world.
+  , intervening :: !Double
+    -- ^ Foreign money bought beyond what keeps the reserves in line with GDP.
+  , foreignPurchases :: !Double
+    -- ^ All foreign money bought by the central bank.
   , trust :: !Double
   }
   deriving (Show, Eq, Generic)
@@ -168,7 +191,7 @@ data Flows = Flows
 -- | Demand that does not depend on output, and the investment function.
 data Demand = Demand
   { autonomous :: !Double
-    -- ^ Consumption and government purchases. Must be positive.
+    -- ^ Consumption, government purchases and net exports. Must be positive.
   , scale :: !Double
   , intercept :: !Double
   , slope :: !Double
@@ -208,6 +231,16 @@ flows q cal Inputs{policy, fiscal, disturbance} s = Flows{..}
         + 0.02
         + 0.15 * (policy.capitalRequirement - normalCapitalAdequacy)
     depositRate = max 0 (0.7 * r - 0.011)
+    -- The rest of the world (§5.14).
+    realExchangeRate = s.exchangeRate * s.foreignPrices / p
+    logExchangeRate = log realExchangeRate
+    importPrice = realExchangeRate * (1 + 2 * disturbance.costPush)
+    importShare = min 0.8 (q.openness * exp (-(0.6 * logExchangeRate)))
+    exportDemand =
+      q.openness
+        * normalOutput
+        * exp (0.9 * logExchangeRate)
+        * max 0 (1 + disturbance.worldDemand)
     -- Demand and output (§5.2).
     creditSupply =
       liquidity * clip ((s.bankEquity / s.firmDebt - resolutionRatio) / 0.05)
@@ -235,17 +268,17 @@ flows q cal Inputs{policy, fiscal, disturbance} s = Flows{..}
     desiredPurchases = fiscal.spendingShare * normalOutput
     normalCapacity = s.capital / capitalRatio
     wageShare = s.wage / (s.productivity * p)
-    autonomous = workerDesired + ownerDesired + desiredPurchases
+    atHome = workerDesired + ownerDesired + desiredPurchases
     realDemand =
       solveDemand
         Demand
-          { autonomous
-          , scale = s.capital * creditSupply
+          { autonomous = (1 - importShare) * atHome + exportDemand
+          , scale = (1 - importShare) * s.capital * creditSupply
           , intercept =
               realGrowth
                 + depreciation
                 + q.investmentProfitSensitivity
-                  * (1 - wageShare - cal.normalProfitShare)
+                  * (1 - wageShare - importLoss - cal.normalProfitShare)
                 - q.investmentUtilisationSensitivity
                 - q.investmentRateSensitivity
                   * ( (loanRate - s.expectedInflation)
@@ -257,8 +290,11 @@ flows q cal Inputs{policy, fiscal, disturbance} s = Flows{..}
                 + disturbance.investmentNoise
           , slope = q.investmentUtilisationSensitivity / normalCapacity
           , interestDrag =
-              q.investmentProfitSensitivity * loanRate * s.firmDebt / p
+              q.investmentProfitSensitivity
+                * (loanRate * s.firmDebt / p - importLoss * exportDemand)
           }
+    -- Firms bear the loss first. Relative to output it is this, less exports.
+    importLoss = (importPrice - 1) * importShare / (1 - importShare)
     realCapacity =
       min
         (1.08 * normalCapacity * (1 - disturbance.capacityLoss))
@@ -268,7 +304,10 @@ flows q cal Inputs{policy, fiscal, disturbance} s = Flows{..}
     workerConsumption = workerDesired * rationing
     ownerConsumption = ownerDesired * rationing
     realPurchases = desiredPurchases * rationing
-    realInvestment = (realDemand - autonomous) * rationing
+    realExports = exportDemand * rationing
+    spentAtHome = (realOutput - realExports) / (1 - importShare)
+    realImports = importShare * spentAtHome
+    realInvestment = spentAtHome - atHome * rationing
     nominalOutput = p * realOutput
     -- Wages and prices (§5.3).
     jobs = realOutput / s.productivity
@@ -276,6 +315,7 @@ flows q cal Inputs{policy, fiscal, disturbance} s = Flows{..}
     inflation =
       s.expectedInflation
         + log (wageShare / normalWageShare * (1 + disturbance.costPush))
+        + q.openness * logExchangeRate
         + 0.5 * max 0 (realDemand / realCapacity - 1)
         + disturbance.pricingNoise
     wageGrowth =
@@ -290,9 +330,11 @@ flows q cal Inputs{policy, fiscal, disturbance} s = Flows{..}
     -- Firms and banks (§5.4, §5.9).
     wageBill = s.wage * jobs
     loanInterest = loanRate * s.firmDebt
-    firmProfit = nominalOutput - wageBill - loanInterest
+    termsOfTradeLoss = p * (importPrice - 1) * realImports
+    grossProfit = nominalOutput - wageBill - termsOfTradeLoss
+    firmProfit = grossProfit - loanInterest
     profitShare = firmProfit / nominalOutput
-    debtServiceRatio = loanInterest / max 1e-6 (nominalOutput - wageBill)
+    debtServiceRatio = loanInterest / max 1e-6 grossProfit
     defaults =
       s.firmDebt
         * min
@@ -313,8 +355,8 @@ flows q cal Inputs{policy, fiscal, disturbance} s = Flows{..}
         * nominalOutput
         * creditSupply
     -- Reserves and cash (§5.13).
-    deposits = s.workerDeposits + s.ownerDeposits
-    ownReserves = s.centralBankBonds - s.ownerCash
+    deposits = s.workerDeposits + s.ownerDeposits + s.foreignDeposits
+    ownReserves = s.centralBankBonds + s.reserveMoney - s.ownerCash
     reserveCover = ownReserves / deposits
     emergencyLoans = max 0 (cal.reserveNeed * deposits - ownReserves)
     reserves = ownReserves + emergencyLoans
@@ -336,7 +378,9 @@ flows q cal Inputs{policy, fiscal, disturbance} s = Flows{..}
         + s.averageBondRate * bankBonds
         + reserveRate * reserves
         - emergencyRate * emergencyLoans
-        - depositRate * deposits
+        - depositRate * (s.workerDeposits + s.ownerDeposits)
+        -- Large investors from abroad earn what banks pay each other.
+        - r * s.foreignDeposits
         - defaults
     bankDividend =
       max
@@ -373,7 +417,10 @@ flows q cal Inputs{policy, fiscal, disturbance} s = Flows{..}
     remittance =
       s.averageBondRate * s.centralBankBonds
         + emergencyRate * emergencyLoans
+        + foreignInterest
         - reserveRate * reserves
+    foreignInterest =
+      (neutralRate + disturbance.foreignRate) * s.foreignReserves
     publicInterest = s.averageBondRate * s.publicDebt - remittance
     investmentGrants = fiscal.investmentSupport * p * realInvestment
     deficit =
@@ -405,6 +452,42 @@ flows q cal Inputs{policy, fiscal, disturbance} s = Flows{..}
         share = held / privateBonds
     workerBondPurchases = purchases workerWanted s.workerBonds
     ownerBondPurchases = purchases ownerWanted s.ownerBonds
+    -- The balance of payments and the exchange rate (§5.14).
+    currentAccount =
+      p * (realExports - realImports)
+        - termsOfTradeLoss
+        + foreignInterest
+        - r * s.foreignDeposits
+    intervening
+      | q.openness <= 0 = 0
+      | policy.intervention >= 0 = policy.intervention * nominalOutput
+      -- Nobody can sell what is not there.
+      | otherwise =
+          max (policy.intervention * nominalOutput) (-(4 * s.foreignReserves))
+    foreignPurchases = nominalGrowth * s.foreignReserves + intervening
+    exchangeRateGrowth =
+      s.expectedInflation
+        - inflationTarget
+        + 2 * (wantedExchangeRate - logExchangeRate)
+    wantedExchangeRate =
+      -(2 * (realRateGap - disturbance.foreignRate))
+        + 0.3 * (s.foreignDeposits - s.foreignReserves) / nominalOutput
+        + 2 * intervening / nominalOutput
+        + disturbance.outflow
+        + distrust
+    distrust =
+      q.currencyFragility
+        * (0.2 * max 0 (0.5 - s.priceTrust) + 0.15 * depletion)
+    -- Investors get nervous once less than half of the usual reserves are left.
+    depletion
+      | q.initialForeignReserves > 0 =
+          max
+            0
+            ( 1
+                - s.foreignReserves
+                  / (0.5 * q.initialForeignReserves * nominalOutput)
+            )
+      | otherwise = 0
     trust =
       priceWeight * s.priceTrust
         + jobWeight * s.jobTrust
@@ -448,6 +531,12 @@ derivative q cal inputs s =
           - f.cashWithdrawals
     , ownerCash = f.cashWithdrawals
     , publicStake = f.capitalInjection - f.stakeRepayment
+    , exchangeRate = f.exchangeRateGrowth * s.exchangeRate
+    , foreignPrices = inflationTarget * s.foreignPrices
+    , foreignReserves =
+        f.foreignPurchases + f.exchangeRateGrowth * s.foreignReserves
+    , reserveMoney = f.foreignPurchases
+    , foreignDeposits = f.foreignPurchases - f.currentAccount
     , averageBondRate =
         (1 / 6 + max 0 (f.debtIssue / s.publicDebt))
           * (f.longRate - s.averageBondRate)

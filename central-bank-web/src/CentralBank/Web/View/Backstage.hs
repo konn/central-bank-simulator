@@ -14,7 +14,7 @@ import CentralBank.Assessment
 import CentralBank.Disturbance (SupplyShock (..))
 import CentralBank.Economy
 import CentralBank.Economy.Dynamics (Flows (..))
-import CentralBank.Economy.Params (Params (..), baseline)
+import CentralBank.Economy.Params (Params (..), baseline, opened)
 import CentralBank.Fiscal (Authority (..), Temperament (..), moderate)
 import CentralBank.Game (setup)
 import CentralBank.Game qualified as Game
@@ -58,15 +58,16 @@ backstage texts c pointedAt h =
          ]
       <> [ section
              "物価を動かしたもの"
-             "この世界のインフレ率は、人々の予想、賃金と資源の費用、品不足、偶然の4つの足し算です。どれが大きいかで、効く対策が変わります。"
+             "この世界のインフレ率は、人々の予想、賃金と資源の費用、輸入品の値段、品不足、偶然の5つの足し算です。どれが大きいかで、効く対策が変わります。"
              (drawing (.time) actual)
              [ Chart
                  { title = "インフレ率の内訳"
                  , unit = "%"
                  , series =
-                     [ line "予想" (Just . (.expectations) . priceForces)
-                     , line "費用" (Just . (.costs) . priceForces)
-                     , line "品不足" (Just . (.shortages) . priceForces)
+                     [ line "予想" (Just . (.expectations) . forces)
+                     , line "費用" (Just . (.costs) . forces)
+                     , line "輸入品" (Just . (.imports) . forces)
+                     , line "品不足" (Just . (.shortages) . forces)
                      ]
                  , reference = Nothing
                  , atLeast = (-1, 3)
@@ -74,7 +75,7 @@ backstage texts c pointedAt h =
              ]
          , section
              "誰が借りて、誰が貯めたか"
-             "誰かの赤字は、必ず誰かの黒字です。政府の赤字は、いつでも家計・企業・銀行の貯蓄の合計と一致します。"
+             "誰かの赤字は、必ず誰かの黒字です。政府の赤字は、いつでも家計・企業・銀行・外国の貯蓄の合計と一致します。経常収支が赤字の国では、外国の貯蓄がプラスになります。"
              (drawing (.time) actual)
              [ Chart
                  { title = "お金の収支(GDP比)"
@@ -83,6 +84,7 @@ backstage texts c pointedAt h =
                      [ line "政府の赤字" (Just . (.governmentDeficit) . balances)
                      , line "家計の貯蓄" (Just . (\b -> b.workers + b.owners) . balances)
                      , line "企業と銀行の貯蓄" (Just . (\b -> b.firms + b.banks) . balances)
+                     , line "外国の貯蓄" (Just . (.foreigners) . balances)
                      ]
                  , reference = Nothing
                  , atLeast = (-2, 6)
@@ -101,6 +103,7 @@ backstage texts c pointedAt h =
          ]
   where
     world = (setup (game h)).scenario
+    forces = priceForces world.params
     actual = truth h
     now = (NonEmpty.head actual).time
     earliest = (NonEmpty.last actual).time
@@ -287,15 +290,24 @@ traits p =
   , share "就任前の政府の債務" (.initialPublicDebt) "GDP比。多いほど、利上げで民間が受け取る利子も増える。"
   , share "就任前の企業の債務" (.initialFirmDebt) "GDP比。多いほど、利上げと不況に弱い。"
   ]
+    <> [ x
+       | p.openness > 0
+       , x <-
+           [ share "貿易の大きさ" (.openness) "平常時の輸出と輸入の、GDP比。大きいほど、為替レートと外国の景気に振り回される。"
+           , share "平常の外貨準備" (.initialForeignReserves) "GDP比。この半分を割ると、投資家が不安になって通貨を売る。"
+           , number 1 "通貨の売られやすさ" (.currencyFragility) "大きいほど、物価への信頼や外貨準備を失ったときに、通貨が大きく売られる。"
+           ]
+       ]
   where
+    typical = if p.openness > 0 then opened baseline else baseline
     number digits = trait (fixed digits)
     share = trait (percent 0)
     trait display name f meaning =
       Trait
         { name
         , here = display (f p)
-        , usual = display (f baseline)
-        , differs = abs (f p - f baseline) > 0.15 * f baseline
+        , usual = display (f typical)
+        , differs = abs (f p - f typical) > 0.15 * f typical
         , meaning
         }
 
@@ -349,6 +361,10 @@ formulas p =
     equations =
       [ ( "インフレ率"
         , "インフレ率 = 予想 + log(賃金と資源の費用 ÷ 平常の費用) + 0.5 × 品不足"
+            <> ( if p.openness > 0
+                   then " + " <> fixed 2 p.openness <> " × log(実質為替レート)"
+                   else ""
+               )
         , "金利は、この式に直接は現れません。景気と賃金、そして予想を通じて、遅れて効きます。"
         )
       , ( "企業の投資"
@@ -371,6 +387,15 @@ formulas p =
         )
       , ( "政府の赤字と民間の貯蓄"
         , "政府の赤字 = 家計の貯蓄 + 企業の貯蓄 + 銀行の貯蓄"
-        , "会計上、いつでも成り立ちます。政府が赤字を減らすと、民間の誰かの貯蓄が同じだけ減ります。"
+            <> (if p.openness > 0 then " + 外国の貯蓄" else "")
+        , "会計上、いつでも成り立ちます。政府が赤字を減らすと、ほかの誰かの貯蓄が同じだけ減ります。"
         )
       ]
+        <> [ ( "為替レート"
+             , "市場が望む通貨安 = 2 × (外国の実質金利 − この国の実質金利) + 0.3 × 対外純債務 + 2 × 外貨買い + 資金の流出 + "
+                 <> fixed 1 p.currencyFragility
+                 <> " × 不信"
+             , "為替レートは、この水準との差を半年ほどで埋めます。不信は、物価への信頼が半分を割ったときと、外貨準備が平常の半分を割ったときに生まれます。利上げと外貨売りは通貨を高くしますが、外貨は使えば減ります。"
+             )
+           | p.openness > 0
+           ]

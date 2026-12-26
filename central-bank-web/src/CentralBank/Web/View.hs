@@ -16,7 +16,7 @@ import Text.Read (readMaybe)
 
 import CentralBank.Assessment
 import CentralBank.Assignments
-import CentralBank.Countries
+import CentralBank.Countries hiding (trading)
 import CentralBank.Economy (Regime (..), stepsPerYear)
 import CentralBank.Economy.Dynamics (financeWeight, jobWeight, priceWeight)
 import CentralBank.Fiscal (Party, persuasion)
@@ -41,7 +41,7 @@ type View context props = Miso.View context props Model Message
 
 view :: Texts -> Model -> View context props
 view texts model
-  | model.readsGuide = guide texts model.choice.mandate
+  | model.readsGuide = guide texts model.choice
   | otherwise = case model.screen of
       Choosing problem -> choosing texts model.choice (isJust problem)
       Playing s
@@ -139,6 +139,10 @@ choosing texts c failed =
           )
           (ChooseFluctuating (not c.fluctuating))
       , toggle
+          c.trading
+          "外国と貿易する(為替レートが動き、為替介入ができる)"
+          (ChooseTrading (not c.trading))
+      , toggle
           (c.tenured == Terms)
           ("任期を" <> ms yearsPerTerm <> "年とし、信頼が低いと再任されない")
           (ChooseTenure (if c.tenured == Terms then Endless else Terms))
@@ -177,8 +181,8 @@ toggle on label message =
 
 -- * The guide
 
-guide :: Texts -> Mandate -> View context props
-guide texts mandate =
+guide :: Texts -> Choice -> View context props
+guide texts c =
   H.main_
     [HP.class_ "guide"]
     $ [ H.header_
@@ -221,9 +225,9 @@ guide texts mandate =
       <> [ H.section_
              []
              ( [ H.h2_ [] [text "操作すると何が起きるか"]
-               , H.p_ [] [text "ほかに何も起きない「ふつうの国」で、つまみを上げたままにしたときの目安です。下げると、おおむね逆になります。"]
+               , H.p_ [] [text "ほかに何も起きない、貿易をする「ふつうの国」で、つまみを上げたままにしたときの目安です。下げると、おおむね逆になります。貿易をしない国では、使ったお金が国外へ漏れないので、財政の効き目がこれより3割ほど大きくなります。"]
                ]
-                 <> map lever (dialsFor mandate <> requestsFor mandate)
+                 <> map lever (dialsFor (trades c) mandate <> requestsFor mandate)
              )
          , H.section_
              []
@@ -246,6 +250,7 @@ guide texts mandate =
          , H.button_ [HP.class_ "primary", HE.onClick (ReadGuide False)] [text "手引きを閉じる"]
          ]
   where
+    mandate = c.mandate
     politics = case mandate of
       WholeGovernment -> []
       _ ->
@@ -270,6 +275,12 @@ guide texts mandate =
       , ("預金の引き出しが広がった", "銀行の準備預金が足りなくなったら、緊急融資で支えます。落ち着いたら閉じます。")
       , ("企業の債務が多い", "急な利上げは倒産と銀行の危機を招きます。動かすなら少しずつにします。")
       ]
+        <> (if trades c then currencyScenes else [])
+    currencyScenes =
+      [ ("通貨が急に売られた", "利上げと外貨売りで和らげられます。外貨準備を使い切ると投資家の不安がさらに増すので、外貨売りは短い間だけにします。")
+      , ("外貨準備が尽きた", "利上げで物価と信用を立て直しながら、外貨を少しずつ買い戻します。")
+      , ("通貨が高く、失業が多い", "利下げか、外貨買いで和らげます。")
+      ]
     lever dial =
       H.article_
         [HP.class_ "lever"]
@@ -289,6 +300,7 @@ guide texts mandate =
     raised = \case
       BankSupport -> "を増やすと"
       EmergencyLoans -> "を開くと"
+      ForeignExchange -> "で、毎年GDPの1%にあたる外貨を買い続けると"
       dial
         | unitOf dial < 0 -> "を" <> fixed 0 (-(unitOf dial)) <> "ポイント下げると"
         | otherwise -> "を" <> fixed 0 (unitOf dial) <> "ポイント上げると"
@@ -327,14 +339,14 @@ playing texts audible c s =
         , H.section_
             [HP.class_ "board"]
             [ press texts s
-            , briefing s
+            , briefing (trades c) s
             , standingWithPublic (isJust (currentTerm s.game) && not (isOver s.game)) (reference s) now
             , stabilityMonitor ((setup s.game).scenario.regime) (reference s) reports
-            , conditions (reference s) now
+            , conditions (trades c) (reference s) now
             , H.div_
                 [HP.class_ "charts", HE.onPointerLeave (const (PointAt Nothing))]
-                (map (chart (.time) 10 reports s.pointedAt) (charts precision))
-            , table precision (toList reports)
+                (map (chart (.time) 10 reports s.pointedAt) (charts (trades c) precision))
+            , table (trades c) precision (toList reports)
             ]
         ]
     ]
@@ -364,9 +376,10 @@ panel texts c s = case phase s.game of
        in [H.h2_ [] [text title], H.p_ [] [text story]]
     )
       <> dials True
-      <> [ H.button_
-             [HP.class_ "primary", HE.onClick Conclude]
-             [text (if s.draft == standing s.game then "現状維持で進める" else "この内容で決定する")]
+      <> [ act $
+             H.button_
+               [HP.class_ "primary", HE.onClick Conclude]
+               [text (if s.draft == standing s.game then "現状維持で進める" else "この内容で決定する")]
          ]
       <> pace
       <> government
@@ -375,7 +388,7 @@ panel texts c s = case phase s.game of
     , H.p_ [] [text ("次の定例会合まで、あと" <> weeks <> "週")]
     ]
       <> dials False
-      <> [H.button_ [HE.onClick CallMeeting] [text "時間を止めて臨時会合を開く"]]
+      <> [act (H.button_ [HE.onClick CallMeeting] [text "時間を止めて臨時会合を開く"])]
       <> pace
       <> government
   Reappointed _ ->
@@ -410,6 +423,8 @@ panel texts c s = case phase s.game of
          ]
   where
     now = latestReport s.game
+    -- Stays on the screen, however many dials there are and wherever the player reads.
+    act button = H.div_ [HP.class_ "act"] [button]
     marks start = reportCard (assess (since start (history s.game)))
     termStart =
       maybe 0 (\n -> fromIntegral ((n - 1) * yearsPerTerm)) (currentTerm s.game)
@@ -438,7 +453,7 @@ panel texts c s = case phase s.game of
       , toggle s.heedsIncidents "大きな出来事が起きたら止まる" (HeedIncidents (not s.heedsIncidents))
       ]
     dials open =
-      [setting d | d <- dialsFor c.mandate, not (isSpecial d)]
+      [setting d | d <- dialsFor (trades c) c.mandate, not (isSpecial d)]
         <> [ H.details_
                (HP.class_ "special" : [HP.open_ True | shortOfReserves now || any touched specials])
                (H.summary_ [] [text "銀行に対する手段"] : map setting specials)
@@ -452,7 +467,7 @@ panel texts c s = case phase s.game of
                    <> map (request open) requests
            )
       where
-        specials = filter isSpecial (dialsFor c.mandate)
+        specials = filter isSpecial (dialsFor (trades c) c.mandate)
         requests = requestsFor c.mandate
         setting d = knob open (rangeOf d) (dialValue d) d
         touched d = reading d (inForce s.game) /= reading d (customary s.game)
@@ -662,8 +677,8 @@ switch label options =
 -- * Statistics
 
 -- | What the staff reports: how the most important figures compare with the usual ones.
-briefing :: Session -> View context props
-briefing s =
+briefing :: Bool -> Session -> View context props
+briefing trading s =
   H.section_
     [HP.class_ "briefing"]
     $ [ H.h3_
@@ -671,7 +686,9 @@ briefing s =
           [ text "事務局の報告"
           , H.small_ [] [text ("( )内は" <> origin <> "からの変化")]
           ]
-      , H.div_ [HP.class_ "findings"] (map finding (findings now))
+      , H.div_
+          [HP.classList_ [("findings", True), ("trading", trading)]]
+          (map finding (findings now <> (if trading then foreignFindings now else [])))
       , H.p_ [HP.class_ "advice"] [text (advice (advise now (100 * now.policyRate)))]
       ]
       <> [ H.p_
@@ -696,7 +713,7 @@ briefing s =
         [ term (Figure f.statistic)
         , H.p_
             [HP.class_ "value"]
-            [ text (fixed 1 (measure f.statistic now) <> "%")
+            [ text (fixed 1 (measure f.statistic now) <> (if f.statistic == ExchangeRate then "" else "%"))
             , H.small_ [] [text (difference f.statistic old now)]
             ]
         , H.p_ [HP.class_ "guideline"] [text (guideline f.statistic)]
@@ -815,19 +832,20 @@ stabilityMonitor regime old reports =
       Warning -> ("warning", "▲ ")
       Emergency -> ("emergency", "■ ")
 
-conditions :: Report -> Report -> View context props
-conditions old now =
+conditions :: Bool -> Report -> Report -> View context props
+conditions trading old now =
   H.dl_
     [HP.class_ "conditions"]
-    [ figure PublicStake 1 "%"
-    , figure LongRate 1 "%"
-    , figure LoanRate 1 "%"
-    , figure Deficit 1 "%"
-    , figure PublicInterest 1 "%"
-    , figure BondShare 0 "%"
-    , figure ReserveCover 1 "%"
-    , entry [] LendingMood lending ""
-    ]
+    $ [ figure PublicStake 1 "%"
+      , figure LongRate 1 "%"
+      , figure LoanRate 1 "%"
+      , figure Deficit 1 "%"
+      , figure PublicInterest 1 "%"
+      , figure BondShare 0 "%"
+      , figure ReserveCover 1 "%"
+      , entry [] LendingMood lending ""
+      ]
+      <> [figure CurrentAccount 1 "%" | trading]
   where
     figure statistic digits unit =
       entry
@@ -856,8 +874,8 @@ facts :: [(MisoString, MisoString)] -> View context props
 facts rows =
   H.dl_ [HP.class_ "facts"] [item [] label content | (label, content) <- rows]
 
-charts :: Precision -> [Chart Report]
-charts precision =
+charts :: Bool -> Precision -> [Chart Report]
+charts trading precision =
   [ Chart
       { title = "物価と金利"
       , unit = "%"
@@ -910,7 +928,24 @@ charts precision =
       , atLeast = (0, 100)
       }
   ]
+    <> (if trading then foreignCharts else [])
   where
+    foreignCharts =
+      [ Chart
+          { title = "為替レート"
+          , unit = ""
+          , series = [figure ExchangeRate]
+          , reference = Just (100, "平常。上に行くほど通貨安")
+          , atLeast = (80, 120)
+          }
+      , Chart
+          { title = "外国とのお金の出入り(GDP比)"
+          , unit = "%"
+          , series = [figure ForeignReserves, figure CurrentAccount]
+          , reference = Nothing
+          , atLeast = (-2, 16)
+          }
+      ]
     figure statistic =
       Series
         (Explained (Figure statistic))
@@ -947,8 +982,8 @@ press texts s =
       ]
 
 -- | The numbers behind the charts, one row per quarter.
-table :: Precision -> [Report] -> View context props
-table precision reports =
+table :: Bool -> Precision -> [Report] -> View context props
+table trading precision reports =
   H.details_
     [HP.class_ "table"]
     [ H.summary_ [] [text "数値を表で見る(四半期ごと)"]
@@ -963,7 +998,7 @@ table precision reports =
         ]
     ]
   where
-    columns = concatMap (.series) (charts precision)
+    columns = concatMap (.series) (charts trading precision)
     now = maximum (map (.time) (take 1 reports))
     entry s x
       | x.time > now - fromIntegral s.delay / fromIntegral stepsPerYear + 1e-9 =

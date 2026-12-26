@@ -19,6 +19,7 @@ module CentralBank.Web.Model
   , respond
   , nextBeat
   , mayPeek
+  , trades
   )
 where
 
@@ -28,7 +29,8 @@ import Data.Maybe (fromMaybe, isNothing)
 import Data.Word (Word64)
 
 import CentralBank.Assignments
-import CentralBank.Countries
+import CentralBank.Countries hiding (trading)
+import CentralBank.Countries qualified as Countries
 import CentralBank.Disturbance (ordinary, still)
 import CentralBank.Economy (Regime (..), stepsPerYear)
 import CentralBank.Economy.Params (CalibrationError)
@@ -65,6 +67,8 @@ data Choice = Choice
   , assignment :: !Assignment
   , country :: !Country
   , fluctuating :: !Bool
+  , trading :: !Bool
+    -- ^ Whether the country of the sandbox trades with others. Those of the scenarios do.
   , regime :: !Regime
   , tenured :: !Tenure
   , surveying :: !Precision
@@ -121,6 +125,7 @@ initial =
           , assignment = IndebtedState
           , country = Ordinary
           , fluctuating = True
+          , trading = True
           , regime = Unshakeable
           , tenured = Terms
           , surveying = Surveyed
@@ -139,6 +144,7 @@ data Message
   | ChooseAssignment !Assignment
   | ChooseCountry !Country
   | ChooseFluctuating !Bool
+  | ChooseTrading !Bool
   | ChooseRegime !Regime
   | ChooseTenure !Tenure
   | ChoosePrecision !Precision
@@ -186,6 +192,7 @@ respond message model = case message of
   ChooseAssignment assignment -> choosing \c -> c{assignment}
   ChooseCountry country -> choosing \c -> c{country}
   ChooseFluctuating fluctuating -> choosing \c -> c{fluctuating}
+  ChooseTrading trading -> choosing \c -> c{trading}
   ChooseRegime regime -> choosing \c -> c{regime}
   ChooseTenure tenured -> choosing \c -> c{tenured}
   ChoosePrecision surveying -> choosing \c -> c{surveying}
@@ -348,6 +355,12 @@ settle s
     (meetings, rest) = ticks `divMod` ticksPerMeeting
     onCalendar = rest == 0
 
+-- | Whether the country trades with others, which the player always knows.
+trades :: Choice -> Bool
+trades c = case c.venture of
+  Assigned -> True
+  FreePlay -> c.trading
+
 setupOf :: Choice -> Setup
 setupOf c = case c.venture of
   Assigned ->
@@ -360,11 +373,12 @@ setupOf c = case c.venture of
   FreePlay ->
     Setup
       { scenario =
-          sandbox
-            c.country
-            c.mandate
-            (if c.fluctuating then ordinary else still)
-            c.regime
+          (if c.trading then Countries.trading else id) $
+            sandbox
+              c.country
+              c.mandate
+              (if c.fluctuating then ordinary else still)
+              c.regime
       , seed
       , tenure = c.tenured
       , precision = c.surveying

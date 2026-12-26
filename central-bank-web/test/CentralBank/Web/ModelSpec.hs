@@ -8,9 +8,11 @@ import Test.Tasty.HUnit (Assertion, assertBool, assertFailure, testCase, (@?=))
 import CentralBank.Assignments
 import CentralBank.Countries
 import CentralBank.Economy (Regime (..))
+import CentralBank.Economy.Params (Params (..))
 import CentralBank.Game
 import CentralBank.Random (Seed (..))
 import CentralBank.Report (Report (..))
+import CentralBank.Simulation (Scenario (..))
 import CentralBank.Survey (Precision (..))
 import CentralBank.Web.Dial
 import CentralBank.Web.Model
@@ -119,6 +121,13 @@ test_model =
           chosen.scenario @?= assign IndebtedState CentralBankOnly (Seed 5)
         (after [ChooseVenture Assigned, ChooseAssignment ThriftyState, ChooseMandate WholeGovernment] initial).choice.assignment
           @?= IndebtedState
+    , testCase "a country of the sandbox trades only if the player wants it" $ do
+        let openness choices =
+              case (after (choices <> [Start]) initial).screen of
+                Playing s -> Just (setup s.game).scenario.params.openness
+                Choosing _ -> Nothing
+        fmap (> 0) (openness []) @?= Just True
+        openness [ChooseTrading False] @?= Just 0
     , testCase "a request stands until it is withdrawn" $ do
         let opened = after [quiet, ChooseMandate CentralBankWithInfluence, Start, SetCadence EveryMeeting] initial
             meeting = untilStopped (after [Ask Tax (Just 25), Conclude] opened)

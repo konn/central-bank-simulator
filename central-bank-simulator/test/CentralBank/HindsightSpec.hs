@@ -12,9 +12,11 @@ import Test.Tasty.Falsify (testProperty)
 import CentralBank.Arbitrary
 import CentralBank.Economy
 import CentralBank.Economy.Dynamics
+import CentralBank.Economy.Params (Params)
 import CentralBank.Game
 import CentralBank.Hindsight
 import CentralBank.Random (Seed (..))
+import CentralBank.Simulation (Scenario (..))
 import CentralBank.Survey (Precision (..))
 
 test_hindsight :: TestTree
@@ -22,13 +24,13 @@ test_hindsight =
   testGroup
     "CentralBank.Hindsight"
     [ testProperty "the forces on prices add up to inflation" $ do
-        x <- somewhere
-        let f = priceForces x
-        check "sum" (near 1e-9 x.flow.inflation (f.expectations + f.costs + f.shortages + f.chance))
+        (q, x) <- somewhere
+        let f = priceForces q x
+        check "sum" (near 1e-9 x.flow.inflation (f.expectations + f.costs + f.imports + f.shortages + f.chance))
     , testProperty "what the government borrows, the others save" $ do
-        x <- somewhere
+        (_, x) <- somewhere
         let b = balances x
-        check "sum" (near 1e-9 b.governmentDeficit (b.workers + b.owners + b.firms + b.banks))
+        check "sum" (near 1e-9 b.governmentDeficit (b.workers + b.owners + b.firms + b.banks + b.foreigners))
     , testProperty "a player who changed nothing sees the own game in the replay" $ do
         g <- idleGame
         let replay = concat [[x | Running x <- xs] | (Unchanged, xs) <- replays (lookBack g)]
@@ -46,11 +48,11 @@ test_hindsight =
   where
     openingOf g = either (error . show) id (begin (setup g))
 
-somewhere :: Property Snapshot
+somewhere :: Property (Params, Snapshot)
 somewhere = do
   g <- idleGame
   let xs = truth (lookBack g)
-  gen (Gen.elem xs)
+  (,) (setup g).scenario.params <$> gen (Gen.elem xs)
 
 advanceIdly :: Game -> Game
 advanceIdly g = case phase g of

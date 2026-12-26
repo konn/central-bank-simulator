@@ -38,6 +38,20 @@ test_press =
         lead (at 2.9) [began] @?= Newsworthy began
         lead (at 3) [ended, began] @?= Newsworthy ended
         isPastime (lead (at 4) [ended, began])
+    , testCase "empty reserves are news while the currency is weak" $ do
+        calm <- quietReport
+        let empty = News{time = 1, event = ForeignReservesRanLow}
+            at reserves rate =
+              calm
+                { time = 3
+                , alarm = Quiet
+                , foreignReserves = reserves
+                , exchangeRate = rate
+                }
+                :: Report
+        lead (at 0.01 1.5) [empty] @?= Newsworthy empty
+        isPastime (lead (at 0.1 1.5) [empty])
+        isPastime (lead (at 0.01 1) [empty])
     , testCase "in quiet times, every issue has another story" $ do
         calm <- quietReport
         let at t = calm{time = t, alarm = Quiet} :: Report

@@ -15,6 +15,7 @@ module CentralBank.Disturbance
   , IncidentKind (..)
   , Impact (..)
   , impactOf
+  , fromAbroad
   , randomIncidents
   , disturbances
   )
@@ -45,6 +46,8 @@ data Volatility = Volatility
   { consumption :: !Fluctuation
   , investment :: !Fluctuation
   , pricing :: !Fluctuation
+  , currency :: !Fluctuation
+    -- ^ How much weaker investors want the currency to be. Only for open economies.
   , incidentsPerYear :: !Double
     -- ^ How often something newsworthy happens, on average.
   , politicalTurnover :: !Double
@@ -60,13 +63,14 @@ ordinary =
     { consumption = Fluctuation 0.01 0.5
     , investment = Fluctuation 0.003 0.75
     , pricing = Fluctuation 0.005 0.25
+    , currency = Fluctuation 0.04 0.5
     , incidentsPerYear = 2
     , politicalTurnover = 1
     }
 
 -- | No fluctuations, no random incidents and no changes of government, for experiments.
 still :: Volatility
-still = Volatility none none none 0 0
+still = Volatility none none none none 0 0
   where
     none = Fluctuation 0 1
 
@@ -112,6 +116,11 @@ data IncidentKind
   | Epidemic
   | Disaster
   | BankRumour
+  | CapitalFlight
+  | CapitalInflow
+  | ForeignRecession
+  | ForeignBoom
+  | ForeignTightening
   deriving (Show, Eq, Ord, Enum, Bounded, Generic)
   deriving anyclass (NFData)
 
@@ -143,12 +152,27 @@ impactOf = \case
       calm{capacityLoss = 0.08, costPush = 0.01, investmentNoise = 0.003}
       0.75
   BankRumour -> Impact calm{flight = 0.35} 0.5
+  CapitalFlight -> Impact calm{outflow = 0.12} 1
+  CapitalInflow -> Impact calm{outflow = -0.08} 1
+  ForeignRecession -> Impact calm{worldDemand = -0.12} 1
+  ForeignBoom -> Impact calm{worldDemand = 0.1} 1
+  ForeignTightening -> Impact calm{foreignRate = 0.02} 1.5
+
+-- | Whether it can only happen to a country that trades with others.
+fromAbroad :: IncidentKind -> Bool
+fromAbroad = (>= CapitalFlight)
 
 {- | An endless series of incidents after the given time, in chronological order.
 Empty if they never happen.
 -}
-randomIncidents :: Double -> Double -> SMGen -> [Incident]
-randomIncidents perYear start
+randomIncidents
+  :: Bool
+  -- ^ Whether the country trades with others.
+  -> Double
+  -> Double
+  -> SMGen
+  -> [Incident]
+randomIncidents trades perYear start
   | perYear <= 0 = const []
   | otherwise = unfoldr (Just . next) . (,) start
   where
@@ -161,7 +185,9 @@ randomIncidents perYear start
         begins = before + (0.25 - 0.75 * log (1 - wait)) / perYear
         kind = toEnum (min (kinds - 1) (floor (pick * fromIntegral kinds)))
         severity = 0.6 + 0.8 * strength
-    kinds = 1 + fromEnum (maxBound :: IncidentKind)
+    -- Those from abroad are the last ones.
+    kinds =
+      length [x | x <- [minBound .. maxBound], trades || not (fromAbroad x)]
 
 -- | The sum of all fading effects at the given time.
 aftermath :: [Incident] -> Double -> Disturbance
@@ -176,6 +202,9 @@ aftermath incidents now =
         , investmentNoise = sumOf (.investmentNoise)
         , pricingNoise = sumOf (.pricingNoise)
         , flight = sumOf (.flight)
+        , outflow = sumOf (.outflow)
+        , worldDemand = sumOf (.worldDemand)
+        , foreignRate = sumOf (.foreignRate)
         }
       where
         impact = impactOf x.kind
@@ -197,6 +226,7 @@ disturbances dt volatility shocks incidents gens = proc now -> do
   consumptionNoise <- signal volatility.consumption gens.consumptionStream -< ()
   investmentNoise <- signal volatility.investment gens.investmentStream -< ()
   pricingNoise <- signal volatility.pricing gens.pricingStream -< ()
+  outflow <- signal volatility.currency gens.currencyStream -< ()
   let active = filter (inEffect now) shocks
       after = aftermath incidents now
   returnA
@@ -209,6 +239,9 @@ disturbances dt volatility shocks incidents gens = proc now -> do
         , investmentNoise = investmentNoise + after.investmentNoise
         , pricingNoise = pricingNoise + after.pricingNoise
         , flight = after.flight
+        , outflow = outflow + after.outflow
+        , worldDemand = after.worldDemand
+        , foreignRate = after.foreignRate
         }
   where
     signal x = ornsteinUhlenbeck dt x.persistence x.deviation
