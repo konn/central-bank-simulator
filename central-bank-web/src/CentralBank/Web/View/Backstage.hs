@@ -89,7 +89,7 @@ backstage c pointedAt h =
              (drawing (.at) compared)
              [ alternatives "%" "インフレ率" (.flow.inflation) (0, 4)
              , alternatives "%" "失業率" unemployment (2, 8)
-             , alternatives "点" "社会不安" unrest (0, 30)
+             , alternatives "%" "社会の安定度" (max 0 . (1 -) . unrest) (60, 100)
              ]
          , H.div_ [HP.class_ "table"] [results]
          , formulas world.params
@@ -278,7 +278,7 @@ traits p =
   , number 1 "気分が変わるまでの年数" (.confidenceLag) "短いほど、強気と弱気が急に入れ替わる。"
   , number 3 "投機のための借入" (.speculation) "大きいほど、強気のときに借金が膨らむ。"
   , number 1 "倒産の連鎖しやすさ" (.defaultSensitivity) "大きいほど、返済が重くなったとき倒産が一気に増え、銀行が傷む。"
-  , number 2 "社会の脆さ" (.socialFragility) "大きいほど、同じ危機でも社会不安が速く溜まる。"
+  , number 2 "社会の脆さ" (.socialFragility) "大きいほど、同じ危機でも社会の安定度が速く下がる。"
   , share "就任前の政府の債務" (.initialPublicDebt) "GDP比。多いほど、利上げで民間が受け取る利子も増える。"
   , share "就任前の企業の債務" (.initialFirmDebt) "GDP比。多いほど、利上げと不況に弱い。"
   ]
@@ -358,11 +358,11 @@ formulas p =
             <> " × 実質金利"
         , "それぞれ、平常からのずれを使います。銀行が貸し渋ると、投資はその分だけ減ります。"
         )
-      , ( "社会不安"
-        , "1年に溜まる不安 = "
+      , ( "社会の安定度"
+        , "1年に失われる安定度 = "
             <> fixed 2 p.socialFragility
             <> " × 危機の深さ ×(1.5 − 信頼)"
-        , "危機の深さは、貸し渋り、10%を超える物価の変動、15%を超える失業から決まります。信頼が厚いほどゆっくり溜まり、危機が去ると約4年かけて引きます。合計が100点になると体制が崩壊します。"
+        , "危機の深さは、貸し渋り、10%を超える物価の変動、15%を超える失業から決まります。信頼が厚いほどゆっくり下がり、危機が去ると約4年かけて戻ります。0%になると体制が崩壊します。"
         )
       , ( "政府の赤字と民間の貯蓄"
         , "政府の赤字 = 家計の貯蓄 + 企業の貯蓄 + 銀行の貯蓄"

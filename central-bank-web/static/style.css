@@ -240,24 +240,26 @@ legend { font-weight: 600; margin-bottom: 0.6rem; padding: 0; }
 .track { height: 0.6rem; border-radius: 3px; background: var(--sunken); overflow: hidden; }
 .track div { height: 100%; background: var(--accent); border-radius: 3px; }
 
-/* Social unrest: the parts add up along a scale that ends where the regime falls. */
-.unrest { background: var(--surface); border: 1px solid var(--hairline); border-radius: 8px; padding: 0.8rem 1.1rem 0.9rem; display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 0.5rem 2rem; align-items: center; }
-.unrest h3 b { font-size: 1.5rem; margin: 0 0.25em 0 0.6em; }
-.unrest h3 small { font-weight: 400; }
-.unrest .mood { display: block; font-size: 1rem; margin-top: 0.2rem; }
-.unrest.warning .mood::first-letter { color: var(--warning); }
-.unrest.emergency .mood { color: var(--critical); }
-.unrest .track { display: flex; gap: 2px; margin: 0.35rem 0 0.15rem; position: relative; background: linear-gradient(var(--ink-2), var(--ink-2)) 30% 0 / 1px 100% no-repeat, linear-gradient(var(--ink-2), var(--ink-2)) 60% 0 / 1px 100% no-repeat, var(--sunken); }
-.unrest .track div { flex: none; border-radius: 2px; }
-.unrest .track .s1 { background: var(--s1); }
-.unrest .track .s2 { background: var(--s2); }
-.unrest .track .s3 { background: var(--s3); }
-.unrest .scale { position: relative; height: 1.2rem; }
-.unrest .scale small { position: absolute; transform: translateX(-50%); white-space: nowrap; }
-.unrest .scale :nth-child(1) { left: 30%; }
-.unrest .scale :nth-child(2) { left: 60%; }
-.unrest .scale :nth-child(3) { right: 0; transform: none; }
-.unrest .outlook { grid-column: 1 / -1; color: var(--ink-2); font-size: 0.85rem; }
+/* What is left of social stability, and what took the rest. The regime falls at the left end. */
+.stability { background: var(--surface); border: 1px solid var(--hairline); border-radius: 8px; padding: 0.8rem 1.1rem 0.9rem; display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 0.5rem 2rem; align-items: center; }
+.stability h3 b { font-size: 1.5rem; margin: 0 0.25em 0 0.6em; }
+.stability h3 small { font-weight: 400; }
+.stability .mood { display: block; font-size: 1rem; margin-top: 0.2rem; }
+.stability.warning .mood::first-letter { color: var(--warning); }
+.stability.emergency .mood { color: var(--critical); }
+.stability .track { display: flex; gap: 2px; margin: 0.35rem 0 0.15rem; position: relative; }
+.stability .track::after { content: ""; position: absolute; inset: 0; background: linear-gradient(var(--surface), var(--surface)) 40% 0 / 2px 100% no-repeat, linear-gradient(var(--surface), var(--surface)) 70% 0 / 2px 100% no-repeat; }
+.stability .track div { flex: 0 1 auto; border-radius: 2px; }
+.stability .track .left { background: var(--ink-2); }
+.stability .track .s1 { background: var(--s1); }
+.stability .track .s2 { background: var(--s2); }
+.stability .track .s3 { background: var(--s3); }
+.stability .scale { position: relative; height: 1.2rem; }
+.stability .scale small { position: absolute; transform: translateX(-50%); white-space: nowrap; }
+.stability .scale :nth-child(1) { left: 0; transform: none; }
+.stability .scale :nth-child(2) { left: 40%; }
+.stability .scale :nth-child(3) { left: 70%; }
+.stability .outlook { grid-column: 1 / -1; color: var(--ink-2); font-size: 0.85rem; }
 
 .conditions { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 0.8rem 1rem; }
 .conditions dt { font-size: 0.8rem; color: var(--ink-2); }
@@ -364,7 +366,7 @@ circle.s3 { fill: var(--s3); }
 }
 @media (max-width: 44rem) {
   .conditions, .findings { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-  .trust, .unrest { grid-template-columns: minmax(0, 1fr); }
+  .trust, .stability { grid-template-columns: minmax(0, 1fr); }
   .trust .fields { grid-template-columns: minmax(0, 1fr); gap: 0.5rem; }
   .charts, fieldset, fieldset.countries { grid-template-columns: minmax(0, 1fr); }
   .playing > header .mandate { margin-right: 0; }

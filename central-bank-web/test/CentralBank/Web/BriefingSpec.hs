@@ -29,7 +29,7 @@ test_briefing =
         advise x{unemployment = 0.1} 3 @?= Ease
         advise x{unemployment = 0.1} 0 @?= EaseWithBonds
         advise x{inflation = 0.04, unemployment = 0.1} 3 @?= Torn
-    , testCase "what stirs unrest shows in its growth over a month" $ do
+    , testCase "what erodes stability shows within a month" $ do
         x <- calmReport
         let run f = map f [4, 3 .. 1] <> [x]
             growing n = x{unrestOverPrices = 0.01 * n, unrestOverJobs = 0.2}
@@ -41,6 +41,11 @@ test_briefing =
         seen (run fading <> [x{unrestOverBanks = 0.3}]) @?= [UnrestOverBanks]
         seen (map growing [9, 8 .. 1]) @?= [UnrestOverPrices]
         seen (map fading [9, 8 .. 1]) @?= []
+    , testCase "stability is what unrest leaves, and never negative" $ do
+        x <- calmReport
+        let shaken = x{unrestOverBanks = 0.25, unrestOverJobs = 0.25}
+        map (measure Stability) [x, shaken, shaken{unrestOverPrices = 0.75}] @?= [100, 50, 0]
+        snd (stirring (shaken :| [x])) @?= -50
     , testCase "the record covers the period asked for, and nothing before" $ do
         x <- calmReport
         let y = x{inflation = 0.04, alarm = Warning, time = 2}

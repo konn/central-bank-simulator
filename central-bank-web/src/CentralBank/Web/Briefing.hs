@@ -99,7 +99,7 @@ recordSince start reports =
 shortOfReserves :: Report -> Bool
 shortOfReserves x = x.emergencyLoans > 1e-3
 
-{- | The causes for which unrest has grown within the past month, and its growth in
+{- | What has eroded stability within the past month, and the change of stability in
 points. Reports are newest first.
 -}
 stirring :: NonEmpty Report -> ([Statistic], Double)
@@ -107,7 +107,7 @@ stirring (now :| earlier) =
   ( filter
       ((> 0.01) . growth)
       [UnrestOverBanks, UnrestOverPrices, UnrestOverJobs]
-  , growth Unrest
+  , growth Stability
   )
   where
     before = NonEmpty.last (now :| take monthly earlier)

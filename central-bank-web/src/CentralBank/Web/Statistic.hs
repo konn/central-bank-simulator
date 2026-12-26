@@ -29,7 +29,8 @@ data Statistic
   | TrustInPrices
   | TrustInJobs
   | TrustInFinance
-  | Unrest
+  | -- | What is left until the regime falls.
+    Stability
   | UnrestOverBanks
   | UnrestOverPrices
   | UnrestOverJobs
@@ -57,7 +58,8 @@ measure statistic x =
     TrustInPrices -> x.trustInPrices
     TrustInJobs -> x.trustInJobs
     TrustInFinance -> x.trustInFinance
-    Unrest -> x.unrestOverBanks + x.unrestOverPrices + x.unrestOverJobs
+    Stability ->
+      max 0 (1 - x.unrestOverBanks - x.unrestOverPrices - x.unrestOverJobs)
     UnrestOverBanks -> x.unrestOverBanks
     UnrestOverPrices -> x.unrestOverPrices
     UnrestOverJobs -> x.unrestOverJobs

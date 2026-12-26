@@ -89,7 +89,7 @@ choosing c failed =
         [HP.class_ "options"]
         ( H.legend_ [] [text "条件"]
             : ( case c.venture of
-                  Assigned -> [H.p_ [HP.class_ "hint"] [text "揺らぎと出来事があり、統計には遅れと誤差があります。任期は5年で、社会不安が限界に達すると体制が崩壊します。経済の裏側は、終わった後に見られます。"]]
+                  Assigned -> [H.p_ [HP.class_ "hint"] [text "揺らぎと出来事があり、統計には遅れと誤差があります。任期は5年で、社会の安定度が0%になると体制が崩壊します。経済の裏側は、終わった後に見られます。"]]
                   FreePlay -> conditionsOnOffer
               )
               <> [ H.label_
@@ -132,7 +132,7 @@ choosing c failed =
           (ChoosePrecision (if c.surveying == Surveyed then Exact else Surveyed))
       , toggle
           (c.regime == Overthrowable)
-          "社会不安が限界に達したら、体制が崩壊して終わる"
+          "社会の安定度が0%になったら、体制が崩壊して終わる"
           (ChooseRegime (if c.regime == Overthrowable then Unshakeable else Overthrowable))
       ]
 
@@ -191,7 +191,7 @@ guide mandate =
               , H.li_ [] [text "つまみを動かします。迷ったら、現状維持でも構いません。"]
               , H.li_ [] [text "決定すると時間が進みます。次の会合や大きな出来事で、自動的に止まります。"]
               , H.li_ [] [text "効果が出そろうまで数年かかります。すぐに変わらなくても、慌てて動かしすぎないのがこつです。"]
-              , H.li_ [] [text "社会不安が広がると、画面が黄色(警告)、赤(非常事態)に変わり、音でも知らせます。早めに手を打ってください。"]
+              , H.li_ [] [text "社会の安定度が70%を割ると画面が黄色(警告)、40%を割ると赤(非常事態)に変わり、音でも知らせます。早めに手を打ってください。"]
               ]
           ]
       , H.section_
@@ -236,7 +236,7 @@ guide mandate =
         [ H.section_
             []
             [ H.h2_ [] [text "政権交代"]
-            , H.p_ [] [text "2年に1度、選挙があります。社会不安、失業、物価高がひどいほど、政権は代わりやすくなります。新しい政府は、税率、支出、企業の投資への補助を変えます。"]
+            , H.p_ [] [text "2年に1度、選挙があります。社会が不安定なほど、また失業や物価高がひどいほど、政権は代わりやすくなります。新しい政府は、税率、支出、企業の投資への補助を変えます。"]
             , H.table_
                 []
                 [ H.tbody_
@@ -313,7 +313,7 @@ playing audible c s =
             [ press s
             , briefing s
             , standingWithPublic (isJust (currentTerm s.game) && not (isOver s.game)) (reference s) now
-            , unrestMonitor ((setup s.game).scenario.regime) (reference s) reports
+            , stabilityMonitor ((setup s.game).scenario.regime) (reference s) reports
             , conditions (reference s) now
             , H.div_
                 [HP.class_ "charts", HE.onPointerLeave (const (PointAt Nothing))]
@@ -535,7 +535,7 @@ achievements r =
     , ("平均の失業率", fixed 1 r.averageUnemployment <> "%")
     , ("総裁への信頼", change Trust "点")
     , ("企業の債務", change FirmDebt "%")
-    , ("社会不安が続いた期間", if r.tenseYears > 0 then duration r.tenseYears else "なし")
+    , ("安定度が70%を割った期間", if r.tenseYears > 0 then duration r.tenseYears else "なし")
     ]
   where
     change statistic unit =
@@ -693,18 +693,18 @@ standingWithPublic termed old now =
       | chance >= 1 = "いま任期が終われば、必ず再任を打診されます。"
       | otherwise = "いま任期が終わった場合、再任を打診される確率は" <> percent 0 chance <> "です。"
 
-{- | How close society is to breaking point, and why. The marks are the levels at which
-the game stops and at which the regime falls.
+{- | How much stability is left, and what took the rest. The marks are the levels at
+which the game stops and at which the regime falls.
 -}
-unrestMonitor :: Regime -> Report -> NonEmpty Report -> View context props
-unrestMonitor regime old reports =
+stabilityMonitor :: Regime -> Report -> NonEmpty Report -> View context props
+stabilityMonitor regime old reports =
   H.section_
-    [HP.class_ ("unrest " <> mood)]
+    [HP.class_ ("stability " <> mood)]
     [ H.h3_
         []
-        [ term (Figure Unrest)
-        , H.b_ [] [text (fixed 0 level)]
-        , H.small_ [] [text ("/ 100点 " <> difference Unrest old now)]
+        [ term (Figure Stability)
+        , H.b_ [] [text (fixed 0 level <> "%")]
+        , H.small_ [] [text (difference Stability old now)]
         , H.span_ [HP.class_ "mood"] [text (icon <> alarmName now.alarm)]
         ]
     , H.div_
@@ -715,29 +715,28 @@ unrestMonitor regime old reports =
                 []
                 [ H.span_ [HP.class_ ("key " <> colour)] []
                 , term (Figure cause)
-                , H.b_ [] [text (fixed 0 (measure cause now))]
+                , H.b_ [] [text (signed 0 (-(measure cause now)))]
                 ]
             | (cause, colour) <- causes
             ]
         , H.div_
             [HP.class_ "track", HP.role_ "presentation"]
             [ H.div_
-                [ HP.class_ colour
-                , CSS.style_ [CSS.width (fixed 1 (100 * measure cause now / max 100 level) <> "%")]
-                ]
+                [HP.class_ colour, CSS.style_ [CSS.width (fixed 1 (100 * part / whole) <> "%")]]
                 []
-            | (cause, colour) <- causes
-            , measure cause now > 0.05
+            | (part, colour) <- (level, "left") : [(measure cause now, colour) | (cause, colour) <- causes]
+            , part > 0.05
             ]
         , H.div_
             [HP.class_ "scale"]
-            [H.small_ [] [text x] | x <- ["警告 30", "非常事態 60", end <> " 100"]]
+            [H.small_ [] [text x] | x <- [end <> " 0%", "非常事態 40%", "警告 70%"]]
         ]
     , H.p_ [HP.class_ "outlook"] [text outlook]
     ]
   where
     now = NonEmpty.head reports
-    level = measure Unrest now
+    level = measure Stability now
+    whole = level + sum [measure cause now | (cause, _) <- causes]
     causes =
       [ (UnrestOverBanks, "s1")
       , (UnrestOverPrices, "s2")
@@ -748,13 +747,13 @@ unrestMonitor regime old reports =
       Unshakeable -> "限界"
     outlook = case stirring reports of
       ([], _)
-        | level < 0.5 -> "いまは溜まっていません。貸し渋り、10%を超える物価の変動、15%を超える失業が続くと、溜まり始めます。"
-        | otherwise -> "新たには溜まっていません。危機のない状態が続けば、数年かけて引いていきます。"
+        | level > 99.5 -> "社会は落ち着いています。貸し渋り、10%を超える物価の変動、15%を超える失業が続くと、下がり始めます。"
+        | otherwise -> "下げ止まっています。危機のない状態が続けば、数年かけて戻っていきます。"
       (growing, pace) ->
         joined (map statisticName growing)
-          <> "が不安を高めています。この1か月の変化は"
+          <> "が安定を損なっています。この1か月の変化は"
           <> signed 1 pace
-          <> "点です。"
+          <> "ポイントです。"
     joined = \case
       [] -> ""
       [x] -> x
@@ -845,10 +844,10 @@ charts precision =
       , atLeast = (0, 12)
       }
   , Chart
-      { title = "信頼と社会不安"
+      { title = "信頼と社会の安定度"
       , unit = "点"
-      , series = [figure Trust, figure Unrest]
-      , reference = Just (30, "不安がここを超えると警告")
+      , series = [figure Trust, figure Stability]
+      , reference = Just (70, "安定度がここを割ると警告")
       , atLeast = (0, 100)
       }
   , Chart
