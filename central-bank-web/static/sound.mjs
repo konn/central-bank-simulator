@@ -8,14 +8,55 @@
 
 const LEVELS = ["quiet", "warning", "emergency"];
 let context = null;
+let stale = false; // whether the page was hidden since the context was made
+let waiting = null; // the latest cue that could not be heard yet
 let last = null;
 
-// Browsers allow sound only after the user has touched the page.
-for (const gesture of ["pointerdown", "keydown"]) {
-  addEventListener(gesture, () => {
-    context ??= new AudioContext();
-    if (context.state === "suspended") context.resume();
-  });
+// Browsers allow sound only after the user has touched the page. A finger counts
+// when it is lifted, not when it is put down, so pointerdown would be too early.
+for (const gesture of ["pointerup", "touchend", "click", "keydown"]) {
+  addEventListener(gesture, unlock, { capture: true, passive: true });
+}
+
+// Safari on phones interrupts the sound of a hidden page. Afterwards the context
+// may stay interrupted, or claim to run in silence. Only a new one is reliable.
+function unlock() {
+  if (stale) {
+    context?.close().catch(() => {});
+    context = null;
+    stale = false;
+  }
+  if (!context) {
+    context = new AudioContext();
+    context.addEventListener("statechange", catchUp);
+  }
+  resume();
+}
+
+function resume() {
+  if (context && context.state !== "running") context.resume().then(catchUp, () => {});
+}
+
+document.addEventListener("visibilitychange", () => {
+  if (document.hidden) stale = context !== null;
+  else resume(); // It may work without a touch. Otherwise the next one helps.
+});
+
+const audible = () => context?.state === "running";
+
+// The touch that allows sound is often the one that causes the first cue, which
+// must then wait for the context. An old cue would only confuse.
+function play(cue) {
+  if (!cue) return;
+  if (audible()) cue();
+  else waiting = { cue, since: performance.now() };
+}
+
+function catchUp() {
+  if (!waiting || !audible()) return;
+  const { cue, since } = waiting;
+  waiting = null;
+  if (performance.now() - since < 1000) cue();
 }
 
 // One note: frequency in Hz, start and length in seconds, loudness from 0 to 1.
@@ -62,13 +103,13 @@ function react() {
   }
   const before = last;
   last = now;
-  if (!context || now.sound !== "on") return;
+  if (now.sound !== "on") return;
   if (now.moment !== before?.moment) {
-    cues[now.moment === "alarm" ? now.alarm : now.moment]?.();
+    play(cues[now.moment === "alarm" ? now.alarm : now.moment]);
   } else if (before.sound !== "on") {
-    cues.meeting(); // Turning the sound on proves that it works.
+    play(cues.meeting); // Turning the sound on proves that it works.
   } else if (LEVELS.indexOf(now.alarm) < LEVELS.indexOf(before.alarm)) {
-    cues.relief();
+    play(cues.relief);
   }
 }
 
@@ -84,7 +125,7 @@ let beats = 0;
 setInterval(() => {
   beats += 1;
   const now = read();
-  if (!context || !now || now.sound !== "on" || now.moment !== "running" || document.hidden) return;
+  if (!audible() || !now || now.sound !== "on" || now.moment !== "running" || document.hidden) return;
   if (now.alarm === "emergency" || (now.alarm === "warning" && beats % 2 === 0)) {
     note(82, 0, 0.22, 0.9);
     note(82, 0.2, 0.22, 0.6);
