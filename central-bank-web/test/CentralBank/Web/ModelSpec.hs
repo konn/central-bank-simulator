@@ -5,10 +5,13 @@ import Data.Maybe (isJust, isNothing)
 import Test.Tasty (TestTree, testGroup)
 import Test.Tasty.HUnit (Assertion, assertBool, assertFailure, testCase, (@?=))
 
+import CentralBank.Assignments
 import CentralBank.Countries
 import CentralBank.Economy (Regime (..))
 import CentralBank.Game
+import CentralBank.Random (Seed (..))
 import CentralBank.Report (Report (..))
+import CentralBank.Survey (Precision (..))
 import CentralBank.Web.Dial
 import CentralBank.Web.Model
 
@@ -108,6 +111,14 @@ test_model =
           Nothing -> assertFailure "the clock should run"
     , testCase "an austere government cannot be combined with full powers" $
         (after [ChooseCountry Austere, ChooseMandate WholeGovernment] initial).choice.country @?= Ordinary
+    , testCase "scenarios hide the country and fix the conditions" $ do
+        let started = after [ChooseSeed 5, ChooseVenture Assigned, ChooseFluctuating False, ChooseTenure Endless, Start] initial
+        withSession started \s -> do
+          let chosen = setup s.game
+          (chosen.tenure, chosen.precision) @?= (Terms, Surveyed)
+          chosen.scenario @?= assign IndebtedState CentralBankOnly (Seed 5)
+        (after [ChooseVenture Assigned, ChooseAssignment ThriftyState, ChooseMandate WholeGovernment] initial).choice.assignment
+          @?= IndebtedState
     , testCase "starting again repeats the same history" $ do
         let seeded = after [ChooseSeed 7, ChooseRegime Overthrowable, Start] initial
             passing = after [SetCadence OnlyAlarms, HeedIncidents False, Conclude]

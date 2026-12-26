@@ -6,6 +6,7 @@ module CentralBank.Countries
   , Mandate (..)
   , countriesFor
   , sandbox
+  , empowered
   , predecessorYears
   )
 where
@@ -60,7 +61,11 @@ predecessorYears = 3
 
 sandbox :: Country -> Mandate -> Volatility -> Regime -> Scenario
 sandbox country mandate volatility regime =
-  situation{authority, volatility, regime, priorYears = predecessorYears}
+  (empowered mandate situation)
+    { volatility
+    , regime
+    , priorYears = predecessorYears
+    }
   where
     situation = case country of
       Ordinary -> conventional
@@ -69,11 +74,16 @@ sandbox country mandate volatility regime =
       Overborrowed -> fragile
       Undersupplied -> supplyCrunch
       Austere -> austere
+
+-- | Give the player the powers of a mandate. The government keeps its temperament.
+empowered :: Mandate -> Scenario -> Scenario
+empowered mandate x = x{authority}
+  where
     authority = case mandate of
       WholeGovernment -> ConsolidatedGovernment
       CentralBankOnly -> IndependentGovernment temperament
       CentralBankWithInfluence -> PersuadableGovernment temperament
-    temperament = case situation.authority of
+    temperament = case x.authority of
       ConsolidatedGovernment -> moderate
       IndependentGovernment mind -> mind
       PersuadableGovernment mind -> mind

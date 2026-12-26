@@ -33,6 +33,7 @@ Package `central-bank-simulator`, the pure core, under `src/CentralBank`:
 - `Simulation`: closes the loop between all of the above and the player's actions
 - `Scenarios`: the focal situations of §6 as controlled experiments
 - `Countries`: the same situations as countries to govern in the sandbox
+- `Assignments`: the scenarios, whose countries get hidden traits from the seed
 - `Report`: the published statistics and the news, which are all that the UI may show
 - `Survey`: how late and how wrongly the statistics are published, and their revisions
 - `Game`: meetings, approvals, terms of office and the passage of time, including the years before the player takes office
@@ -49,7 +50,7 @@ Package `central-bank-web`, the browser UI, under `src/CentralBank/Web`:
 - `View.Words`, `View.Glossary`: Japanese text and the explanations of terms
 - `static/`: page, styles, the Wasm loader, and `sound.mjs`, which turns the `data-*` attributes of `<main>` into sounds
 
-`cabal run central-bank-simulator -- situations|incidents|levers|parties|governance|survival` reproduces the numbers in `docs/DESIGN.md` §6. After changing an equation or coefficient, run it and update the tables.
+`cabal run central-bank-simulator -- assignments|situations|incidents|levers|parties|governance|survival` reproduces the numbers in `docs/DESIGN.md` §6. After changing an equation or coefficient, run it and update the tables.
 
 ## Architecture rules
 

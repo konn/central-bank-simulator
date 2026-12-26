@@ -11,6 +11,11 @@ module CentralBank.Web.View.Words
   , meetingNumber
 
     -- * The game
+  , ventureName
+  , ventureStory
+  , nationName
+  , assignmentName
+  , assignmentStory
   , countryName
   , countryStory
   , mandateName
@@ -44,6 +49,7 @@ where
 import Miso.String (MisoString, ms)
 import Numeric (showFFloat)
 
+import CentralBank.Assignments
 import CentralBank.Countries
 import CentralBank.Disturbance (IncidentKind (..))
 import CentralBank.Economy
@@ -52,7 +58,13 @@ import CentralBank.Game
 import CentralBank.Report
 import CentralBank.Web.Briefing
 import CentralBank.Web.Dial
-import CentralBank.Web.Model (Cadence (..), Moment (..), Speed (..))
+import CentralBank.Web.Model
+  ( Cadence (..)
+  , Choice (..)
+  , Moment (..)
+  , Speed (..)
+  , Venture (..)
+  )
 import CentralBank.Web.Statistic
 
 -- | With the given number of decimals, and never "-0.0".
@@ -92,6 +104,37 @@ duration t
 -- | Which of the eight regular meetings of the year it is.
 meetingNumber :: Double -> MisoString
 meetingNumber t = "第" <> ms ((round (8 * t) - 1) `mod` 8 + 1 :: Int) <> "回"
+
+ventureName :: Venture -> MisoString
+ventureName = \case
+  FreePlay -> "箱庭"
+  Assigned -> "シナリオ"
+
+ventureStory :: Venture -> MisoString
+ventureStory = \case
+  FreePlay -> "国と条件を自分で選んで、自由に試す。経済の裏側も、いつでものぞける。"
+  Assigned -> "国の本当の性質は伏せられている。統計から見抜いて、任期を重ねる。種が変われば、国の中身も変わる。"
+
+nationName :: Choice -> MisoString
+nationName c = case c.venture of
+  FreePlay -> countryName c.country
+  Assigned -> assignmentName c.assignment
+
+assignmentName :: Assignment -> MisoString
+assignmentName = \case
+  IndebtedState -> "国債大国"
+  BoomingFirms -> "好況に沸く国"
+  ScarceResources -> "資源危機の国"
+  ThriftyState -> "倹約を掲げる国"
+  UnknownLand -> "見知らぬ国"
+
+assignmentStory :: Assignment -> MisoString
+assignmentStory = \case
+  IndebtedState -> "国債の残高がGDPを大きく上回る。その利子を誰が受け取っているのかは、分からない。"
+  BoomingFirms -> "企業は強気で、借金をしながら投資を続けている。足元が固いのか、崩れやすいのかは分からない。"
+  ScarceResources -> "まもなく資源が不足する。すぐに終わるのか、長引くのかは分からない。"
+  ThriftyState -> "政府が、支出を切り詰めると公約した。どこまで本気なのかは分からない。"
+  UnknownLand -> "何も知らされずに赴任する。すべてを統計から読み取るしかない。"
 
 countryName :: Country -> MisoString
 countryName = \case

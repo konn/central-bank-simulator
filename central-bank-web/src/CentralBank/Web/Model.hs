@@ -6,6 +6,7 @@ module CentralBank.Web.Model
   ( Model (..)
   , initial
   , Choice (..)
+  , Venture (..)
   , Screen (..)
   , Session (..)
   , Speed (..)
@@ -25,6 +26,7 @@ import Data.List.NonEmpty qualified as NonEmpty
 import Data.Maybe (fromMaybe)
 import Data.Word (Word64)
 
+import CentralBank.Assignments
 import CentralBank.Countries
 import CentralBank.Disturbance (ordinary, still)
 import CentralBank.Economy (Regime (..), stepsPerYear)
@@ -47,9 +49,18 @@ data Model = Model
   }
   deriving (Eq)
 
+data Venture
+  = -- | Any country under any conditions, all of them known.
+    FreePlay
+  | -- | A country with hidden traits, under fixed conditions.
+    Assigned
+  deriving (Show, Eq, Ord, Enum, Bounded)
+
 -- | What the player picks before a game.
 data Choice = Choice
-  { mandate :: !Mandate
+  { venture :: !Venture
+  , mandate :: !Mandate
+  , assignment :: !Assignment
   , country :: !Country
   , fluctuating :: !Bool
   , regime :: !Regime
@@ -99,7 +110,9 @@ initial =
   Model
     { choice =
         Choice
-          { mandate = CentralBankOnly
+          { venture = FreePlay
+          , mandate = CentralBankOnly
+          , assignment = IndebtedState
           , country = Ordinary
           , fluctuating = True
           , regime = Unshakeable
@@ -115,7 +128,9 @@ initial =
 
 data Message
   = Mounted
+  | ChooseVenture !Venture
   | ChooseMandate !Mandate
+  | ChooseAssignment !Assignment
   | ChooseCountry !Country
   | ChooseFluctuating !Bool
   | ChooseRegime !Regime
@@ -150,7 +165,13 @@ respond message model = case message of
             if c.country `elem` countriesFor mandate
               then c.country
               else Ordinary
+        , assignment =
+            if c.assignment `elem` assignmentsFor mandate
+              then c.assignment
+              else minBound
         }
+  ChooseVenture venture -> choosing \c -> c{venture}
+  ChooseAssignment assignment -> choosing \c -> c{assignment}
   ChooseCountry country -> choosing \c -> c{country}
   ChooseFluctuating fluctuating -> choosing \c -> c{fluctuating}
   ChooseRegime regime -> choosing \c -> c{regime}
@@ -286,15 +307,25 @@ settle s
     onCalendar = rest == 0
 
 setupOf :: Choice -> Setup
-setupOf c =
-  Setup
-    { scenario =
-        sandbox
-          c.country
-          c.mandate
-          (if c.fluctuating then ordinary else still)
-          c.regime
-    , seed = Seed c.seedNumber
-    , tenure = c.tenured
-    , precision = c.surveying
-    }
+setupOf c = case c.venture of
+  Assigned ->
+    Setup
+      { scenario = assign c.assignment c.mandate seed
+      , seed
+      , tenure = Terms
+      , precision = Surveyed
+      }
+  FreePlay ->
+    Setup
+      { scenario =
+          sandbox
+            c.country
+            c.mandate
+            (if c.fluctuating then ordinary else still)
+            c.regime
+      , seed
+      , tenure = c.tenured
+      , precision = c.surveying
+      }
+  where
+    seed = Seed c.seedNumber

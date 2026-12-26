@@ -1,6 +1,6 @@
 {- | Reproduces the experiments of docs/DESIGN.md §6.
 
-Usage: @central-bank-simulator [situations|incidents|levers|parties|governance|survival]@.
+Usage: @central-bank-simulator [assignments|situations|incidents|levers|parties|governance|survival]@.
 Without an argument, everything is printed.
 -}
 module Main (main) where
@@ -11,6 +11,8 @@ import System.Environment (getArgs)
 import System.Random.SplitMix (mkSMGen, nextDouble)
 import Text.Printf (printf)
 
+import CentralBank.Assignments
+import CentralBank.Countries (Mandate (..))
 import CentralBank.Disturbance
 import CentralBank.Economy
 import CentralBank.Economy.Dynamics
@@ -25,7 +27,14 @@ main :: IO ()
 main =
   getArgs >>= \case
     [] ->
-      situations >> incidents >> levers >> parties >> governance >> survival
+      assignments
+        >> situations
+        >> incidents
+        >> levers
+        >> parties
+        >> governance
+        >> survival
+    ["assignments"] -> assignments
     ["situations"] -> situations
     ["incidents"] -> incidents
     ["levers"] -> levers
@@ -34,7 +43,7 @@ main =
     ["survival"] -> survival
     _ ->
       putStrLn
-        "usage: central-bank-simulator [situations|incidents|levers|parties|governance|survival]"
+        "usage: central-bank-simulator [assignments|situations|incidents|levers|parties|governance|survival]"
 
 -- | A run, reduced to its snapshots and how it ended.
 data Run = Run{snapshots :: [Snapshot], ending :: Maybe (Double, Collapse)}
@@ -86,6 +95,58 @@ report name scenario strategy years moments = do
         (100 * x.flow.publicInterest / x.flow.nominalOutput)
         x.flow.trust
         (unrest x)
+
+-- | How often the governor of each assignment is overthrown within a first term and
+-- within ten years, by strategy.
+assignments :: IO ()
+assignments =
+  sequence_
+    [ printf
+        "%-16s %-24s %-12s lost in 5 years %3d, in 10 years %3d of %d; warned %3d\n"
+        (show what)
+        (show mandate)
+        name
+        (length [() | (_, Just t) <- runs, t <= 5])
+        (length [() | (_, Just _) <- runs])
+        (length runs)
+        (length [() | (True, _) <- runs])
+    | what <- [minBound .. maxBound]
+    , mandate <- [CentralBankOnly]
+    , (name, strategy) <-
+        [ ("idle", steady)
+        , ("rule", ruleOfThumb)
+        , ("tough", tough)
+        ]
+    , let runs = map (play' (assign what mandate) strategy) [1 .. 100]
+    ]
+  where
+    play' scenario strategy n =
+      case play (scenario (Seed n)) (Seed n) strategy 13 of
+        Left problem -> error (show problem)
+        Right outcomes ->
+          ( or [unrest x >= 0.3 | Running x <- outcomes]
+          , case [x.time | Collapsed _ x <- outcomes] of
+              t : _ -> Just t
+              [] -> Nothing
+          )
+    -- Fight current inflation only, whatever happens to jobs and banks.
+    tough cal now seen =
+      let action = steady cal now seen
+          rate x =
+            max
+              0
+              ( min
+                  0.15
+                  (neutralRate + 2 * (x.flow.inflation - inflationTarget))
+              )
+       in Action
+            { policy =
+                action.policy
+                  { policyRate = maybe neutralRate rate seen
+                  , bondShareTarget = normalBondShare
+                  }
+            , wishes = action.wishes
+            }
 
 situations :: IO ()
 situations = do

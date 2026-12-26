@@ -31,6 +31,7 @@ data Streams = Streams
   , priceSurveyStream :: !SMGen
   , jobSurveyStream :: !SMGen
   , outputSurveyStream :: !SMGen
+  , countryStream :: !SMGen
   }
 
 streams :: Seed -> Streams
@@ -46,6 +47,7 @@ streams (Seed seed) = Streams{..}
     (surveys, outputSurveyStream) =
       splitSMGen (mkSMGen (seed `xor` 0x5555555555555555))
     (priceSurveyStream, jobSurveyStream) = splitSMGen surveys
+    countryStream = mkSMGen (seed `xor` 0x3333333333333333)
 
 -- | A draw from the standard normal distribution (Box–Muller).
 standardNormal :: SMGen -> (Double, SMGen)

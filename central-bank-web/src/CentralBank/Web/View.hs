@@ -12,6 +12,7 @@ import Miso.Html.Property qualified as HP
 import Miso.String (MisoString, fromMisoString, ms)
 import Text.Read (readMaybe)
 
+import CentralBank.Assignments
 import CentralBank.Countries
 import CentralBank.Economy (Regime (..), stepsPerYear)
 import CentralBank.Economy.Dynamics (financeWeight, jobWeight, priceWeight)
@@ -50,6 +51,13 @@ choosing c failed =
         , H.button_ [HE.onClick (ReadGuide True)] [text "はじめての方へ: 手引きを読む"]
         ]
     , H.fieldset_
+        []
+        ( H.legend_ [] [text "遊び方"]
+            : [ card "venture" (ventureName v) (ventureStory v) (v == c.venture) (ChooseVenture v)
+              | v <- [minBound .. maxBound]
+              ]
+        )
+    , H.fieldset_
         [HP.class_ "countries"]
         ( H.legend_ [] [text "あなたの権限"]
             : [ card "mandate" (mandateName m) (mandateStory m) (m == c.mandate) (ChooseMandate m)
@@ -59,52 +67,66 @@ choosing c failed =
     , H.fieldset_
         [HP.class_ "countries"]
         ( H.legend_ [] [text "治める国"]
-            : [ card "country" (countryName x) (countryStory x) (x == c.country) (ChooseCountry x)
-              | x <- countriesFor c.mandate
-              ]
+            : case c.venture of
+              FreePlay ->
+                [ card "country" (countryName x) (countryStory x) (x == c.country) (ChooseCountry x)
+                | x <- countriesFor c.mandate
+                ]
+              Assigned ->
+                [ card "assignment" (assignmentName x) (assignmentStory x) (x == c.assignment) (ChooseAssignment x)
+                | x <- assignmentsFor c.mandate
+                ]
         )
     , H.fieldset_
         [HP.class_ "options"]
-        [ H.legend_ [] [text "条件"]
-        , toggle
-            c.fluctuating
-            ( case c.mandate of
-                WholeGovernment -> "景気の揺らぎと、突然の出来事を入れる"
-                _ -> "景気の揺らぎ、突然の出来事、政権交代を入れる"
-            )
-            (ChooseFluctuating (not c.fluctuating))
-        , toggle
-            (c.tenured == Terms)
-            ("任期を" <> ms yearsPerTerm <> "年とし、信頼が低いと再任されない")
-            (ChooseTenure (if c.tenured == Terms then Endless else Terms))
-        , toggle
-            (c.surveying == Surveyed)
-            "統計は遅れて公表され、誤差があり、後から改定される"
-            (ChoosePrecision (if c.surveying == Surveyed then Exact else Surveyed))
-        , toggle
-            (c.regime == Overthrowable)
-            "社会不安が限界に達したら、体制が崩壊して終わる"
-            (ChooseRegime (if c.regime == Overthrowable then Unshakeable else Overthrowable))
-        , H.label_
-            [HP.class_ "seed"]
-            [ text "乱数の種"
-            , H.input_
-                [ HP.type_ "number"
-                , HP.min_ "0"
-                , HP.max_ "999999999"
-                , HP.value_ (ms (fromIntegral c.seedNumber :: Int))
-                , HE.onInput \typed ->
-                    maybe (ChooseSeed c.seedNumber) (ChooseSeed . fromInteger . max 0 . min 999999999) (readMaybe (fromMisoString typed))
-                ]
-            , H.small_ [] [text "同じ種と同じ決定なら、同じ経過になります"]
-            ]
-        ]
+        ( H.legend_ [] [text "条件"]
+            : ( case c.venture of
+                  Assigned -> [H.p_ [HP.class_ "hint"] [text "揺らぎと出来事があり、統計には遅れと誤差があります。任期は5年で、社会不安が限界に達すると体制が崩壊します。経済の裏側は、終わった後に見られます。"]]
+                  FreePlay -> conditionsOnOffer
+              )
+              <> [ H.label_
+                     [HP.class_ "seed"]
+                     [ text "乱数の種"
+                     , H.input_
+                         [ HP.type_ "number"
+                         , HP.min_ "0"
+                         , HP.max_ "999999999"
+                         , HP.value_ (ms (fromIntegral c.seedNumber :: Int))
+                         , HE.onInput \typed ->
+                             maybe (ChooseSeed c.seedNumber) (ChooseSeed . fromInteger . max 0 . min 999999999) (readMaybe (fromMisoString typed))
+                         ]
+                     , H.small_ [] [text "同じ種と同じ決定なら、同じ経過になります"]
+                     ]
+                 ]
+        )
     , H.div_
         [HP.class_ "go"]
         ( H.button_ [HP.class_ "primary", HE.onClick Start] [text "就任する"]
             : [H.p_ [HP.role_ "alert"] [text "この国の経済は成り立ちません。別の国を選んでください。"] | failed]
         )
     ]
+  where
+    conditionsOnOffer =
+      [ toggle
+          c.fluctuating
+          ( case c.mandate of
+              WholeGovernment -> "景気の揺らぎと、突然の出来事を入れる"
+              _ -> "景気の揺らぎ、突然の出来事、政権交代を入れる"
+          )
+          (ChooseFluctuating (not c.fluctuating))
+      , toggle
+          (c.tenured == Terms)
+          ("任期を" <> ms yearsPerTerm <> "年とし、信頼が低いと再任されない")
+          (ChooseTenure (if c.tenured == Terms then Endless else Terms))
+      , toggle
+          (c.surveying == Surveyed)
+          "統計は遅れて公表され、誤差があり、後から改定される"
+          (ChoosePrecision (if c.surveying == Surveyed then Exact else Surveyed))
+      , toggle
+          (c.regime == Overthrowable)
+          "社会不安が限界に達したら、体制が崩壊して終わる"
+          (ChooseRegime (if c.regime == Overthrowable then Unshakeable else Overthrowable))
+      ]
 
 card
   :: MisoString
@@ -261,7 +283,7 @@ playing audible c s =
     ]
     [ H.header_
         []
-        [ H.h1_ [] [text (countryName c.country)]
+        [ H.h1_ [] [text (nationName c)]
         , H.p_ [HP.class_ "date"] [text (date now.time)]
         , H.p_ [HP.class_ "tenure"] [text (tenureLeft s.game)]
         , H.p_ [HP.class_ "status"] [text (momentName (moment s))]
