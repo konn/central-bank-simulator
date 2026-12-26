@@ -1,0 +1,119 @@
+cabal-version: 3.4
+name: central-bank-simulator
+version: 0.1.0.0
+description: Please see the README on GitHub at <https://github.com/konn/central-bank-simulator#readme>
+homepage: https://github.com/konn/central-bank-simulator#readme
+bug-reports: https://github.com/konn/central-bank-simulator/issues
+author: Hiromi ISHII
+maintainer: konn.jinro_at_gmail.com
+copyright: (c) Hiromi ISHII 2026- present
+license: BSD-3-Clause
+license-file: LICENSE
+build-type: Simple
+tested-with:
+  ghc ==9.12.4
+
+extra-doc-files:
+  CHANGELOG.md
+  README.md
+
+source-repository head
+  type: git
+  location: https://github.com/konn/central-bank-simulator
+  subdir: central-bank-simulator
+
+common defaults
+  ghc-options:
+    -Wall
+    -Wcompat
+    -Widentities
+    -Wincomplete-record-updates
+    -Wincomplete-uni-patterns
+    -Wmissing-export-lists
+    -Wmissing-home-modules
+    -Wpartial-fields
+    -Wredundant-constraints
+    -Wunused-packages
+
+  default-language: GHC2021
+  default-extensions:
+    DerivingStrategies
+    DisambiguateRecordFields
+    DuplicateRecordFields
+    LambdaCase
+    NamedFieldPuns
+    NoFieldSelectors
+    OverloadedRecordDot
+    RecordWildCards
+
+  build-depends: base >=4.18 && <5
+
+library
+  import: defaults
+  hs-source-dirs: src
+  -- cabal-gild: discover src --exclude=src/**/Internal.hs --exclude=src/**/Internal/**/*.hs
+  exposed-modules:
+    CentralBank.Disturbance
+    CentralBank.Economy
+    CentralBank.Economy.Dynamics
+    CentralBank.Economy.Params
+    CentralBank.Economy.State
+    CentralBank.Fiscal
+    CentralBank.Random
+    CentralBank.Scenarios
+    CentralBank.Simulation
+
+  -- cabal-gild: discover src --include=src/**/Internal.hs --include=src/**/Internal/**/*.hs
+  other-modules:
+  ghc-options: -O2
+  build-depends:
+    deepseq >=1.4 && <1.6,
+    dunai >=0.14 && <0.15,
+    splitmix >=0.1 && <0.2,
+
+executable central-bank-simulator
+  import: defaults
+  hs-source-dirs: app
+  main-is: Main.hs
+  -- cabal-gild: discover app --exclude=app/Main.hs
+  other-modules:
+  ghc-options:
+    -threaded
+    -rtsopts
+    -with-rtsopts=-N
+
+  build-depends:
+    central-bank-simulator,
+    splitmix,
+
+test-suite central-bank-simulator-test
+  import: defaults
+  type: exitcode-stdio-1.0
+  main-is: Test.hs
+  hs-source-dirs: test
+  -- cabal-gild: discover test --exclude=test/Test.hs
+  other-modules:
+    CentralBank.Arbitrary
+    CentralBank.Economy.DynamicsSpec
+    CentralBank.Economy.ParamsSpec
+    CentralBank.Economy.StateSpec
+    CentralBank.FiscalSpec
+    CentralBank.RandomSpec
+    CentralBank.ScenariosSpec
+    CentralBank.SimulationSpec
+
+  ghc-options:
+    -threaded
+    -O2
+    -rtsopts
+    -with-rtsopts=-N
+
+  build-depends:
+    central-bank-simulator,
+    dunai,
+    falsify >=0.4 && <0.5,
+    tasty >=1.5 && <1.6,
+    tasty-falsify >=0.1 && <0.2,
+    tasty-hunit >=0.10 && <0.11,
+
+  build-tool-depends: tasty-discover:tasty-discover

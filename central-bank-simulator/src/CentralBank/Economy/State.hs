@@ -1,0 +1,65 @@
+{-# LANGUAGE DeriveAnyClass #-}
+{-# LANGUAGE DerivingVia #-}
+
+-- | The state vector of the economy (docs/DESIGN.md §4) and its integrator.
+module CentralBank.Economy.State
+  ( State (..)
+  , rungeKutta4
+  , isFinite
+  )
+where
+
+import Control.DeepSeq (NFData)
+import GHC.Generics (Generic, Generic1, Generically1 (..))
+
+{- | The state variables, or their time derivatives. Money amounts are nominal.
+
+@owner@ is the asset-owning class; @worker@ is the wage-earning class.
+-}
+data State a = State
+  { capital :: !a
+  , productivity :: !a
+  , labourForce :: !a
+  , wage :: !a
+  , priceLevel :: !a
+  , firmDebt :: !a
+  , bankEquity :: !a
+  , publicDebt :: !a
+  , workerBonds :: !a
+  , ownerBonds :: !a
+  , centralBankBonds :: !a
+  , workerDeposits :: !a
+  , ownerDeposits :: !a
+  , publicStake :: !a
+    -- ^ Public money put into the banks and not yet repaid.
+  , averageBondRate :: !a
+  , expectedPolicyRate :: !a
+  , workerExpectedIncome :: !a
+  , ownerExpectedIncome :: !a
+  , expectedInflation :: !a
+  , confidence :: !a
+  , priceTrust :: !a
+  , jobTrust :: !a
+  , financeTrust :: !a
+  , financeUnrest :: !a
+  , priceUnrest :: !a
+  , jobUnrest :: !a
+  }
+  deriving (Show, Eq, Functor, Foldable, Traversable, Generic, Generic1)
+  deriving anyclass (NFData)
+  deriving (Applicative) via Generically1 State
+
+-- | One step of the classical fourth-order Runge–Kutta method.
+rungeKutta4
+  :: Double -> (State Double -> State Double) -> State Double -> State Double
+rungeKutta4 h f s = combine <$> s <*> k1 <*> k2 <*> k3 <*> k4
+  where
+    k1 = f s
+    k2 = f (along (h / 2) k1)
+    k3 = f (along (h / 2) k2)
+    k4 = f (along h k3)
+    along step slope = (\x d -> x + step * d) <$> s <*> slope
+    combine x a b c d = x + h / 6 * (a + 2 * b + 2 * c + d)
+
+isFinite :: Double -> Bool
+isFinite x = not (isNaN x || isInfinite x)

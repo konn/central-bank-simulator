@@ -1,0 +1,182 @@
+{-# LANGUAGE DeriveAnyClass #-}
+
+-- | The economy as a signal function, and the conditions under which it falls apart.
+module CentralBank.Economy
+  ( -- * Signal function
+    economy
+  , timeStep
+  , stepsPerYear
+
+    -- * Observations of the true state
+  , Snapshot (..)
+  , outputGap
+  , unemployment
+  , publicDebtRatio
+  , firmDebtRatio
+  , capitalAdequacy
+  , unrest
+  , balanceSheetError
+  , sectoralBalanceError
+
+    -- * Defeat
+  , Outcome (..)
+  , Collapse (..)
+  , Upheaval (..)
+  , Breakdown (..)
+  )
+where
+
+import Control.DeepSeq (NFData)
+import Data.Functor.Identity (Identity)
+import Data.Maybe (fromMaybe, isJust)
+import Data.MonadicStreamFunction (MSF, mealy)
+import GHC.Generics (Generic)
+
+import CentralBank.Economy.Dynamics
+import CentralBank.Economy.Params
+import CentralBank.Economy.State
+
+stepsPerYear :: Int
+stepsPerYear = 48
+
+-- | The fixed integration step, in years.
+timeStep :: Double
+timeStep = 1 / fromIntegral stepsPerYear
+
+-- | The true state of the economy at one instant. Never show this to the player directly.
+data Snapshot = Snapshot
+  { time :: !Double
+    -- ^ Years since the start.
+  , state :: !(State Double)
+  , flow :: !Flows
+  , banksResolved :: !Bool
+    -- ^ Whether the banks were resolved at this very instant.
+  }
+  deriving (Show, Eq, Generic)
+  deriving anyclass (NFData)
+
+-- | Output relative to output at normal employment, minus one.
+outputGap :: Snapshot -> Double
+outputGap x =
+  x.flow.realOutput
+    / (x.state.productivity * x.state.labourForce * normalEmployment)
+    - 1
+
+unemployment :: Snapshot -> Double
+unemployment x = 1 - x.flow.employmentRate
+
+publicDebtRatio, firmDebtRatio, capitalAdequacy, unrest :: Snapshot -> Double
+publicDebtRatio x = x.state.publicDebt / x.flow.nominalOutput
+firmDebtRatio x = x.state.firmDebt / x.flow.nominalOutput
+capitalAdequacy x = x.state.bankEquity / x.state.firmDebt
+unrest x = x.state.financeUnrest + x.state.priceUnrest + x.state.jobUnrest
+
+-- | Assets minus liabilities of the banks, relative to GDP. Zero up to rounding (§3.4).
+balanceSheetError :: Snapshot -> Double
+balanceSheetError Snapshot{state = s, flow = f} =
+  ( (f.reserves + s.firmDebt + f.bankBonds)
+      - (s.workerDeposits + s.ownerDeposits + s.bankEquity)
+  )
+    / f.nominalOutput
+
+-- | Public borrowing minus private net lending, relative to GDP. Zero up to rounding (§3.4).
+sectoralBalanceError :: Snapshot -> Double
+sectoralBalanceError Snapshot{state = s, flow = f} =
+  (f.debtIssue - (households + firms + banks)) / f.nominalOutput
+  where
+    households =
+      f.workerNetIncome
+        + f.ownerNetIncome
+        - s.priceLevel * (f.workerConsumption + f.ownerConsumption)
+    firms = f.firmProfit - f.firmDividend - s.priceLevel * f.realInvestment
+    banks = f.bankProfit + f.defaults - f.bankDividend + f.capitalInjection
+
+data Outcome
+  = Running !Snapshot
+  | -- | The game is over. Carries the last state that was still meaningful.
+    Collapsed !Collapse !Snapshot
+  deriving (Show, Eq, Generic)
+  deriving anyclass (NFData)
+
+data Collapse
+  = -- | Society gave out before the economy did.
+    Overthrown !Upheaval
+  | -- | The economy left the range in which the model means anything.
+    BrokenDown !Breakdown
+  deriving (Show, Eq, Generic)
+  deriving anyclass (NFData)
+
+-- | How the regime falls, by the dominant source of unrest.
+data Upheaval = Coup | Assassination | Revolution
+  deriving (Show, Eq, Ord, Enum, Bounded, Generic)
+  deriving anyclass (NFData)
+
+data Breakdown
+  = -- | Prices more than double, or more than halve, within a year.
+    RunawayPrices
+  | -- | Hardly any public debt is left for the financial system to work with.
+    BondMarketVanished
+  | -- | Some quantity is no longer a finite number.
+    Ungovernable
+  deriving (Show, Eq, Ord, Enum, Bounded, Generic)
+  deriving anyclass (NFData)
+
+{- | Simulate the economy from its calibrated initial state.
+
+Each output describes the instant at which the corresponding input starts to
+apply. Once the economy has collapsed, the output no longer changes.
+-}
+economy
+  :: Params
+  -> Calibration
+  -> State Double
+  -- ^ Initial state.
+  -> MSF Identity Inputs Outcome
+economy q cal initial = mealy step (Alive 0 False initial Nothing)
+  where
+    step _ (Dead collapse lastSeen) =
+      (Collapsed collapse lastSeen, Dead collapse lastSeen)
+    step inputs (Alive tick banksResolved s previous) =
+      case collapseOf now of
+        Just collapse ->
+          let lastSeen = if sound now then now else fromMaybe now previous
+           in (Collapsed collapse lastSeen, Dead collapse lastSeen)
+        Nothing ->
+          (Running now, Alive (tick + 1) (isJust resolved) next (Just now))
+      where
+        now =
+          Snapshot
+            { time = fromIntegral tick * timeStep
+            , state = s
+            , flow = flows q cal inputs s
+            , banksResolved
+            }
+        integrated = rungeKutta4 timeStep (derivative q cal inputs) s
+        resolved = resolveBanks integrated
+        next = fromMaybe integrated resolved
+
+data Progress
+  = Alive !Int !Bool !(State Double) !(Maybe Snapshot)
+  | Dead !Collapse !Snapshot
+
+sound :: Snapshot -> Bool
+sound x =
+  all isFinite x.state
+    && all
+      isFinite
+      [x.flow.nominalOutput, x.flow.inflation, x.flow.debtIssue, x.flow.trust]
+    && x.flow.nominalOutput > 0
+
+collapseOf :: Snapshot -> Maybe Collapse
+collapseOf x
+  | not (sound x) = Just (BrokenDown Ungovernable)
+  | unrest x >= 1 = Just (Overthrown upheaval)
+  | abs x.flow.inflation > log 2 = Just (BrokenDown RunawayPrices)
+  | publicDebtRatio x < 0.02 = Just (BrokenDown BondMarketVanished)
+  | otherwise = Nothing
+  where
+    s = x.state
+    upheaval
+      | s.financeUnrest >= max s.priceUnrest s.jobUnrest = Coup
+      | s.priceUnrest >= s.jobUnrest = Assassination
+      | otherwise = Revolution

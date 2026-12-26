@@ -1,0 +1,432 @@
+{-# LANGUAGE DeriveAnyClass #-}
+
+{- | The behavioural equations of the economy (docs/DESIGN.md §5).
+
+Nothing here knows who decides fiscal policy: that is the job of
+"CentralBank.Fiscal", which supplies 'FiscalInput'.
+-}
+module CentralBank.Economy.Dynamics
+  ( -- * Inputs
+    Inputs (..)
+  , PolicyInput (..)
+  , neutralPolicy
+  , FiscalInput (..)
+  , neutralFiscal
+  , Disturbance (..)
+  , calm
+
+    -- * Equations
+  , Flows (..)
+  , flows
+  , derivative
+  , Demand (..)
+  , solveDemand
+
+    -- * Bank resolution
+  , resolveBanks
+  )
+where
+
+import Control.DeepSeq (NFData)
+import GHC.Generics (Generic)
+
+import CentralBank.Economy.Params
+import CentralBank.Economy.State (State (..))
+
+-- | What the central bank decides.
+data PolicyInput = PolicyInput
+  { policyRate :: !Double
+  , bondShareTarget :: !Double
+    -- ^ Share of public debt that the central bank aims to hold.
+  }
+  deriving (Show, Eq, Generic)
+  deriving anyclass (NFData)
+
+neutralPolicy :: PolicyInput
+neutralPolicy =
+  PolicyInput{policyRate = neutralRate, bondShareTarget = normalBondShare}
+
+-- | What the government decides, whoever that is.
+data FiscalInput = FiscalInput
+  { spendingShare :: !Double
+    -- ^ Government purchases relative to output at normal employment.
+  , taxRate :: !Double
+  , workerRelief :: !Double
+    -- ^ Untaxed one-off payments to workers, as an annual rate relative to GDP.
+  , ownerRelief :: !Double
+  , bankSupport :: !Double
+    -- ^ \(\iota\): how fast the government recapitalises weak banks.
+  }
+  deriving (Show, Eq, Generic)
+  deriving anyclass (NFData)
+
+-- | Fiscal settings that keep the initial state on its balanced-growth path.
+neutralFiscal :: Calibration -> FiscalInput
+neutralFiscal cal =
+  FiscalInput
+    { spendingShare = normalSpendingShare
+    , taxRate = cal.normalTaxRate
+    , workerRelief = 0
+    , ownerRelief = 0
+    , bankSupport = 1
+    }
+
+-- | Everything that nobody decides.
+data Disturbance = Disturbance
+  { capacityLoss :: !Double
+  , costPush :: !Double
+  , consumptionNoise :: !Double
+  , investmentNoise :: !Double
+  , pricingNoise :: !Double
+  }
+  deriving (Show, Eq, Generic)
+  deriving anyclass (NFData)
+
+calm :: Disturbance
+calm = Disturbance 0 0 0 0 0
+
+data Inputs = Inputs
+  { policy :: !PolicyInput
+  , fiscal :: !FiscalInput
+  , disturbance :: !Disturbance
+  }
+  deriving (Show, Eq, Generic)
+  deriving anyclass (NFData)
+
+{- | Everything that follows from the state and the inputs at one instant.
+Amounts are nominal annual rates unless noted otherwise.
+-}
+data Flows = Flows
+  { longRate, loanRate, depositRate :: !Double
+  , realDemand, realCapacity, realOutput :: !Double
+  , workerConsumption, ownerConsumption :: !Double
+    -- ^ Real.
+  , realInvestment, realPurchases :: !Double
+  , nominalOutput :: !Double
+  , employmentRate, wageShare, profitShare, debtServiceRatio :: !Double
+  , inflation, wageGrowth :: !Double
+  , creditSupply :: !Double
+    -- ^ \(s_{\mathrm{credit}}\), from 0 (no lending) to 1.
+  , wageBill, benefits, firmProfit, firmDividend, speculativePayout :: !Double
+  , defaults, bankProfit, bankDividend :: !Double
+  , capitalInjection, stakeRepayment :: !Double
+  , workerIncome, ownerIncome :: !Double
+    -- ^ Before tax.
+  , workerNetIncome, ownerNetIncome :: !Double
+    -- ^ After tax, including relief payments.
+  , publicInterest :: !Double
+    -- ^ Interest paid by the government and the central bank together.
+  , deficit :: !Double
+  , debtIssue :: !Double
+    -- ^ The deficit plus net bank recapitalisation.
+  , centralBankPurchases, workerBondPurchases, ownerBondPurchases :: !Double
+  , bankBonds, reserves :: !Double
+    -- ^ Stocks held by banks, determined as residuals.
+  , trust :: !Double
+  }
+  deriving (Show, Eq, Generic)
+  deriving anyclass (NFData)
+
+-- | Demand that does not depend on output, and the investment function.
+data Demand = Demand
+  { autonomous :: !Double
+    -- ^ Consumption and government purchases. Must be positive.
+  , scale :: !Double
+  , intercept :: !Double
+  , slope :: !Double
+  , interestDrag :: !Double
+  }
+  deriving (Show, Eq)
+
+{- | Solve \(z = A + S \max(0, a + b z - c / z)\) for total demand \(z\).
+
+The upper root of the underlying quadratic is the stable one. If investment
+would be negative there, only autonomous demand is left.
+-}
+solveDemand :: Demand -> Double
+solveDemand d
+  | discriminant >= 0 && upperRoot > d.autonomous = upperRoot
+  | otherwise = d.autonomous
+  where
+    a = 1 - d.scale * d.slope
+    b = d.autonomous + d.scale * d.intercept
+    c = d.scale * d.interestDrag
+    discriminant = b * b - 4 * a * c
+    upperRoot = (b + sqrt discriminant) / (2 * a)
+
+flows :: Params -> Calibration -> Inputs -> State Double -> Flows
+flows q cal Inputs{policy, fiscal, disturbance} s = Flows{..}
+  where
+    p = s.priceLevel
+    r = policy.policyRate
+    -- Interest rates (§5.1).
+    longRate =
+      s.expectedPolicyRate
+        + 0.005
+        - 0.03 * (s.centralBankBonds / s.publicDebt - normalBondShare)
+    loanRate = 0.5 * r + 0.5 * (longRate - 0.005) + 0.02
+    depositRate = max 0 (0.7 * r - 0.011)
+    -- Demand and output (§5.2).
+    creditSupply = clip ((s.bankEquity / s.firmDebt - resolutionRatio) / 0.05)
+    workerWealth = s.workerDeposits + s.workerBonds
+    ownerWealth = s.ownerDeposits + s.ownerBonds
+    thrift =
+      max 0.3 (1 - q.consumptionRateSensitivity * realRateGap)
+        * exp disturbance.consumptionNoise
+    realRateGap = (r - s.expectedInflation) - (neutralRate - inflationTarget)
+    desiredBy propensity income spending wealth =
+      (propensity * income + spending * wealth) / p * thrift
+    workerDesired =
+      desiredBy
+        cal.workerPropensity
+        s.workerExpectedIncome
+        q.workerWealthSpending
+        workerWealth
+    ownerDesired =
+      desiredBy
+        cal.ownerPropensity
+        s.ownerExpectedIncome
+        q.ownerWealthSpending
+        ownerWealth
+    normalOutput = s.productivity * s.labourForce * normalEmployment
+    desiredPurchases = fiscal.spendingShare * normalOutput
+    normalCapacity = s.capital / capitalRatio
+    wageShare = s.wage / (s.productivity * p)
+    autonomous = workerDesired + ownerDesired + desiredPurchases
+    realDemand =
+      solveDemand
+        Demand
+          { autonomous
+          , scale = s.capital * creditSupply
+          , intercept =
+              realGrowth
+                + depreciation
+                + q.investmentProfitSensitivity
+                  * (1 - wageShare - cal.normalProfitShare)
+                - q.investmentUtilisationSensitivity
+                - q.investmentRateSensitivity
+                  * ( (loanRate - s.expectedInflation)
+                        - (cal.normalLoanRate - inflationTarget)
+                    )
+                + q.investmentConfidenceSensitivity * s.confidence
+                + disturbance.investmentNoise
+          , slope = q.investmentUtilisationSensitivity / normalCapacity
+          , interestDrag =
+              q.investmentProfitSensitivity * loanRate * s.firmDebt / p
+          }
+    realCapacity =
+      min
+        (1.08 * normalCapacity * (1 - disturbance.capacityLoss))
+        (0.995 * s.productivity * s.labourForce)
+    realOutput = min realDemand realCapacity
+    rationing = realOutput / realDemand
+    workerConsumption = workerDesired * rationing
+    ownerConsumption = ownerDesired * rationing
+    realPurchases = desiredPurchases * rationing
+    realInvestment = (realDemand - autonomous) * rationing
+    nominalOutput = p * realOutput
+    -- Wages and prices (§5.3).
+    jobs = realOutput / s.productivity
+    employmentRate = jobs / s.labourForce
+    inflation =
+      s.expectedInflation
+        + log (wageShare / normalWageShare * (1 + disturbance.costPush))
+        + 0.5 * max 0 (realDemand / realCapacity - 1)
+        + disturbance.pricingNoise
+    wageGrowth =
+      productivityGrowth
+        + s.expectedInflation
+        + 0.0015 * (1 / (1.01 - employmentRate) - 1 / (1.01 - normalEmployment))
+        + 0.3 * log (normalWageShare / wageShare)
+    -- Firms and banks (§5.4, §5.9).
+    wageBill = s.wage * jobs
+    loanInterest = loanRate * s.firmDebt
+    firmProfit = nominalOutput - wageBill - loanInterest
+    profitShare = firmProfit / nominalOutput
+    debtServiceRatio = loanInterest / max 1e-6 (nominalOutput - wageBill)
+    defaults =
+      s.firmDebt
+        * min
+          0.2
+          ( normalDefaultRate
+              * exp
+                ( q.defaultSensitivity
+                    * (debtServiceRatio - cal.normalDebtService)
+                )
+          )
+    firmDividend = cal.firmPayout * max 0 firmProfit
+    speculativePayout =
+      q.speculation * max 0 s.confidence * nominalOutput * creditSupply
+    reserves = s.centralBankBonds
+    bankBonds = s.publicDebt - s.workerBonds - s.ownerBonds - s.centralBankBonds
+    bankProfit =
+      loanInterest
+        + s.averageBondRate * bankBonds
+        + r * reserves
+        - depositRate * (s.workerDeposits + s.ownerDeposits)
+        - defaults
+    bankDividend =
+      max
+        0
+        ( bankProfit
+            - nominalGrowth * s.bankEquity
+            - (0.1 * s.firmDebt - s.bankEquity) / 2
+        )
+    capitalInjection =
+      fiscal.bankSupport * max 0 (rescueRatio * s.firmDebt - s.bankEquity)
+    stakeRepayment = bankDividend * min 1 (s.publicStake / (0.005 * s.firmDebt))
+    -- Incomes and the budget (§5.5).
+    benefits = benefitRatio * s.wage * max 0 (s.labourForce - jobs)
+    interestTo deposits bonds =
+      depositRate * deposits + s.averageBondRate * bonds
+    workerIncome =
+      wageBill + benefits + interestTo s.workerDeposits s.workerBonds
+    ownerIncome =
+      firmDividend
+        + bankDividend
+        - stakeRepayment
+        + interestTo s.ownerDeposits s.ownerBonds
+    workerNetIncome =
+      (1 - fiscal.taxRate) * workerIncome + fiscal.workerRelief * nominalOutput
+    ownerNetIncome =
+      (1 - fiscal.taxRate) * ownerIncome + fiscal.ownerRelief * nominalOutput
+    remittance = s.averageBondRate * s.centralBankBonds - r * reserves
+    publicInterest = s.averageBondRate * s.publicDebt - remittance
+    deficit =
+      p * realPurchases
+        + benefits
+        + (fiscal.workerRelief + fiscal.ownerRelief) * nominalOutput
+        + publicInterest
+        - fiscal.taxRate * (workerIncome + ownerIncome)
+    debtIssue = deficit + capitalInjection - stakeRepayment
+    -- Portfolios (§5.5): shares, not amounts, adjust towards their targets.
+    centralBankShare = s.centralBankBonds / s.publicDebt
+    centralBankShareChange = min 0.9 policy.bondShareTarget - centralBankShare
+    centralBankPurchases =
+      centralBankShareChange * s.publicDebt + centralBankShare * debtIssue
+    privateBonds = s.publicDebt - s.centralBankBonds
+    privateIssue = debtIssue - centralBankPurchases
+    wantedShare preference wealth =
+      wealth
+        * max 0 (preference + (longRate - depositRate) - 0.025)
+        / privateBonds
+    workerWanted = wantedShare cal.workerBondPreference workerWealth
+    ownerWanted = wantedShare cal.ownerBondPreference ownerWealth
+    shrink = min 1 (0.95 / max 1e-9 (workerWanted + ownerWanted))
+    purchases wanted held =
+      0.5 * (wanted * shrink - share) * privateBonds + share * privateIssue
+      where
+        share = held / privateBonds
+    workerBondPurchases = purchases workerWanted s.workerBonds
+    ownerBondPurchases = purchases ownerWanted s.ownerBonds
+    trust = 0.5 * s.priceTrust + 0.3 * s.jobTrust + 0.2 * s.financeTrust
+
+derivative :: Params -> Calibration -> Inputs -> State Double -> State Double
+derivative q cal inputs s =
+  State
+    { capital = f.realInvestment - depreciation * s.capital
+    , productivity = productivityGrowth * s.productivity
+    , labourForce = labourGrowth * s.labourForce
+    , wage = f.wageGrowth * s.wage
+    , priceLevel = f.inflation * s.priceLevel
+    , firmDebt =
+        s.priceLevel * f.realInvestment
+          + f.firmDividend
+          - f.firmProfit
+          + f.speculativePayout
+          - f.defaults
+    , bankEquity = f.bankProfit - f.bankDividend + f.capitalInjection
+    , publicDebt = f.debtIssue
+    , workerBonds = f.workerBondPurchases
+    , ownerBonds = f.ownerBondPurchases
+    , centralBankBonds = f.centralBankPurchases
+    , workerDeposits =
+        f.workerNetIncome
+          - s.priceLevel * f.workerConsumption
+          - f.workerBondPurchases
+    , ownerDeposits =
+        f.ownerNetIncome
+          - s.priceLevel * f.ownerConsumption
+          + f.speculativePayout
+          - f.ownerBondPurchases
+    , publicStake = f.capitalInjection - f.stakeRepayment
+    , averageBondRate =
+        (1 / 6 + max 0 (f.debtIssue / s.publicDebt))
+          * (f.longRate - s.averageBondRate)
+    , expectedPolicyRate = inputs.policy.policyRate - s.expectedPolicyRate
+    , workerExpectedIncome = expecting f.workerNetIncome s.workerExpectedIncome
+    , ownerExpectedIncome = expecting f.ownerNetIncome s.ownerExpectedIncome
+    , expectedInflation =
+        0.5
+          * ( anchor * inflationTarget
+                + (1 - anchor) * f.inflation
+                - s.expectedInflation
+            )
+    , confidence = (mood - s.confidence) / q.confidenceLag
+    , priceTrust =
+        0.5 * (bell ((f.inflation - inflationTarget) / 0.02) - s.priceTrust)
+    , jobTrust =
+        0.5
+          * ( bell (max 0 (normalEmployment - f.employmentRate) / 0.04)
+                - s.jobTrust
+            )
+    , financeTrust = 0.5 * (f.creditSupply - s.financeTrust)
+    , financeUnrest = unrest financeDistress s.financeUnrest
+    , priceUnrest = unrest priceDistress s.priceUnrest
+    , jobUnrest = unrest jobDistress s.jobUnrest
+    }
+  where
+    f = flows q cal inputs s
+    expecting actual expected =
+      2 * (actual - expected) + (realGrowth + s.expectedInflation) * expected
+    anchor = 0.3 + 0.3 * s.priceTrust
+    mood =
+      tanh
+        ( q.confidenceProfitWeight
+              * (f.profitShare - cal.normalProfitShare)
+              / 0.03
+            + q.confidenceUtilisationWeight
+              * (f.realOutput * capitalRatio / s.capital - 1)
+              / 0.03
+            - q.confidenceDebtWeight
+              * (f.debtServiceRatio - cal.normalDebtService)
+              / 0.1
+        )
+    bell x = exp (-(x * x))
+    -- Social unrest (§5.11).
+    financeDistress = 1 - f.creditSupply
+    priceDistress = clip ((abs f.inflation - 0.10) / 0.30)
+    jobDistress = clip ((1 - f.employmentRate - 0.15) / 0.15)
+    recovery =
+      0.25 * (1 - min 1 (financeDistress + priceDistress + jobDistress))
+    unrest distress level =
+      q.socialFragility * distress * (1.5 - f.trust) - recovery * level
+
+clip :: Double -> Double
+clip = max 0 . min 1
+
+-- | Below the first ratio the government steps in; at the second, lending stops.
+rescueRatio, resolutionRatio :: Double
+rescueRatio = 0.06
+resolutionRatio = 0.02
+
+{- | Resolve the banks once their capital no longer supports any lending (§5.9).
+
+The owners' deposits absorb the loss, so the balance sheet still balances.
+-}
+resolveBanks :: State Double -> Maybe (State Double)
+resolveBanks s
+  | s.bankEquity > resolutionRatio * s.firmDebt = Nothing
+  | otherwise =
+      Just
+        s
+          { bankEquity = s.bankEquity + writeDown
+          , ownerDeposits = s.ownerDeposits - writeDown
+          , publicStake = 0
+          , confidence = min (-0.5) s.confidence
+          , financeTrust = 0.5 * s.financeTrust
+          , financeUnrest = s.financeUnrest + 0.2
+          }
+  where
+    writeDown =
+      min (rescueRatio * s.firmDebt - s.bankEquity) (0.9 * s.ownerDeposits)

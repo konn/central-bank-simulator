@@ -1,0 +1,61 @@
+-- | Reproducible random signals. All randomness in a run comes from one seed.
+module CentralBank.Random
+  ( Seed (..)
+  , Streams (..)
+  , streams
+  , standardNormal
+  , ornsteinUhlenbeck
+  )
+where
+
+import Data.Functor.Identity (Identity)
+import Data.MonadicStreamFunction (MSF, mealy)
+import Data.Word (Word64)
+import System.Random.SplitMix (SMGen, mkSMGen, nextDouble, splitSMGen)
+
+newtype Seed = Seed Word64
+  deriving (Show, Eq, Ord)
+
+{- | One independent generator per consumer, so that drawing more numbers for one
+purpose never changes another. This keeps counterfactual replays comparable.
+-}
+data Streams = Streams
+  { consumptionStream :: !SMGen
+  , investmentStream :: !SMGen
+  , pricingStream :: !SMGen
+  , budgetStream :: !SMGen
+  }
+
+streams :: Seed -> Streams
+streams (Seed seed) = Streams{..}
+  where
+    (left, right) = splitSMGen (mkSMGen seed)
+    (consumptionStream, investmentStream) = splitSMGen left
+    (pricingStream, budgetStream) = splitSMGen right
+
+-- | A draw from the standard normal distribution (Box–Muller).
+standardNormal :: SMGen -> (Double, SMGen)
+standardNormal g0 = (sqrt (-2 * log (1 - u)) * cos (2 * pi * v), g2)
+  where
+    (u, g1) = nextDouble g0
+    (v, g2) = nextDouble g1
+
+{- | A mean-reverting random signal, sampled exactly. It starts at zero and tends
+to the given standard deviation.
+-}
+ornsteinUhlenbeck
+  :: Double
+  -- ^ Sampling interval.
+  -> Double
+  -- ^ Persistence, in the same unit as the interval.
+  -> Double
+  -- ^ Long-run standard deviation.
+  -> SMGen
+  -> MSF Identity () Double
+ornsteinUhlenbeck dt persistence deviation = mealy step . (,) 0
+  where
+    decay = exp (-(dt / persistence))
+    kick = deviation * sqrt (1 - decay * decay)
+    step () (x, g) = (x, (decay * x + kick * z, g'))
+      where
+        (z, g') = standardNormal g

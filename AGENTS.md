@@ -1,0 +1,60 @@
+# AGENTS.md — Coding Agent Guide for `central-bank-simulator`
+
+A browser game in which the player runs a central bank inside a simulated economy. Written in Haskell, targeting the GHC Wasm backend with Miso and `dunai` FRP.
+
+`CLAUDE.md` is a symlink to this file. Edit `AGENTS.md` only.
+
+Read [`docs/DESIGN.md`](docs/DESIGN.md) before changing the economic model, the game rules, or the architecture. It holds the model's equations and the decisions already agreed with the user (§2). Update it in the same change whenever an equation, coefficient, or decision changes.
+
+## Status
+
+Stage 1 of `docs/DESIGN.md` §9, the simulation core, is implemented. There is no UI code and no Wasm build yet. The sibling project [`konn/slidenotes`](https://github.com/konn/slidenotes) (locally `../slidenotes`) is the reference for the Miso + `dunai` + Wasm setup, including its `cabal-common.project` / `cabal-wasm.project` split.
+
+## Haskell workflow
+
+- Use the `/haskell` skill for all Haskell work: coding, testing, and review. Its completion gate must pass before a task is called done.
+- **Format Haskell sources with `tilia`, not `fourmolu`.** This overrides the formatter choice in `/haskell` and `/haskell-format`. Settings are in `tilia.toml`.
+  - Format everything: `tilia inplace`. Format one component: `tilia inplace central-bank-simulator:lib:central-bank-simulator`. It takes cabal components, not file paths.
+  - Check: `tilia check`
+- Format `.cabal` and `cabal.project*` files with `cabal-gild --io <file>`. Run it after adding or removing a module, so that the `-- cabal-gild: discover` lists stay correct.
+- Build with cabal, one package at a time: `cabal build central-bank-simulator`, `cabal test central-bank-simulator`. Do not use stack or call `ghc` directly.
+- Prefer `(<>)` to `(++)`, including for lists and strings.
+
+## Code map
+
+All modules are in the package `central-bank-simulator`, under `src/CentralBank`:
+
+- `Economy.State`, `Economy.Params`, `Economy.Dynamics`: the state vector and integrator, the coefficients and calibration, and the behavioural equations
+- `Economy`: the economy as an `MSF`, and the defeat conditions
+- `Fiscal`: who decides fiscal policy. Independent governments grant relief at random; a consolidated government obeys the player
+- `Disturbance`, `Random`: supply shocks, fluctuations, and seeded random streams
+- `Simulation`: closes the loop between all of the above and the player's actions
+- `Scenarios`: the focal situations of §6 as controlled experiments
+
+`cabal run central-bank-simulator -- situations|governance|survival` reproduces the numbers in `docs/DESIGN.md` §6. After changing an equation or coefficient, run it and update the tables.
+
+## Architecture rules
+
+- Miso is the only owner of UI and application state. `dunai` `MSF`s are used only for the simulation core.
+- The simulation core is pure and independent of the browser. It must build and be tested on native GHC.
+- The economic model does not know which authority mode (A, B, or C) is active. Modes differ only in the signal that supplies the fiscal inputs.
+- Integrate with a fixed time step that is independent of the frame rate. The same seed and the same player actions must reproduce the same run.
+- Keep true state and published statistics as separate types, so that the UI cannot show hidden values outside spoiler mode.
+
+## Model invariants to test
+
+Check these as properties over arbitrary valid coefficients and policy sequences, not only for the default scenario:
+
+- The bank balance sheet holds although it is never imposed: reserves + loans + bank-held bonds = deposits + bank equity.
+- The government deficit, including bank recapitalisation, equals the sum of private net lending.
+- Both identities also hold across a bank resolution event, which is a discrete state update between integration steps.
+- Sensible governance of an ordinary country never ends in defeat or divergence.
+- An economy that the player has wrecked may diverge, but this must surface as a `Collapsed` outcome (`docs/DESIGN.md` §5.10). No non-finite value may leave `economy`.
+- With no shocks and unchanged policy, the calibrated initial state stays on its balanced growth path.
+
+The scenario results in `docs/DESIGN.md` §6 are regression targets for qualitative behaviour. Do not pin their exact digits.
+
+## Math notation in documents
+
+- Write time derivatives as `\frac{dX}{dt}` (or `\frac{\partial X}{\partial t}`), never with a dot (`\dot X`).
+- Use superscripts only for powers. Put labels such as "demand" or "expected" in upright subscripts, for example `C_{\mathrm{dem}}` and `\pi_{\mathrm{exp}}`.

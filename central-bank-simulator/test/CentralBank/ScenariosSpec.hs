@@ -1,0 +1,124 @@
+-- | The qualitative behaviour promised in docs/DESIGN.md §6. Exact digits are not pinned.
+module CentralBank.ScenariosSpec (test_scenarios) where
+
+import Data.Functor.Identity (runIdentity)
+import Data.MonadicStreamFunction (embed)
+import Test.Tasty (TestTree, testGroup)
+import Test.Tasty.HUnit
+  ( Assertion
+  , assertBool
+  , assertFailure
+  , testCase
+  , testCaseSteps
+  , (@?=)
+  )
+
+import CentralBank.Economy
+import CentralBank.Economy.Dynamics
+import CentralBank.Economy.Params (Params (..), inflationTarget)
+import CentralBank.Economy.State (State (..))
+import CentralBank.Random (Seed (..))
+import CentralBank.Scenarios
+import CentralBank.Simulation
+
+test_scenarios :: TestTree
+test_scenarios =
+  testGroup
+    "CentralBank.Scenarios"
+    [ testCase "left alone, the economy stays on its balanced-growth path for a century" $ do
+        xs <- surviving conventional steady 100
+        let off = maximum [max (abs (outputGap x)) (abs (x.flow.inflation - inflationTarget)) | x <- xs]
+        assertBool (show off) (off < 1e-9)
+    , testCaseSteps "rate-hike paradox" $ \step -> do
+        [plain, concentrated, shared] <-
+          traverse (\c -> surviving c (rateSchedule hike) 20) [conventional, concentratedWealth, sharedWealth]
+        step "at first a hike lowers inflation everywhere"
+        mapM_ (\xs -> at 3 xs >>= \x -> assertBool "below target" (x.flow.inflation < inflationTarget)) [plain, concentrated, shared]
+        step "the slump is mildest where workers earn the interest"
+        assertBool "ordered slumps" (trough plain < trough concentrated && trough concentrated < trough shared)
+        step "and there prices end up highest"
+        levels <- traverse (fmap (.state.priceLevel) . at 20) [plain, concentrated, shared]
+        assertBool (show levels) (and (zipWith (<) levels (drop 1 levels)))
+        assertBool "above the 2% trend" (last levels > exp (20 * inflationTarget))
+    , testCaseSteps "debt boom and bust" $ \step -> do
+        step "moderate rates cause recessions, not crises"
+        held <- surviving fragile (raise 0.03) 20
+        lifted <- surviving fragile (raise 0.06) 20
+        assertBool "deeper with higher rates" (trough lifted < trough held)
+        assertBool "lending continues" (all ((> 0.9) . (.flow.creditSupply)) (held <> lifted))
+        step "a sharper hike breaks the banks and the regime"
+        endsWith (Overthrown Coup) fragile (raise 0.07) 20
+        step "reversing the hike at the first warning saves the country"
+        _ <- surviving fragile rescue 20
+        pure ()
+    , testCase "in a supply crunch, a hike buys little disinflation at a high price" $ do
+        held <- surviving supplyCrunch steady 10
+        lifted <- surviving supplyCrunch (rateSchedule (\t -> if t >= 1.5 && t < 4 then 0.07 else 0.03)) 10
+        calmer <- (-) <$> (inflationAt 2 held) <*> (inflationAt 2 lifted)
+        assertBool ("disinflation " <> show calmer) (calmer > 0 && calmer < 0.015)
+        assertBool "deeper slump" (trough lifted < trough held - 0.01)
+        later <- (-) <$> inflationAt 10 lifted <*> inflationAt 10 held
+        assertBool "inflation comes back" (later > 0.01)
+    , testCaseSteps "austerity" $ \step -> do
+        step "cutting the deficit in a slump raises the debt ratio"
+        xs <- surviving austere steady 10
+        ratio <- publicDebtRatio <$> at 10 xs
+        assertBool (show ratio) (ratio > 1)
+        assertBool "deep slump" (trough xs < -0.1)
+        step "zero rates forever end in inflation and an assassination"
+        endsWith (Overthrown Assassination) austere (raiseFrom 1 0) 60
+    , testCase "a society that never revolts still loses the game when the economy breaks down" $ do
+        let patient = austere{params = austere.params{socialFragility = 0}}
+        outcomes <- run patient (raiseFrom 1 0) 200
+        case [why | Collapsed why _ <- outcomes] of
+          [BrokenDown _] -> pure ()
+          other -> assertFailure (show other)
+    , testCase "after a collapse nothing changes any more" $
+        case simulate austere (Seed 0) of
+          Left problem -> assertFailure (show problem)
+          Right game -> do
+            let action = Action{policy = PolicyInput 0 0.25, wishes = FiscalInput 0 0 0 0 0}
+                outcomes = dropWhile isRunning (runIdentity (embed game (replicate (60 * stepsPerYear) action)))
+            assertBool "collapses" (length outcomes > 1)
+            assertBool "frozen" (and (zipWith (==) outcomes (drop 1 outcomes)))
+    ]
+  where
+    hike t = if t < 1 then 0.03 else 0.05
+    raise = raiseFrom 3
+    raiseFrom start rate = rateSchedule (\t -> if t < start then 0.03 else rate)
+    rescue cal now seen = rateSchedule (const rate) cal now seen
+      where
+        rate
+          | now < 3 = 0.03
+          | now >= 4.4 = 0.01
+          | otherwise = 0.07
+    inflationAt t = fmap (.flow.inflation) . at t
+    isRunning (Running _) = True
+    isRunning _ = False
+
+trough :: [Snapshot] -> Double
+trough = minimum . map outputGap
+
+at :: Double -> [Snapshot] -> IO Snapshot
+at t xs = case dropWhile ((< t - 1e-9) . (.time)) xs of
+  x : _ -> pure x
+  [] -> assertFailure ("the run ended before year " <> show t)
+
+run :: Scenario -> Strategy -> Double -> IO [Outcome]
+run scenario strategy years =
+  either (assertFailure . show) pure (play scenario (Seed 0) strategy years)
+
+surviving :: Scenario -> Strategy -> Double -> IO [Snapshot]
+surviving scenario strategy years = do
+  outcomes <- run scenario strategy years
+  sequence
+    [ case o of
+        Running x -> pure x
+        Collapsed why x -> assertFailure (show (why, x.time))
+    | o <- outcomes
+    ]
+
+endsWith :: Collapse -> Scenario -> Strategy -> Double -> Assertion
+endsWith expected scenario strategy years = do
+  outcomes <- run scenario strategy years
+  [why | Collapsed why _ <- outcomes] @?= [expected]
