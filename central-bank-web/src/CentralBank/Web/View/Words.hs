@@ -43,6 +43,7 @@ module CentralBank.Web.View.Words
   , cadenceName
   , statisticName
   , tabName
+  , doctrineItems
   , fieldName
   , gradeName
   , evidenceOf
@@ -65,6 +66,7 @@ import CentralBank.Assessment
 import CentralBank.Assignments
 import CentralBank.Countries
 import CentralBank.Economy
+import CentralBank.Economy.Params (Doctrine (..))
 import CentralBank.Fiscal (Party, ReliefKind (..))
 import CentralBank.Game
 import CentralBank.Report
@@ -402,6 +404,44 @@ statisticName = \case
   UnrestOverBanks -> "銀行の危機"
   UnrestOverPrices -> "物価の混乱"
   UnrestOverJobs -> "失業"
+
+{- | The items of a doctrine, with what each means and how to set it. The last one is
+whether it matters to a player who is the government.
+-}
+doctrineItems
+  :: [ ( MisoString
+       , MisoString
+       , Doctrine -> Double
+       , Double -> Doctrine -> Doctrine
+       , Bool
+       )
+     ]
+doctrineItems =
+  [ ( "増税への備え"
+    , "家計が、政府の赤字と増えた国債をいずれ来る増税とみなし、その分だけ買い物を控える。大きいほど、給付や利子が景気を押し上げない。"
+    , (.taxForesight)
+    , \taxForesight d -> d{taxForesight}
+    , True
+    )
+  , ( "国債への警戒"
+    , "国債が平常より増えると、投資家が高い金利を求める。長期金利と貸出金利が上がり、企業の投資が減る。"
+    , (.riskPremium)
+    , \riskPremium d -> d{riskPremium}
+    , True
+    )
+  , ( "政府の財政規律"
+    , "国債が平常より増えると、政府が増税して元の水準に戻そうとする。"
+    , (.budgetRule)
+    , \budgetRule d -> d{budgetRule}
+    , False
+    )
+  , ( "企業の冷静さ"
+    , "大きいほど、強気や弱気が投資を振り回さず、投機のための借金も膨らみにくい。"
+    , (.composure)
+    , \composure d -> d{composure}
+    , True
+    )
+  ]
 
 tabName :: Tab -> MisoString
 tabName = \case

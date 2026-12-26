@@ -33,7 +33,7 @@ import CentralBank.Countries hiding (trading)
 import CentralBank.Countries qualified as Countries
 import CentralBank.Disturbance (ordinary, still, uneventful)
 import CentralBank.Economy (Regime (..), stepsPerYear)
-import CentralBank.Economy.Params (CalibrationError)
+import CentralBank.Economy.Params (CalibrationError, Doctrine, leaning)
 import CentralBank.Game
 import CentralBank.Hindsight (Hindsight, lookBack)
 import CentralBank.Random (Seed (..))
@@ -72,6 +72,8 @@ data Choice = Choice
     -- ^ Whether incidents escalate and bubbles grow. Only if the economy fluctuates.
   , trading :: !Bool
     -- ^ Whether the country of the sandbox trades with others. Those of the scenarios do.
+  , doctrine :: !Doctrine
+    -- ^ How far the country of the sandbox follows standard economics. Scenarios hide theirs.
   , regime :: !Regime
   , tenured :: !Tenure
   , surveying :: !Precision
@@ -132,6 +134,7 @@ initial =
           , fluctuating = True
           , eventful = True
           , trading = True
+          , doctrine = leaning 0
           , regime = Unshakeable
           , tenured = Terms
           , surveying = Surveyed
@@ -152,6 +155,7 @@ data Message
   | ChooseFluctuating !Bool
   | ChooseEventful !Bool
   | ChooseTrading !Bool
+  | ChooseDoctrine !Doctrine
   | ChooseRegime !Regime
   | ChooseTenure !Tenure
   | ChoosePrecision !Precision
@@ -202,6 +206,7 @@ respond message model = case message of
   ChooseFluctuating fluctuating -> choosing \c -> c{fluctuating}
   ChooseEventful eventful -> choosing \c -> c{eventful}
   ChooseTrading trading -> choosing \c -> c{trading}
+  ChooseDoctrine doctrine -> choosing \c -> c{doctrine}
   ChooseRegime regime -> choosing \c -> c{regime}
   ChooseTenure tenured -> choosing \c -> c{tenured}
   ChoosePrecision surveying -> choosing \c -> c{surveying}
@@ -387,7 +392,7 @@ setupOf c = case c.venture of
   FreePlay ->
     Setup
       { scenario =
-          (if c.trading then Countries.trading else id) $
+          following c.doctrine . (if c.trading then Countries.trading else id) $
             sandbox
               c.country
               c.mandate

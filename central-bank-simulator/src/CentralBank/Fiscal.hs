@@ -39,6 +39,7 @@ import System.Random.SplitMix (SMGen, nextDouble)
 import CentralBank.Economy
 import CentralBank.Economy.Dynamics
 import CentralBank.Economy.Params
+import CentralBank.Economy.State (State (..))
 import CentralBank.Random (Streams (..))
 
 data Authority
@@ -219,17 +220,20 @@ fiscal
   :: Authority
   -> Double
   -- ^ Scales the probability of a change of government.
+  -> Double
+  -- ^ How firmly the government keeps its debt stable, see 'budgetRule'.
   -> Calibration
   -> Streams
   -> MSF
        Identity
        (Maybe Snapshot, FiscalInput, Appeal)
        (FiscalInput, Maybe Party)
-fiscal ConsolidatedGovernment _ _ _ = arr (\(_, wishes, _) -> (wishes, Nothing))
-fiscal (PersuadableGovernment mind) turnover cal gens = proc
+fiscal ConsolidatedGovernment _ _ _ _ =
+  arr (\(_, wishes, _) -> (wishes, Nothing))
+fiscal (PersuadableGovernment mind) turnover discipline cal gens = proc
   (seen, wishes, appeal) -> do
   (own, party) <-
-    fiscal (IndependentGovernment mind) turnover cal gens
+    fiscal (IndependentGovernment mind) turnover discipline cal gens
       -<
         (seen, wishes, appeal)
   shift <- lobby -< (seen, own, appeal)
@@ -242,7 +246,7 @@ fiscal (PersuadableGovernment mind) turnover cal gens = proc
           }
       , party
       )
-fiscal (IndependentGovernment mind) turnover cal gens =
+fiscal (IndependentGovernment mind) turnover discipline cal gens =
   mealy
     step
     ( Office
@@ -251,6 +255,7 @@ fiscal (IndependentGovernment mind) turnover cal gens =
             Platform{temperament = mind, taxShift = 0, investmentPolicy = 0}
         , spending = normalSpendingShare
         , measures = []
+        , debtTax = 0
         , budgetLuck = gens.budgetStream
         , votingLuck = gens.politicsStream
         , tick = 0
@@ -268,6 +273,9 @@ fiscal (IndependentGovernment mind) turnover cal gens =
                   + timeStep
                     * spendingDrift x.platform.temperament x.spending seen
             , measures = [m | m <- x.measures, m.expires > seen.time]
+            , debtTax =
+                x.debtTax
+                  + timeStep * (discipline * neededTax cal seen - x.debtTax)
             , tick = x.tick + 1
             }
         budgeted = if dayOfYear == 0 then budget seen else id
@@ -286,7 +294,11 @@ fiscal (IndependentGovernment mind) turnover cal gens =
           , taxRate =
               max
                 0
-                (cal.normalTaxRate + office.platform.taxShift - total TaxCut)
+                ( cal.normalTaxRate
+                    + office.platform.taxShift
+                    + office.debtTax
+                    - total TaxCut
+                )
           , workerRelief = 0.8 * total CashPayment
           , ownerRelief = 0.2 * total CashPayment
           , bankSupport = office.platform.temperament.rescueZeal
@@ -356,9 +368,22 @@ data Office = Office
   , platform :: !Platform
   , spending :: !Double
   , measures :: ![Relief]
+  , debtTax :: !Double
+    -- ^ What is added to the tax rate because of public debt.
   , budgetLuck, votingLuck :: !SMGen
   , tick :: !Int
   }
+
+-- | How much higher the tax rate has to be to bring public debt back to its usual level,
+-- within political limits (§5.15).
+neededTax :: Calibration -> Snapshot -> Double
+neededTax cal seen =
+  max (-0.05) (min 0.1 (0.08 * (ratio - cal.initialState.publicDebt)))
+  where
+    s = seen.state
+    ratio =
+      s.publicDebt
+        / (s.priceLevel * s.productivity * s.labourForce * normalEmployment)
 
 -- | In years since the player took office.
 firstElection :: Double

@@ -26,7 +26,8 @@ import CentralBank.Disturbance
   , SupplyShock (..)
   , ordinary
   )
-import CentralBank.Economy (Outcome (..), Regime (..), unrest)
+import CentralBank.Economy (Outcome (..), Regime (..), Snapshot (..), unrest)
+import CentralBank.Economy.Dynamics (Flows (..))
 import CentralBank.Economy.Params
 import CentralBank.Fiscal
 import CentralBank.Random (Seed, Streams (..), streams)
@@ -81,7 +82,8 @@ assign assignment mandate seed =
     viable x
       | inCrisis assignment = maybe False serious (handedOver x)
       | otherwise = isRight (calibrate x.params)
-    serious x = unrest x >= 0.3 && unrest x < 0.5
+    serious x =
+      unrest x >= 0.3 && unrest x < 0.5 && x.flow.inflation < 0.2
     -- The state on the day when the player takes office.
     handedOver x =
       case play x seed (predecessor x) (fromIntegral x.priorYears) of
@@ -180,6 +182,7 @@ draw assignment gen = case assignment of
             , openness = 19 `from` (0.08, 0.3)
             , initialForeignReserves = 20 `from` (0.08, 0.25)
             , currencyFragility = 21 `from` (0.6, 1.4)
+            , doctrine
             }
       , initialConfidence = 18 `from` (-0.3, 0.3)
       }
@@ -279,7 +282,17 @@ draw assignment gen = case assignment of
         { socialFragility = 0 `from` (0.4, 1.2)
         , investmentRateSensitivity = 1 `from` (0.12, 0.28)
         , consumptionRateSensitivity = 2 `from` (0.1, 0.3)
+        , doctrine
         }
+    -- Every country has its own economics, and its items roughly agree.
+    doctrine =
+      Doctrine
+        { taxForesight = about 41
+        , riskPremium = about 42
+        , budgetRule = about 43
+        , composure = about 44
+        }
+    about n = max 0 (min 1 (40 `from` (0, 1) + n `from` (-0.2, 0.2)))
     overstretched = common{initialFirmDebt = 4 `from` (1.3, 1.6)}
     fragile =
       overstretched

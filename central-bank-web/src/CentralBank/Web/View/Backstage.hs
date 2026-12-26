@@ -290,6 +290,13 @@ traits p =
   , share "就任前の政府の債務" (.initialPublicDebt) "GDP比。多いほど、利上げで民間が受け取る利子も増える。"
   , share "就任前の企業の債務" (.initialFirmDebt) "GDP比。多いほど、利上げと不況に弱い。"
   ]
+    <> [ number
+           2
+           name
+           (degree . (.doctrine))
+           ("0ならMMT寄り、1なら標準的な経済学寄り。" <> meaning)
+       | (name, meaning, degree, _, _) <- doctrineItems
+       ]
     <> [ x
        | p.openness > 0
        , x <-

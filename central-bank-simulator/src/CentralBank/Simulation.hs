@@ -135,7 +135,12 @@ game :: Scenario -> Seed -> Calibration -> MSF Identity Action World
 game scenario seed cal = feedback Nothing $ proc (action, seen) -> do
   now <- clock first -< ()
   (decided, rulers) <-
-    fiscal scenario.authority scenario.volatility.politicalTurnover cal gens
+    fiscal
+      scenario.authority
+      scenario.volatility.politicalTurnover
+      scenario.params.doctrine.budgetRule
+      cal
+      gens
       -<
         (seen, action.wishes, action.appeal)
   bubbly <- bubble timeStep scenario.volatility gens.bubbleStream -< (now, seen)

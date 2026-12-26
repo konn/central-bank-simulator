@@ -6,6 +6,8 @@ an exact balanced-growth path (docs/DESIGN.md §5.12).
 module CentralBank.Economy.Params
   ( -- * Coefficients that vary between countries
     Params (..)
+  , Doctrine (..)
+  , leaning
   , baseline
   , opened
 
@@ -37,6 +39,30 @@ import Control.DeepSeq (NFData)
 import GHC.Generics (Generic)
 
 import CentralBank.Economy.State (State (..))
+
+{- | How far the country follows standard economics, item by item (docs/DESIGN.md §5.15).
+Everything is between 0, the MMT-like model of this game, and 1. The accounts are the
+same everywhere, and none of these matters while public debt grows in line with GDP.
+-}
+data Doctrine = Doctrine
+  { taxForesight :: !Double
+    -- ^ \(\omega_{\mathrm{tax}}\): how much of a deficit and of additional public debt
+    -- households regard as taxes that they will have to pay.
+  , riskPremium :: !Double
+    -- ^ \(\omega_{\mathrm{risk}}\): how much more investors want for lending to a government
+    -- with more debt.
+  , budgetRule :: !Double
+    -- ^ \(\omega_{\mathrm{rule}}\): how firmly an independent government taxes to keep its
+    -- debt stable.
+  , composure :: !Double
+    -- ^ \(\omega_{\mathrm{calm}}\): how little moods and speculation amplify the cycle.
+  }
+  deriving (Show, Eq, Generic)
+  deriving anyclass (NFData)
+
+-- | The same degree for every item.
+leaning :: Double -> Doctrine
+leaning x = Doctrine x x x x
 
 data Params = Params
   { investmentRateSensitivity :: !Double
@@ -81,6 +107,7 @@ data Params = Params
     -- ^ Relative to GDP.
   , currencyFragility :: !Double
     -- ^ \(\kappa_e\): how strongly distrust drives money out of the country.
+  , doctrine :: !Doctrine
   }
   deriving (Show, Eq, Generic)
   deriving anyclass (NFData)
@@ -109,6 +136,7 @@ baseline =
     , openness = 0
     , initialForeignReserves = 0
     , currencyFragility = 1
+    , doctrine = leaning 0
     }
 
 -- | Let a country trade with the rest of the world.
@@ -279,6 +307,7 @@ calibrate q = do
         , expectedPolicyRate = neutralRate
         , workerExpectedIncome = workerNet
         , ownerExpectedIncome = ownerNet
+        , foreseenTaxes = 0
         , expectedInflation = inflationTarget
         , confidence = 0
         , priceTrust = 0.8

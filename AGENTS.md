@@ -26,7 +26,7 @@ All four stages of `docs/DESIGN.md` §9 are implemented: the simulation core, a 
 
 Package `central-bank-simulator`, the pure core, under `src/CentralBank`:
 
-- `Economy.State`, `Economy.Params`, `Economy.Dynamics`: the state vector and integrator, the coefficients and calibration, and the behavioural equations
+- `Economy.State`, `Economy.Params`, `Economy.Dynamics`: the state vector and integrator, the coefficients (including `Doctrine`, how far people follow standard economics) and calibration, and the behavioural equations
 - `Economy`: the economy as an `MSF`, and the defeat conditions
 - `Fiscal`: who decides fiscal policy. Independent governments grant relief at random and can lose elections to other parties; a consolidated government obeys the player
 - `Bubble`: manias that grow in quiet times and burst at an unknown moment. Unlike other incidents they depend on the player
@@ -76,7 +76,8 @@ Check these as properties over arbitrary valid coefficients and policy sequences
 - Both identities also hold across a bank resolution event, which is a discrete state update between integration steps.
 - Sensible governance may end in defeat, but never in divergence. This is not an educational game, so there is no promise that sensible play never loses. The goal for the difficulty is that somebody who plays a few times wins more often than not: with a suitable policy, two full terms are more likely than not in every scenario (`difficulty` measures this).
 - An economy that the player has wrecked may diverge, but this must surface as a `Collapsed` outcome (`docs/DESIGN.md` §5.10). No non-finite value may leave `economy`.
-- With no shocks and unchanged policy, the calibrated initial state stays on its balanced growth path.
+- With no shocks and unchanged policy, the calibrated initial state stays on its balanced growth path, whatever the `Doctrine`.
+- `leaning 0` is the MMT-like model of `docs/DESIGN.md` §5.1 to §5.14, exactly. New ideas from standard economics must vanish there.
 
 The scenario results in `docs/DESIGN.md` §6 are regression targets for qualitative behaviour. Do not pin their exact digits.
 

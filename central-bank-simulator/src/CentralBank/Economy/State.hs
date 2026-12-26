@@ -46,6 +46,9 @@ data State a = State
   , expectedPolicyRate :: !a
   , workerExpectedIncome :: !a
   , ownerExpectedIncome :: !a
+  , foreseenTaxes :: !a
+    -- ^ The recent deficit beyond what keeps public debt in line with GDP, which somebody
+    -- will have to pay for if debt is to return to its usual level.
   , expectedInflation :: !a
   , confidence :: !a
   , priceTrust :: !a

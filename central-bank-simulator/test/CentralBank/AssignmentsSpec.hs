@@ -40,7 +40,7 @@ test_assignments =
         both "interest" (across IndebtedState ((> 0.3) . (.params.workerBondShare)))
         both "defaults" (across BoomingFirms ((> 15) . (.params.defaultSensitivity)))
         both "shortage" (across ScarceResources (\x -> sum [s.ends - s.begins | s <- x.shocks] > 2))
-    , testCase "sensible governance wins more often than not" $
+    , testCase "a fitting policy wins more often than not" $
         for_ [minBound .. maxBound] $ \what -> do
           let wins = sum [prospects (const (wayOut what)) what n | n <- [1 .. 24]]
           assertBool (show (what, wins)) (wins > 12)

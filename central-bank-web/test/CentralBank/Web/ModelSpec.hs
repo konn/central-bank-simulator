@@ -9,7 +9,7 @@ import CentralBank.Assignments
 import CentralBank.Countries
 import CentralBank.Disturbance (Volatility (..))
 import CentralBank.Economy (Regime (..))
-import CentralBank.Economy.Params (Params (..))
+import CentralBank.Economy.Params (Params (..), leaning)
 import CentralBank.Game
 import CentralBank.Random (Seed (..))
 import CentralBank.Report (Report (..))
@@ -64,6 +64,15 @@ test_model =
         escalates [] @?= Just True
         escalates [ChooseEventful False] @?= Just False
         escalates [ChooseFluctuating False] @?= Just False
+    , testCase "the player chooses the economics of the sandbox, but not of a scenario" $ do
+        let doctrineOf choices = case (after (choices <> [Start]) initial).screen of
+              Playing s -> Just (setup s.game).scenario.params.doctrine
+              _ -> Nothing
+        doctrineOf [] @?= Just (leaning 0)
+        doctrineOf [ChooseDoctrine (leaning 0.6)] @?= Just (leaning 0.6)
+        assertBool
+          "hidden"
+          (doctrineOf [ChooseVenture Assigned, ChooseDoctrine (leaning 0.6)] == doctrineOf [ChooseVenture Assigned])
     , testCase "dials are locked while time runs" $ do
         let running = after [Start, Conclude] initial
         assertBool "locked" (after [Turn PolicyRate 5] running == running)

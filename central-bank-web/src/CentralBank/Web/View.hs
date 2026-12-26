@@ -24,6 +24,7 @@ import CentralBank.Economy.Dynamics
   , jobWeight
   , priceWeight
   )
+import CentralBank.Economy.Params (leaning)
 import CentralBank.Fiscal (Party, persuasion)
 import CentralBank.Game
 import CentralBank.Random (Seed (..))
@@ -101,7 +102,7 @@ choosing texts c failed =
              [HP.class_ "options"]
              ( H.legend_ [] [text "条件"]
                  : ( case c.venture of
-                       Assigned -> [H.p_ [HP.class_ "hint"] [text "揺らぎと出来事があり、統計には遅れと誤差があります。任期は5年で、社会の安定度が0%になると体制が崩壊します。経済の裏側は、終わった後に見られます。"]]
+                       Assigned -> [H.p_ [HP.class_ "hint"] [text "揺らぎと出来事があり、統計には遅れと誤差があります。人々が標準的な経済学のとおりに動くか、MMTのように動くかも、国ごとに違います。任期は5年で、社会の安定度が0%になると体制が崩壊します。経済の裏側は、終わった後に見られます。"]]
                        FreePlay -> conditionsOnOffer
                    )
                    <> [ H.label_
@@ -119,7 +120,9 @@ choosing texts c failed =
                           ]
                       ]
              )
-         , H.div_
+         ]
+      <> [economics c | c.venture == FreePlay]
+      <> [ H.div_
              [HP.class_ "go"]
              ( H.button_ [HP.class_ "primary", HE.onClick Start] [text "就任する"]
                  : [H.p_ [HP.role_ "alert"] [text "この国の経済は成り立ちません。別の国を選んでください。"] | failed]
@@ -165,6 +168,49 @@ choosing texts c failed =
           "社会の安定度が0%になったら、体制が崩壊して終わる"
           (ChooseRegime (if c.regime == Overthrowable then Unshakeable else Overthrowable))
       ]
+
+-- | How far the world of the sandbox follows standard economics.
+economics :: Choice -> View context props
+economics c =
+  H.fieldset_
+    [HP.class_ "options economics"]
+    [ H.legend_ [] [text "この世界の経済学"]
+    , H.p_ [HP.class_ "hint"] [text "お金の出入りの帳尻は、どちらの世界でも必ず合います。変わるのは人々の行動です。左では、利上げで増えた利子や政府の給付が、そのまま買い物に回ります。右へ動かすほど、人々は将来の増税に備え、投資家は国債の増えすぎを嫌い、利上げは素直に物価を下げます。"]
+    , slider "経済学の傾き" (sum degrees / fromIntegral (length degrees)) (ChooseDoctrine . leaning)
+    , H.div_ [HP.class_ "ends"] [H.small_ [] [text "MMT寄り"], H.small_ [] [text "標準的な経済学寄り"]]
+    , H.details_
+        []
+        [ H.summary_ [] [text "項目ごとに変える"]
+        , H.div_
+            [HP.class_ "items"]
+            [ H.div_
+                [HP.class_ "dial"]
+                [ H.div_ [HP.class_ "setting"] [H.b_ [] [text name], H.output_ [] [text (fixed 2 (degree c.doctrine))]]
+                , slider name (degree c.doctrine) (\x -> ChooseDoctrine (set x c.doctrine))
+                , H.small_ [] [text meaning]
+                ]
+            | (name, meaning, degree, set, _) <- items
+            ]
+        ]
+    ]
+  where
+    -- A player who is the government sets the taxes.
+    items =
+      [ x
+      | x@(_, _, _, _, always) <- doctrineItems
+      , always || c.mandate /= WholeGovernment
+      ]
+    degrees = [degree c.doctrine | (_, _, degree, _, _) <- items]
+    slider name value message =
+      H.input_
+        [ HP.type_ "range"
+        , HP.aria_ "label" name
+        , HP.min_ "0"
+        , HP.max_ "1"
+        , HP.step_ "0.05"
+        , HP.value_ (fixed 2 value)
+        , HE.onInput \typed -> message (max 0 (min 1 (fromMaybe value (readMaybe (fromMisoString typed)))))
+        ]
 
 card
   :: MisoString
@@ -235,7 +281,7 @@ guide texts c =
       <> [ H.section_
              []
              ( [ H.h2_ [] [text "操作すると何が起きるか"]
-               , H.p_ [] [text "ほかに何も起きない、貿易をする「ふつうの国」で、つまみを上げたままにしたときの目安です。下げると、おおむね逆になります。貿易をしない国では、使ったお金が国外へ漏れないので、財政の効き目がこれより3割ほど大きくなります。"]
+               , H.p_ [] [text "ほかに何も起きない、貿易をする「ふつうの国」で、つまみを上げたままにしたときの目安です。下げると、おおむね逆になります。貿易をしない国では、使ったお金が国外へ漏れないので、財政の効き目がこれより3割ほど大きくなります。経済学の傾きが「MMT寄り」のときの値で、「標準的な経済学寄り」の国ほど、財政の効き目は小さく、利上げが失業を増やし物価を下げる力は強くなります。"]
                ]
                  <> map lever (dialsFor (trades c) mandate <> requestsFor mandate)
              )

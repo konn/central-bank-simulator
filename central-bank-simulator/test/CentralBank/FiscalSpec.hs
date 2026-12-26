@@ -107,7 +107,7 @@ test_fiscal =
         Right cal ->
           runIdentity $
             embed
-              (fiscal authority turnover cal (streams (Seed seed)))
+              (fiscal authority turnover 0 cal (streams (Seed seed)))
               [ (seen, wishes, appeal)
               | (seen, _) <- zip (Nothing : map Just years) years
               ]

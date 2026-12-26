@@ -8,6 +8,7 @@ module CentralBank.Countries
   , sandbox
   , empowered
   , trading
+  , following
   , predecessorYears
   )
 where
@@ -17,7 +18,7 @@ import GHC.Generics (Generic)
 
 import CentralBank.Disturbance (Volatility)
 import CentralBank.Economy (Regime)
-import CentralBank.Economy.Params (opened)
+import CentralBank.Economy.Params (Doctrine, Params (..), opened)
 import CentralBank.Fiscal
 import CentralBank.Scenarios
 import CentralBank.Simulation (Scenario (..))
@@ -80,6 +81,12 @@ sandbox country mandate volatility regime =
 -- | Let the country trade with the rest of the world.
 trading :: Scenario -> Scenario
 trading x = x{params = opened x.params}
+
+-- | Let the people of a country behave as standard economics says, to the given degree.
+following :: Doctrine -> Scenario -> Scenario
+following doctrine x = x{params = q{doctrine}}
+  where
+    q = x.params
 
 -- | Give the player the powers of a mandate. The government keeps its temperament.
 empowered :: Mandate -> Scenario -> Scenario

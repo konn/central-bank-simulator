@@ -106,6 +106,7 @@ test-suite central-bank-simulator-test
     CentralBank.AssessmentSpec
     CentralBank.AssignmentsSpec
     CentralBank.BubbleSpec
+    CentralBank.DoctrineSpec
     CentralBank.Economy.DynamicsSpec
     CentralBank.Economy.ParamsSpec
     CentralBank.Economy.StateSpec

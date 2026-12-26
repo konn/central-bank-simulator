@@ -104,6 +104,10 @@ legend { font-weight: 600; margin-bottom: 0.6rem; padding: 0; }
 .card.chosen { border-color: var(--accent); background: var(--accent-wash); }
 .card span { grid-column: 2; font-size: 0.87rem; color: var(--ink-2); }
 .toggle { display: inline-flex; gap: 0.5rem; align-items: center; cursor: pointer; }
+.economics input[type="range"] { width: 100%; accent-color: var(--accent); }
+.economics .ends { display: flex; justify-content: space-between; color: var(--ink-2); }
+.economics summary { cursor: pointer; color: var(--ink-2); font-size: 0.88rem; }
+.economics .items { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0.9rem 1.5rem; margin-top: 0.7rem; }
 .seed { display: flex; flex-wrap: wrap; gap: 0.6rem; align-items: center; }
 .seed input {
   font: inherit;
@@ -400,7 +404,7 @@ circle.s4 { fill: var(--s4); }
 @media (max-width: 44rem) {
   .conditions, .findings, .findings.trading { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .public { grid-template-columns: minmax(0, 1fr); }
-  .charts, fieldset, fieldset.countries { grid-template-columns: minmax(0, 1fr); }
+  .charts, fieldset, fieldset.countries, .economics .items { grid-template-columns: minmax(0, 1fr); }
   .playing > header .mandate { margin-right: 0; }
   .press { grid-template-columns: minmax(0, 1fr) auto; }
   .press .lead { grid-column: 1 / -1; grid-row: 2; white-space: normal; min-height: 3em; }

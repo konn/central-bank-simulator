@@ -58,6 +58,8 @@ genParams = do
   initialForeignReserves <-
     if openness > 0 then between 0.02 0.3 else pure 0
   currencyFragility <- between 0.5 1.5
+  doctrine <-
+    Doctrine <$> between 0 1 <*> between 0 1 <*> between 0 1 <*> between 0 1
   pure Params{..}
 
 -- | Coefficients that admit a steady state, together with that steady state.
@@ -78,8 +80,17 @@ genNearbyState cal = do
   financeUnrest <- between 0 0.3
   priceUnrest <- between 0 0.3
   jobUnrest <- between 0 0.3
+  foreseenTaxes <- between (-0.1) 0.1
   pure
-    s{confidence, publicStake, ownerCash, financeUnrest, priceUnrest, jobUnrest}
+    s
+      { confidence
+      , publicStake
+      , ownerCash
+      , financeUnrest
+      , priceUnrest
+      , jobUnrest
+      , foreseenTaxes
+      }
 
 genInputs :: Gen Inputs
 genInputs = do

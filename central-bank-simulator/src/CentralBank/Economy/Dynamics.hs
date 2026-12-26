@@ -158,6 +158,8 @@ Amounts are nominal annual rates unless noted otherwise.
 -}
 data Flows = Flows
   { longRate, loanRate, depositRate :: !Double
+  , debtPremium :: !Double
+    -- ^ The part of the long rate that makes up for the risk of public debt.
   , realDemand, realCapacity, realOutput :: !Double
   , workerConsumption, ownerConsumption :: !Double
     -- ^ Real.
@@ -250,6 +252,13 @@ flows q cal Inputs{policy, fiscal, disturbance} s = Flows{..}
       s.expectedPolicyRate
         + 0.005
         - 0.03 * (s.centralBankBonds / s.publicDebt - normalBondShare)
+        + debtPremium
+    -- What standard economics adds (§5.15).
+    debtPremium =
+      q.doctrine.riskPremium
+        * max (-0.01) (min 0.1 (0.04 * excessDebt / (p * normalOutput)))
+    excessDebt = s.publicDebt - q.initialPublicDebt * p * normalOutput
+    animalSpirits = 1 - 0.8 * q.doctrine.composure
     loanRate =
       0.5 * r
         + 0.5 * (longRate - 0.005)
@@ -275,8 +284,15 @@ flows q cal Inputs{policy, fiscal, disturbance} s = Flows{..}
       max 0.3 (1 - q.consumptionRateSensitivity * realRateGap)
         * exp disturbance.consumptionNoise
     realRateGap = (r - s.expectedInflation) - (neutralRate - inflationTarget)
+    -- Everybody expects to pay future taxes in proportion to income.
     desiredBy propensity income spending wealth =
-      (propensity * income + spending * wealth) / p * thrift
+      max (0.3 * usual) (usual - prudence) / p * thrift
+      where
+        usual = propensity * income + spending * wealth
+        prudence =
+          q.doctrine.taxForesight
+            * (income / (s.workerExpectedIncome + s.ownerExpectedIncome))
+            * (propensity * s.foreseenTaxes + spending * excessDebt)
     workerDesired =
       desiredBy
         cal.workerPropensity
@@ -309,7 +325,9 @@ flows q cal Inputs{policy, fiscal, disturbance} s = Flows{..}
                   * ( (loanRate - s.expectedInflation)
                         - (cal.normalLoanRate - inflationTarget)
                     )
-                + q.investmentConfidenceSensitivity * s.confidence
+                + animalSpirits
+                  * q.investmentConfidenceSensitivity
+                  * s.confidence
                 -- Firms spend the support on top of what they would invest anyway.
                 + fiscal.investmentSupport * (realGrowth + depreciation)
                 + disturbance.investmentNoise
@@ -372,7 +390,8 @@ flows q cal Inputs{policy, fiscal, disturbance} s = Flows{..}
           )
     firmDividend = cal.firmPayout * max 0 firmProfit
     speculativePayout =
-      q.speculation
+      animalSpirits
+        * q.speculation
         * max 0 (1 - (policy.capitalRequirement - normalCapitalAdequacy) / 0.06)
         -- Banks that are sure to be helped take more risks.
         * (1 + policy.emergencyLending)
@@ -466,7 +485,8 @@ flows q cal Inputs{policy, fiscal, disturbance} s = Flows{..}
     privateIssue = debtIssue - centralBankPurchases
     wantedShare preference wealth =
       wealth
-        * max 0 (preference + (longRate - depositRate) - 0.025)
+        -- A premium for risk does not make bonds more attractive.
+        * max 0 (preference + (longRate - debtPremium - depositRate) - 0.025)
         / privateBonds
     workerWanted = wantedShare cal.workerBondPreference workerWealth
     ownerWanted = wantedShare cal.ownerBondPreference ownerWealth
@@ -568,6 +588,9 @@ derivative q cal inputs s =
     , expectedPolicyRate = inputs.policy.policyRate - s.expectedPolicyRate
     , workerExpectedIncome = expecting f.workerNetIncome s.workerExpectedIncome
     , ownerExpectedIncome = expecting f.ownerNetIncome s.ownerExpectedIncome
+    , foreseenTaxes =
+        -- As fast as incomes, so that a payment and the taxes for it arrive together.
+        expecting (f.deficit - nominalGrowth * s.publicDebt) s.foreseenTaxes
     , expectedInflation =
         0.5
           * ( anchor * inflationTarget
