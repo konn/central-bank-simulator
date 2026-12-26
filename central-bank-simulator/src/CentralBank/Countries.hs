@@ -1,0 +1,66 @@
+{-# LANGUAGE DeriveAnyClass #-}
+
+-- | The countries that can be governed in the sandbox.
+module CentralBank.Countries
+  ( Country (..)
+  , Mandate (..)
+  , countriesFor
+  , sandbox
+  )
+where
+
+import Control.DeepSeq (NFData)
+import GHC.Generics (Generic)
+
+import CentralBank.Disturbance (Volatility)
+import CentralBank.Economy (Regime)
+import CentralBank.Fiscal
+import CentralBank.Scenarios
+import CentralBank.Simulation (Scenario (..))
+
+data Country
+  = Ordinary
+  | -- | Public debt is large, and the interest goes to the asset owners.
+    ConcentratedWealth
+  | -- | Public debt is large, and the interest goes to the workers.
+    SharedWealth
+  | -- | Firms borrowed too much in a boom.
+    Overborrowed
+  | -- | Resources will be short from the second to the third year.
+    Undersupplied
+  | -- | The government will insist on a balanced budget.
+    Austere
+  deriving (Show, Eq, Ord, Enum, Bounded, Generic)
+  deriving anyclass (NFData)
+
+-- | The powers of the player (docs/DESIGN.md §5.6). Mode B is not available yet.
+data Mandate
+  = -- | Mode A.
+    CentralBankOnly
+  | -- | Mode C.
+    WholeGovernment
+  deriving (Show, Eq, Ord, Enum, Bounded, Generic)
+  deriving anyclass (NFData)
+
+-- | An austere government cannot be chosen by a player who is the government.
+countriesFor :: Mandate -> [Country]
+countriesFor = \case
+  CentralBankOnly -> [minBound .. maxBound]
+  WholeGovernment -> filter (/= Austere) [minBound .. maxBound]
+
+sandbox :: Country -> Mandate -> Volatility -> Regime -> Scenario
+sandbox country mandate volatility regime =
+  situation{authority, volatility, regime}
+  where
+    situation = case country of
+      Ordinary -> conventional
+      ConcentratedWealth -> concentratedWealth
+      SharedWealth -> sharedWealth
+      Overborrowed -> fragile
+      Undersupplied -> supplyCrunch
+      Austere -> austere
+    authority = case (mandate, situation.authority) of
+      (WholeGovernment, _) -> ConsolidatedGovernment
+      (CentralBankOnly, ConsolidatedGovernment) ->
+        IndependentGovernment moderate
+      (CentralBankOnly, stubborn) -> stubborn

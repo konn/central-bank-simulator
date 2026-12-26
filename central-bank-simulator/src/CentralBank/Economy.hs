@@ -22,6 +22,7 @@ module CentralBank.Economy
   , Outcome (..)
   , Collapse (..)
   , Upheaval (..)
+  , Regime (..)
   , Breakdown (..)
   )
 where
@@ -47,6 +48,7 @@ timeStep = 1 / fromIntegral stepsPerYear
 data Snapshot = Snapshot
   { time :: !Double
     -- ^ Years since the start.
+  , inputs :: !Inputs
   , state :: !(State Double)
   , flow :: !Flows
   , banksResolved :: !Bool
@@ -91,6 +93,14 @@ sectoralBalanceError Snapshot{state = s, flow = f} =
     firms = f.firmProfit - f.firmDividend - s.priceLevel * f.realInvestment
     banks = f.bankProfit + f.defaults - f.bankDividend + f.capitalInjection
 
+-- | Whether social unrest can bring the regime down.
+data Regime
+  = Overthrowable
+  | -- | For free experiments: unrest still builds up, but only an economic breakdown ends the run.
+    Unshakeable
+  deriving (Show, Eq, Ord, Enum, Bounded, Generic)
+  deriving anyclass (NFData)
+
 data Outcome
   = Running !Snapshot
   | -- | The game is over. Carries the last state that was still meaningful.
@@ -127,17 +137,18 @@ Each output describes the instant at which the corresponding input starts to
 apply. Once the economy has collapsed, the output no longer changes.
 -}
 economy
-  :: Params
+  :: Regime
+  -> Params
   -> Calibration
   -> State Double
   -- ^ Initial state.
   -> MSF Identity Inputs Outcome
-economy q cal initial = mealy step (Alive 0 False initial Nothing)
+economy regime q cal initial = mealy step (Alive 0 False initial Nothing)
   where
     step _ (Dead collapse lastSeen) =
       (Collapsed collapse lastSeen, Dead collapse lastSeen)
     step inputs (Alive tick banksResolved s previous) =
-      case collapseOf now of
+      case collapseOf regime now of
         Just collapse ->
           let lastSeen = if sound now then now else fromMaybe now previous
            in (Collapsed collapse lastSeen, Dead collapse lastSeen)
@@ -147,6 +158,7 @@ economy q cal initial = mealy step (Alive 0 False initial Nothing)
         now =
           Snapshot
             { time = fromIntegral tick * timeStep
+            , inputs
             , state = s
             , flow = flows q cal inputs s
             , banksResolved
@@ -167,10 +179,10 @@ sound x =
       [x.flow.nominalOutput, x.flow.inflation, x.flow.debtIssue, x.flow.trust]
     && x.flow.nominalOutput > 0
 
-collapseOf :: Snapshot -> Maybe Collapse
-collapseOf x
+collapseOf :: Regime -> Snapshot -> Maybe Collapse
+collapseOf regime x
   | not (sound x) = Just (BrokenDown Ungovernable)
-  | unrest x >= 1 = Just (Overthrown upheaval)
+  | regime == Overthrowable && unrest x >= 1 = Just (Overthrown upheaval)
   | abs x.flow.inflation > log 2 = Just (BrokenDown RunawayPrices)
   | publicDebtRatio x < 0.02 = Just (BrokenDown BondMarketVanished)
   | otherwise = Nothing

@@ -20,6 +20,7 @@ import Test.Falsify.Generator qualified as Gen
 import Test.Falsify.Range qualified as Range
 
 import CentralBank.Disturbance
+import CentralBank.Economy (Regime (..))
 import CentralBank.Economy.Dynamics
 import CentralBank.Economy.Params
 import CentralBank.Economy.State (State (..))
@@ -96,6 +97,7 @@ genInputs = do
 genScenario :: Gen Scenario
 genScenario = do
   params <- genParams
+  regime <- Gen.elem (Overthrowable :| [Unshakeable])
   authority <-
     Gen.oneof
       ( pure ConsolidatedGovernment

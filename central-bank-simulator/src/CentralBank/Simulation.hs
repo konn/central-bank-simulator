@@ -31,6 +31,7 @@ import CentralBank.Random
 data Scenario = Scenario
   { params :: !Params
   , authority :: !Authority
+  , regime :: !Regime
   , volatility :: !Volatility
   , shocks :: ![SupplyShock]
   , initialConfidence :: !Double
@@ -43,6 +44,7 @@ baselineScenario =
   Scenario
     { params = baseline
     , authority = IndependentGovernment moderate
+    , regime = Overthrowable
     , volatility = ordinary
     , shocks = []
     , initialConfidence = 0
@@ -73,7 +75,7 @@ game scenario seed cal = feedback Nothing $ proc (action, seen) -> do
   disturbance <-
     disturbances timeStep scenario.volatility scenario.shocks gens -< now
   outcome <-
-    economy scenario.params cal start
+    economy scenario.regime scenario.params cal start
       -<
         Inputs{policy = action.policy, fiscal = decided, disturbance}
   returnA -< (outcome, Just (latest outcome))
