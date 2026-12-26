@@ -8,7 +8,7 @@ Read [`docs/DESIGN.md`](docs/DESIGN.md) before changing the economic model, the 
 
 ## Status
 
-Stage 1 of `docs/DESIGN.md` §9, the simulation core, is implemented. There is no UI code and no Wasm build yet. The sibling project [`konn/slidenotes`](https://github.com/konn/slidenotes) (locally `../slidenotes`) is the reference for the Miso + `dunai` + Wasm setup, including its `cabal-common.project` / `cabal-wasm.project` split.
+Stages 1 and 2 of `docs/DESIGN.md` §9 are implemented: the simulation core, and a playable sandbox in the browser with modes A and C. The sibling project [`konn/slidenotes`](https://github.com/konn/slidenotes) (locally `../slidenotes`) is the reference for the Miso + `dunai` + Wasm setup.
 
 ## Haskell workflow
 
@@ -18,11 +18,13 @@ Stage 1 of `docs/DESIGN.md` §9, the simulation core, is implemented. There is n
   - Check: `tilia check`
 - Format `.cabal` and `cabal.project*` files with `cabal-gild --io <file>`. Run it after adding or removing a module, so that the `-- cabal-gild: discover` lists stay correct.
 - Build with cabal, one package at a time: `cabal build central-bank-simulator`, `cabal test central-bank-simulator`. Do not use stack or call `ghc` directly.
+- `cabal.project` is for native GHC and HLS, `cabal-wasm.project` for the browser build. Both import `cabal-common.project`.
+- Build the game with `ci/scripts/build-web.sh` (`--fast` skips `wasm-opt`), then serve `_site/` with `node ci/scripts/serve-web.mjs` and open http://localhost:8000/. Miso draws on animation frames, so a hidden tab runs slowly; measure speed only in a visible one.
 - Prefer `(<>)` to `(++)`, including for lists and strings.
 
 ## Code map
 
-All modules are in the package `central-bank-simulator`, under `src/CentralBank`:
+Package `central-bank-simulator`, the pure core, under `src/CentralBank`:
 
 - `Economy.State`, `Economy.Params`, `Economy.Dynamics`: the state vector and integrator, the coefficients and calibration, and the behavioural equations
 - `Economy`: the economy as an `MSF`, and the defeat conditions
@@ -30,6 +32,18 @@ All modules are in the package `central-bank-simulator`, under `src/CentralBank`
 - `Disturbance`, `Random`: supply shocks, fluctuations, and seeded random streams
 - `Simulation`: closes the loop between all of the above and the player's actions
 - `Scenarios`: the focal situations of §6 as controlled experiments
+- `Countries`: the same situations as countries to govern in the sandbox
+- `Report`: the published statistics and the news, which are all that the UI may show
+- `Game`: meetings, approvals and the passage of time
+- `Stepping`: the only module that may import dunai's `InternalCore`
+
+Package `central-bank-web`, the browser UI, under `src/CentralBank/Web`:
+
+- `Model`: the UI state and its pure reaction to messages. Put logic here and test it on native GHC
+- `Dial`: the instruments and their ranges
+- `App`: the Miso component, with the clock as its only effect
+- `View`, `View.Chart`, `View.Axis`, `View.Words`: screens, charts, and all Japanese text
+- `static/`: page, styles, and the Wasm loader
 
 `cabal run central-bank-simulator -- situations|governance|survival` reproduces the numbers in `docs/DESIGN.md` §6. After changing an equation or coefficient, run it and update the tables.
 
@@ -39,7 +53,7 @@ All modules are in the package `central-bank-simulator`, under `src/CentralBank`
 - The simulation core is pure and independent of the browser. It must build and be tested on native GHC.
 - The economic model does not know which authority mode (A, B, or C) is active. Modes differ only in the signal that supplies the fiscal inputs.
 - Integrate with a fixed time step that is independent of the frame rate. The same seed and the same player actions must reproduce the same run.
-- Keep true state and published statistics as separate types, so that the UI cannot show hidden values outside spoiler mode.
+- Keep true state (`Snapshot`) and published statistics (`Report`) as separate types, so that the UI cannot show hidden values outside spoiler mode.
 
 ## Model invariants to test
 

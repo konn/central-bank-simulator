@@ -3,6 +3,7 @@ name: central-bank-web
 version: 0.1.0.0
 synopsis: Browser interface of central-bank-simulator
 description: Please see the README on GitHub at <https://github.com/konn/central-bank-simulator#readme>
+category: Game
 homepage: https://github.com/konn/central-bank-simulator#readme
 bug-reports: https://github.com/konn/central-bank-simulator/issues
 author: Hiromi ISHII
