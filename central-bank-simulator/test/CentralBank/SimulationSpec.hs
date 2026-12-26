@@ -5,12 +5,14 @@ import Test.Falsify.Generator qualified as Gen
 import Test.Falsify.Range qualified as Range
 import Test.Tasty (TestTree, testGroup)
 import Test.Tasty.Falsify (testProperty)
+import Test.Tasty.HUnit (assertBool, testCase)
 
 import CentralBank.Arbitrary
 import CentralBank.Economy
 import CentralBank.Economy.Dynamics
   ( Flows (..)
   , PolicyInput (..)
+  , neutralFiscal
   , neutralPolicy
   )
 import CentralBank.Economy.Params (Params (..))
@@ -26,7 +28,13 @@ test_simulation =
     [ testProperty "whatever happens, the books balance and the numbers stay finite" $ do
         outcomes <- anyGame
         let seen = map observed outcomes
-            worst f = maximum (map (abs . f) seen)
+            -- In the instant in which an economy breaks down, intermediate values can be
+            -- millions of times GDP, so rounding errors have no meaningful bound there.
+            orderly = [observed o | o <- outcomes, not (brokenDown o)]
+            brokenDown = \case
+              Collapsed (BrokenDown _) _ -> True
+              _ -> False
+            worst f = maximum (0 : map (abs . f) orderly)
         check ("balance sheet: " <> show (worst balanceSheetError)) (worst balanceSheetError < 1e-9)
         check ("sectors: " <> show (worst sectoralBalanceError)) (worst sectoralBalanceError < 1e-9)
         check "finite" (all (all isFinite . (.state)) seen)
@@ -38,6 +46,27 @@ test_simulation =
     , testProperty "nobody sells more foreign money than there is" $ do
         xs <- map observed <$> anyGame
         check "reserves" (all ((>= 0) . (.state.foreignReserves)) xs)
+    , testCase "negative rates ruin the banks in the end, but not if they stop in time" $ do
+        let slump = conventional{initialConfidence = -0.6}
+            deep cal _ _ =
+              Action
+                { policy = neutralPolicy{policyRate = -0.02, bondShareTarget = 0.9}
+                , wishes = neutralFiscal cal
+                , appeal = silent
+                }
+            timely cal now seen
+              | maybe True ((> 0.09) . capitalAdequacy) seen = deep cal now seen
+              | otherwise =
+                  let usual = deep cal now seen
+                   in Action{policy = neutralPolicy{policyRate = 0, bondShareTarget = 0.9}, wishes = usual.wishes, appeal = silent}
+            credit strategy =
+              either
+                (const [])
+                (map (.flow.creditSupply) . (\xs -> [x | Running x <- xs]))
+                (play slump (Seed 0) strategy 4)
+        assertBool "it runs" (not (null (credit deep)))
+        assertBool "ruined" (last (credit deep) < 0.6)
+        assertBool "spared" (minimum (credit timely) > 0.99)
     , testProperty "sensible governance never ends in defeat where the policy rate works" $ do
         drawn <- gen genParams
         investmentRateSensitivity <- gen (between 0.12 0.3)

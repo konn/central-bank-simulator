@@ -7,13 +7,15 @@ import Test.Tasty.HUnit (assertBool, assertFailure, testCase, (@?=))
 import CentralBank.Countries
 import CentralBank.Disturbance (Incident (..), IncidentKind (..), still)
 import CentralBank.Economy (Outcome (..), Regime (..))
+import CentralBank.Economy.Dynamics (FiscalInput (..), neutralPolicy)
 import CentralBank.Game
 import CentralBank.Random (Seed (..))
 import CentralBank.Report (Alarm (..), Report (..), publish)
 import CentralBank.Scenarios (conventional)
-import CentralBank.Simulation (Scenario (..), play, steady)
+import CentralBank.Simulation (Action (..), Scenario (..), play, silent, steady)
 import CentralBank.Survey (Precision (..))
 import CentralBank.Web.Briefing
+import CentralBank.Web.Dial
 import CentralBank.Web.Statistic
 
 test_briefing :: TestTree
@@ -23,7 +25,7 @@ test_briefing =
     [ testCase "an undisturbed ordinary country needs nothing" $ do
         x <- calmReport
         map (.verdict) (findings x) @?= replicate 4 Normal
-        advise x 3 @?= Wait
+        advise [] (atRate 3) x @?= Wait
     , testCase "a weak currency and empty reserves are reported" $ do
         x <- calmReport
         let judged rate reserves =
@@ -36,11 +38,27 @@ test_briefing =
         map fst (judged 0.8 0.4) @?= [Notable, Normal]
     , testCase "the advice weighs prices against jobs" $ do
         x <- calmReport
-        advise x{inflation = 0.04} 3 @?= Tighten
-        advise x{inflation = 0.04, firmDebt = 1.6} 3 @?= TightenGently
-        advise x{unemployment = 0.1} 3 @?= Ease
-        advise x{unemployment = 0.1} 0 @?= EaseWithBonds
-        advise x{inflation = 0.04, unemployment = 0.1} 3 @?= Torn
+        advise [] (atRate 3) x{inflation = 0.04} @?= Tighten
+        advise [] (atRate 3) x{inflation = 0.04, firmDebt = 1.6} @?= TightenGently
+        advise [] (atRate 3) x{unemployment = 0.1} @?= Ease
+        advise [] (atRate 3) x{inflation = 0.04, unemployment = 0.1} @?= Torn
+    , testCase "without room for rate cuts, only means that are left are named" $ do
+        slump <- (\x -> x{unemployment = 0.1}) <$> calmReport
+        let alone = dialsFor True CentralBankOnly
+            most = turn BondHoldings 90 (turn ForeignExchange 5 (atRate 0))
+        advise alone (atRate 0) slump
+          @?= EaseOtherwise [ForeignExchange, PolicyRate, CapitalRule, BondHoldings]
+        advise (dialsFor False WholeGovernment) (atRate 0) slump
+          @?= EaseOtherwise [Spending, PolicyRate, CapitalRule, BondHoldings]
+        advise alone most slump @?= EaseOtherwise [PolicyRate, CapitalRule]
+        advise alone most slump{capitalAdequacy = 0.08} @?= EaseOtherwise []
+        advise alone (turn CapitalRule 8 (turn PolicyRate (-2) most)) slump @?= EaseOtherwise []
+        advise alone (atRate 0) slump{exchangeRate = 1.3}
+          @?= EaseOtherwise [PolicyRate, CapitalRule, BondHoldings]
+    , testCase "negative rates are blamed once the banks weaken" $ do
+        x <- calmReport
+        map marginsSqueezed [x, x{policyRate = -0.01}, x{capitalAdequacy = 0.08}, x{policyRate = -0.01, capitalAdequacy = 0.08}]
+          @?= [False, False, False, True]
     , testCase "a shortage of reserves is as serious as the loans it holds back" $ do
         x <- calmReport
         let strain lending loans = reserveStrain lending x{emergencyLoans = loans}
@@ -86,6 +104,17 @@ test_briefing =
             r = recordSince 1 (y :| [x{inflation = 0.02, time = 1}, x{inflation = 0.5, time = 0}])
         (round (10 * r.averageInflation), r.before.time, r.after.time, r.tenseYears) @?= (30 :: Int, 1, 2, 1 / 48)
     ]
+
+atRate :: Double -> Action
+atRate rate =
+  turn
+    PolicyRate
+    rate
+    Action
+      { policy = neutralPolicy
+      , wishes = FiscalInput 0.2 0.25 0 0 1 0 0
+      , appeal = silent
+      }
 
 calmReport :: IO Report
 calmReport =

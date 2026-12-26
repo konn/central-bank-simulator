@@ -58,7 +58,7 @@ data Range = Range{lowest, highest, notch :: !Double}
 -- | In the units of 'reading'.
 rangeOf :: Dial -> Range
 rangeOf = \case
-  PolicyRate -> Range 0 20 0.25
+  PolicyRate -> Range (-2) 20 0.25
   BondHoldings -> Range 0 90 1
   ForeignExchange -> Range (-5) 5 0.25
   EmergencyLoans -> Range 0 100 10

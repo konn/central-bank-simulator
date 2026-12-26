@@ -85,7 +85,7 @@ genInputs :: Gen Inputs
 genInputs = do
   policy <-
     PolicyInput
-      <$> between 0 0.15
+      <$> between (-0.02) 0.15
       <*> between 0 1
       <*> between 0 1
       <*> between 0.08 0.16

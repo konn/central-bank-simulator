@@ -15,6 +15,8 @@ module CentralBank.Web.Briefing
   , Strain (..)
   , reserveStrain
   , heldBack
+  , marginsSqueezed
+  , soundBanks
   , stirring
   , Record (..)
   , recordSince
@@ -28,7 +30,9 @@ import Data.List.NonEmpty qualified as NonEmpty
 import CentralBank.Economy (stepsPerYear)
 import CentralBank.Economy.Dynamics (cripplingShortage)
 import CentralBank.Report (Alarm (..), Report (..), scarceReserves)
+import CentralBank.Simulation (Action)
 import CentralBank.Survey (monthly)
+import CentralBank.Web.Dial
 import CentralBank.Web.Statistic
 
 data Finding = Finding
@@ -160,29 +164,67 @@ stirring (now :| earlier) =
     before = NonEmpty.last (now :| take monthly earlier)
     growth statistic = measure statistic now - measure statistic before
 
+-- | Whether the capital of banks is close to its usual level.
+soundBanks :: Report -> Bool
+soundBanks x =
+  and [f.verdict == Normal | f <- findings x, f.statistic == CapitalAdequacy]
+
+{- | Whether negative rates have begun to wear the banks out: they cannot pass them on to
+depositors. Going back to zero at this point still keeps credit flowing (docs/DESIGN.md
+§6.12).
+-}
+marginsSqueezed :: Report -> Bool
+marginsSqueezed x = x.policyRate < -1e-9 && not (soundBanks x)
+
 data Advice
   = Tighten
   | -- | Tighten, but with care for debtors or banks.
     TightenGently
   | Ease
-  | -- | Ease although the policy rate cannot fall any further.
-    EaseWithBonds
+  | -- | Ease although hardly any ordinary rate cut is left. These other means are, the
+    -- strongest first.
+    EaseOtherwise ![Dial]
   | Wait
   | -- | Prices call for higher rates, and jobs for lower ones.
     Torn
-  deriving (Show, Eq, Ord, Enum, Bounded)
+  deriving (Show, Eq, Ord)
 
--- | The second argument is the policy rate in force, in per cent.
-advise :: Report -> Double -> Advice
-advise x rate
+{- | The first argument is what the player can turn or ask for, and the second one the
+decisions in force.
+-}
+advise :: [Dial] -> Action -> Report -> Advice
+advise dials action x
   | heat >= 1 && slack >= 1.5 = Torn
   | pressure > 0.75 = if fragile then TightenGently else Tighten
-  | pressure < -0.75 = if rate <= 0.25 then EaseWithBonds else Ease
+  | pressure < -0.75 =
+      if reading PolicyRate action <= 0.25 then EaseOtherwise remedies else Ease
   | otherwise = Wait
   where
     heat = measure Inflation x - 2
     slack = measure Unemployment x - 5
     pressure = heat - 0.5 * slack
+    remedies =
+      filter
+        (\dial -> dial `elem` dials && useful dial)
+        [ForeignExchange, Spending, PolicyRate, CapitalRule, BondHoldings]
+    useful = \case
+      ForeignExchange ->
+        below ForeignExchange
+          && and
+            [ f.verdict == Normal || f.side == Below
+            | f <- foreignFindings x
+            , f.statistic == ExchangeRate
+            ]
+      -- Both make the banks weaker.
+      PolicyRate -> above PolicyRate && soundBanks x
+      CapitalRule -> above CapitalRule && soundBanks x
+      Spending -> case asked Spending action of
+        Just wanted ->
+          wanted < (askingRange Spending (reading Spending action)).highest
+        Nothing -> below Spending
+      dial -> below dial
+    below dial = reading dial action < (rangeOf dial).highest - 1e-9
+    above dial = reading dial action > (rangeOf dial).lowest + 1e-9
     fragile =
       or
         [ f.verdict /= Normal

@@ -275,7 +275,7 @@ guide texts c =
         ]
     scenes =
       [ ("物価が高く、失業が少ない", "景気が熱くなりすぎています。利上げで冷まします。")
-      , ("物価が低く、失業が多い", "景気が冷えています。利下げで支えます。金利が0%に近ければ、国債の買い増しも使います。")
+      , ("物価が低く、失業が多い", "景気が冷えています。利下げで支えます。金利が0%に近ければ、" <> (if trades c then "外貨買いや、" else "") <> "短い間のマイナス金利も使えます。国債の買い増しは、効果が小さめです。")
       , ("物価が高く、失業も多い", "資源高などでよく起きます。原因が一時的なら、待つのも選択肢です。")
       , ("預金の引き出しが広がった", "銀行の準備預金が足りなくなったら、緊急融資で支えます。落ち着いたら閉じます。")
       , ("企業の債務が多い", "急な利上げは倒産と銀行の危機を招きます。動かすなら少しずつにします。")
@@ -344,7 +344,7 @@ playing texts audible c s =
         , H.section_
             [HP.class_ "board"]
             [ press texts s
-            , briefing (trades c) s
+            , briefing (trades c) c.mandate s
             , standingWithPublic (isJust (currentTerm s.game) && not (isOver s.game)) (reference s) now
             , stabilityMonitor ((setup s.game).scenario.regime) (reference s) reports
             , conditions (trades c) (reference s) now
@@ -593,7 +593,13 @@ panel texts c s = case phase s.game of
               ]
           , H.small_ [] [text (dialHelp dial)]
           ]
-            <> [expectation dial before after | before /= after]
+            <> [ expectation dial before after
+               | before /= after
+               , dial /= ReserveInterest || caution == Nothing
+               ]
+            <> [ H.p_ [HP.class_ "expected"] [text note]
+               | Just note <- [caution]
+               ]
             <> [ H.small_
                    [HP.class_ "pending"]
                    [ text
@@ -608,6 +614,7 @@ panel texts c s = case phase s.game of
                ]
         )
       where
+        caution = dialCaution s.draft dial
         before = reading dial (standing s.game)
         after = reading dial s.draft
 
@@ -682,8 +689,8 @@ switch label options =
 -- * Statistics
 
 -- | What the staff reports: how the most important figures compare with the usual ones.
-briefing :: Bool -> Session -> View context props
-briefing trading s =
+briefing :: Bool -> Mandate -> Session -> View context props
+briefing trading mandate s =
   H.section_
     [HP.class_ "briefing"]
     $ [ H.h3_
@@ -694,12 +701,19 @@ briefing trading s =
       , H.div_
           [HP.classList_ [("findings", True), ("trading", trading)]]
           (map finding (findings now <> (if trading then foreignFindings now else [])))
-      , H.p_ [HP.class_ "advice"] [text (advice (advise now (100 * now.policyRate)))]
+      , H.p_ [HP.class_ "advice"] [text (advice mandate (advise dials (standing s.game) now))]
       ]
       <> [ H.p_
              [HP.classList_ [("urgent", strain == Severe)]]
              [text (icon (gravity strain) <> strainStory lending now strain)]
          | Just strain <- [reserveStrain lending now]
+         ]
+      <> [ H.p_
+             []
+             [ text
+                 "▲ 銀行の自己資本が減っています。マイナス金利は銀行の利ざやを削るので、このまま続けると貸し渋りを招きます。0%以上に戻すことを考える場面です。"
+             ]
+         | marginsSqueezed now
          ]
       <> [ H.p_
              [HP.class_ "caveat"]
@@ -712,6 +726,7 @@ briefing trading s =
     now = latestReport s.game
     old = reference s
     lending = (standing s.game).policy.emergencyLending
+    dials = dialsFor trading mandate <> requestsFor mandate
     gravity = \case
       Slight -> Notable
       Supported -> Normal

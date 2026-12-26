@@ -36,6 +36,7 @@ module CentralBank.Web.View.Words
   , requestHelp
   , dialValue
   , dialStory
+  , dialCaution
   , momentName
   , speedName
   , speedDetail
@@ -52,6 +53,7 @@ module CentralBank.Web.View.Words
   )
 where
 
+import Data.List (intersperse)
 import Data.List.NonEmpty (NonEmpty)
 import Data.List.NonEmpty qualified as NonEmpty
 import Data.Word (Word64)
@@ -65,7 +67,7 @@ import CentralBank.Economy
 import CentralBank.Fiscal (Party, ReliefKind (..))
 import CentralBank.Game
 import CentralBank.Report
-import CentralBank.Simulation (Blunder (..), Scenario (..))
+import CentralBank.Simulation (Action, Blunder (..), Scenario (..))
 import CentralBank.Web.Briefing
 import CentralBank.Web.Dial
 import CentralBank.Web.Model
@@ -338,14 +340,14 @@ delay years
 dialStory :: Dial -> MisoString
 dialStory = \case
   PolicyRate ->
-    "お金を借りる費用が増え、企業の投資や家計の買い物が減る。仕事が減って失業が増え、時間をかけて物価の上昇も鈍る。その間、国債の利払いは増える。"
+    "お金を借りる費用が増え、企業の投資や家計の買い物が減る。仕事が減って失業が増え、時間をかけて物価の上昇も鈍る。その間、国債の利払いは増える。0%より下げることもできるが、預金の利子は0%より下がらないので銀行の利ざやが消え、長く続けると貸し渋りを招く。"
   BondHoldings -> "中央銀行が国債を買うと、長期の金利が少し下がり、景気をわずかに支える。政策金利に比べると、効果はずっと小さい。"
   ForeignExchange ->
     "中央銀行が外貨を買うと、自国の通貨が安くなる。輸出が増えて輸入が減り、雇用が増えるが、輸入品の値上がりで物価も上がる。外貨を売れば逆に通貨を支えられるが、売れるのは手持ちの外貨準備がある間だけ。"
   EmergencyLoans ->
     "預金が一斉に引き出されて準備預金が足りなくなった銀行に、中央銀行が貸す。貸し渋りを防げるが、自己資本の不足は直せない。平時から開けておくと、銀行が大胆になって好況期の借金が膨らむ。"
   ReserveInterest ->
-    "銀行が中央銀行に預けているお金への利子を減らすと、国債の利払いの負担は軽くなる。その分だけ銀行の配当が減り、資産家の消費が少し冷える。"
+    "銀行が中央銀行に預けているお金への利子を減らすと、国債の利払いの負担は軽くなる。その分だけ銀行の配当が減り、資産家の消費が少し冷える。マイナス金利の間は逆に銀行が払う側になるので、0%に下げると銀行の負担が軽くなる。"
   CapitalRule ->
     "銀行は利益をためて備えを厚くし、貸出金利も上がる。危機に強くなるが、景気は冷える。基準を高くするほど、好況期の過剰な借金も抑えられる。"
   Spending -> "政府が買う分だけ仕事が増え、失業が減る。人手が足りなくなると、物価が上がる。"
@@ -355,6 +357,20 @@ dialStory = \case
   PublicJobs ->
     "仕事のない人を、政府がふつうの6割の賃金で雇う。失業はすぐに減り、費用は失業給付が減る分だけ軽くなる。景気が良くなれば自然に縮む。"
   BankSupport -> "銀行の自己資本が足りないときだけ、不足を埋める。貸し渋りや破綻を防ぐ手段で、平時には何も起きない。"
+
+-- | What to know about a dial at the drafted policy rate, when rates are not positive.
+dialCaution :: Action -> Dial -> Maybe MisoString
+dialCaution draft dial = case dial of
+  PolicyRate
+    | rate < 0 ->
+        Just
+          "マイナス金利は銀行の利ざやを削ります。長く続けると貸し渋りを招きます。「準備預金への付利」を0%に下げると、銀行の負担が軽くなります。"
+  ReserveInterest
+    | rate < 0 -> Just "政策金利がマイナスの間は、銀行が払う側です。0%に下げると、銀行の負担が軽くなります。"
+    | rate == 0 -> Just "政策金利が0%の間は、動かしても何も起きません。"
+  _ -> Nothing
+  where
+    rate = reading PolicyRate draft
 
 statisticName :: Statistic -> MisoString
 statisticName = \case
@@ -468,15 +484,27 @@ strainStory lending x strain =
           <> "場面です。"
     <> (if soundCapital then "" else "緊急融資では、自己資本の不足は直せません。")
   where
-    soundCapital =
-      and
-        [f.verdict == Normal | f <- findings x, f.statistic == CapitalAdequacy]
+    soundCapital = soundBanks x
 
-advice :: Advice -> MisoString
-advice = \case
+advice :: Mandate -> Advice -> MisoString
+advice mandate = \case
   Tighten -> "教科書どおりなら、利上げを考える場面です。"
   TightenGently -> "教科書どおりなら利上げを考える場面ですが、借金の多い企業や銀行が耐えられるかに注意が必要です。"
   Ease -> "教科書どおりなら、利下げを考える場面です。"
-  EaseWithBonds -> "景気を支えたい場面ですが、利下げの余地がほとんどありません。国債の買い増しという手があります。"
+  EaseOtherwise [] -> "景気を支えたい場面ですが、使える手はほとんど残っていません。これまでの緩和が効いてくるのを待つことになります。"
+  EaseOtherwise means ->
+    "景気を支えたい場面ですが、ふつうの利下げの余地はほとんどありません。残っている手は、"
+      <> mconcat (intersperse "、" (map remedy means))
+      <> "です。"
   Wait -> "教科書どおりなら、いま大きく動かす必要はなさそうです。"
   Torn -> "物価高と失業が重なっています。利上げは失業を、利下げは物価高を悪化させかねず、どちらを優先するかはあなた次第です。"
+  where
+    remedy = \case
+      ForeignExchange -> "外貨を買うこと"
+      Spending
+        | mandate == WholeGovernment -> "政府支出を増やすこと"
+        | otherwise -> "政府に支出を増やすよう求めること"
+      PolicyRate -> "短い間のマイナス金利"
+      CapitalRule -> "銀行の自己資本の基準を下げること"
+      BondHoldings -> "国債を買い増すこと(効果は小さい)"
+      dial -> dialName dial
