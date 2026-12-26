@@ -1,4 +1,4 @@
-# central-bank-simulator
+# 中央銀行になろう！
 
 ## Copyright
 
