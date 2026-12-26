@@ -17,7 +17,6 @@ import CentralBank.Arbitrary
 import CentralBank.Countries
 import CentralBank.Disturbance
   ( Incident (..)
-  , IncidentKind (..)
   , ordinary
   , still
   )
@@ -95,8 +94,6 @@ test_game =
             told =
               [ kind
               | News{event = Happened kind} <- news final
-                -- Bubbles depend on the player, so nobody can list them in advance.
-              , kind `notElem` [Mania, BubbleBurst]
               ]
         check (show (due, reverse told)) (sameKinds due told)
         check "met" (and [phase x /= Underway | x <- course, justHappened x])

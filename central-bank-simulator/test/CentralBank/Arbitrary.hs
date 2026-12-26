@@ -128,7 +128,14 @@ genInputs = do
       <*> between (-0.3) 0.3
       <*> between (-0.02) 0.04
       <*> between (-2) 1.5
+      <*> between (-0.5) 0.5
   outlook <- Outlook <$> genOpinion <*> genOpinion <*> genOpinion
+  let quote = Quote <$> between 0.2 5 <*> between 0.2 5
+  markets <-
+    Markets
+      <$> quote
+      <*> quote
+      <*> Gen.choose (pure Nothing) (Just <$> between 0 9)
   pure Inputs{..}
 
 genOpinion :: Gen Opinion

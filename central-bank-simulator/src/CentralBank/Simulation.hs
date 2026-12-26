@@ -35,6 +35,7 @@ import CentralBank.Economy.Params
 import CentralBank.Economy.State (State (..))
 import CentralBank.Fiscal
 import CentralBank.Foresight (foresee)
+import CentralBank.Markets (appraise)
 import CentralBank.Random
 
 data Scenario = Scenario
@@ -97,8 +98,8 @@ data World = World
   { outcome :: !Outcome
   , rulers :: !(Maybe Party)
     -- ^ 'Nothing' if the player is the government.
-  , erupted :: !(Maybe IncidentKind)
-    -- ^ Whether a bubble began or burst at this instant.
+  , stirs :: ![Stir]
+    -- ^ What became of fads and bubbles at this instant.
   }
   deriving (Show, Eq, Generic)
   deriving anyclass (NFData)
@@ -144,7 +145,7 @@ game scenario seed cal = feedback Nothing $ proc (action, seen) -> do
       gens
       -<
         (seen, action.wishes, action.appeal)
-  bubbly <- bubble timeStep scenario.volatility gens.bubbleStream -< (now, seen)
+  bubbly <- bubble timeStep scenario.volatility gens -< (now, seen)
   outlook <- foresee scenario.params gens.beliefStream -< seen
   usual <-
     disturbances
@@ -155,6 +156,10 @@ game scenario seed cal = feedback Nothing $ proc (action, seen) -> do
       gens
       -<
         now
+  markets <-
+    appraise timeStep scenario.volatility.shareTrading gens.tradingStream
+      -<
+        (seen, usual.marketMood, bubbly.frenzy)
   outcome <-
     economy scenario.regime scenario.params cal first start
       -<
@@ -163,10 +168,11 @@ game scenario seed cal = feedback Nothing $ proc (action, seen) -> do
           , fiscal = decided
           , disturbance = together usual bubbly.effect
           , outlook
+          , markets
           }
   returnA
     -<
-      (World{outcome, rulers, erupted = bubbly.struck}, Just (latest outcome))
+      (World{outcome, rulers, stirs = bubbly.stirs}, Just (latest outcome))
   where
     first = -scenario.priorYears * stepsPerYear
     gens = streams seed

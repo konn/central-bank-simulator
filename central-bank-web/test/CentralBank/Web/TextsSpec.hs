@@ -16,10 +16,12 @@ import Test.Falsify.Predicate qualified as P
 import Test.Falsify.Range qualified as Range
 import Test.Tasty (TestTree, testGroup)
 import Test.Tasty.Falsify (testProperty)
-import Test.Tasty.HUnit (assertBool, assertFailure, testCase)
+import Test.Tasty.HUnit (assertBool, assertFailure, testCase, (@?=))
 
 import CentralBank.Assignments (assign)
+import CentralBank.Bubble (Craze (..), Fad (..))
 import CentralBank.Countries
+import CentralBank.Disturbance (IncidentKind (..))
 import CentralBank.Economy
 import CentralBank.Fiscal (ReliefKind (..))
 import CentralBank.Game
@@ -41,25 +43,35 @@ test_texts =
                 <> [BanksFailed, ReservesRanShort, ReservesRestored]
                 <> [ForeignReservesRanLow]
                 <> map AlarmRaised [minBound ..]
-                <> map Happened [minBound ..]
+                <> map Happened (filter (`notElem` [Mania, BubbleBurst]) [minBound ..])
+                <> [Raving (Fad n) craze | n <- [0 .. 40], craze <- crazes]
                 <> map GovernmentFormed [minBound ..]
             occasions =
               [Inaugural, Regular, Extraordinary]
                 <> map Alarmed [minBound ..]
-                <> map Prompted [minBound ..]
+                <> map Prompted (filter (`notElem` [Mania, BubbleBurst]) [minBound ..])
+                <> [Gripped (Fad n) craze | n <- [0 .. 9], craze <- [Began, Burst]]
                 <> map Reformed [minBound ..]
             reliefs = [CashPayment, TaxCut]
+            crazes = [Trending, Began, Burst] <> map Overheated [1 .. 9]
             scenarios =
               [assign what CentralBankOnly (Seed 1) | what <- [minBound ..]]
-        for_ events (complete . headline texts)
+        for_ events (complete . headline texts (Seed 5))
         for_ occasions $ \x -> for_ scenarios $ \y -> do
-          let (title, story) = occasionWords texts y 0.25 x
+          let (title, story) = occasionWords texts y (Seed 5) 0.25 x
           complete title
           complete story
         for_ [minBound ..] $ \mandate ->
           for_ endings' $ \why -> do
             complete (endingStory texts mandate why)
             complete (finalHeadline texts mandate why)
+    , testCase "every fad has its time before any returns, and headlines vary" $ do
+        texts <- shipped >>= accepted
+        let names seed = [fadName texts (Seed seed) (Fad n) | n <- [0 .. length texts.fads - 1]]
+            written craze = nub [headline texts (Seed n) (Raving (Fad 0) craze) | n <- [0 .. 199]]
+        for_ [0 .. 20] $ \seed -> length (nub (names seed)) @?= length texts.fads
+        for_ [Trending, Began, Overheated 1, Overheated 5, Burst] $ \craze ->
+          assertBool (show craze) (length (written craze) > length texts.fads)
     , testCase "an entry that is missing is reported"
         $ rejected "parties lacks an entry: Builders"
         $ within "parties" (KeyMap.delete "Builders")

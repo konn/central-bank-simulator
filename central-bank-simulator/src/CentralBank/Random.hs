@@ -35,6 +35,8 @@ data Streams = Streams
   , currencyStream :: !SMGen
   , bubbleStream :: !SMGen
   , beliefStream :: !SMGen
+  , fashionStream :: !SMGen
+  , tradingStream :: !SMGen
   }
 
 streams :: Seed -> Streams
@@ -54,6 +56,8 @@ streams (Seed seed) = Streams{..}
     currencyStream = mkSMGen (seed `xor` 0x0f0f0f0f0f0f0f0f)
     bubbleStream = mkSMGen (seed `xor` 0x3c3c3c3c3c3c3c3c)
     beliefStream = mkSMGen (seed `xor` 0x5a5a5a5a5a5a5a5a)
+    fashionStream = mkSMGen (seed `xor` 0x6666666666666666)
+    tradingStream = mkSMGen (seed `xor` 0x6969696969696969)
 
 -- | A draw from the standard normal distribution (Box–Muller).
 standardNormal :: SMGen -> (Double, SMGen)

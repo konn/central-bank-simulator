@@ -51,6 +51,8 @@ data Volatility = Volatility
   , pricing :: !Fluctuation
   , currency :: !Fluctuation
     -- ^ How much weaker investors want the currency to be. Only for open economies.
+  , shareTrading :: !Fluctuation
+    -- ^ Of share prices. It has no effect on the economy.
   , incidentsPerYear :: !Double
     -- ^ How often something newsworthy happens, on average.
   , escalation :: !Double
@@ -72,9 +74,10 @@ ordinary =
     , investment = Fluctuation 0.003 0.75
     , pricing = Fluctuation 0.005 0.25
     , currency = Fluctuation 0.04 0.5
+    , shareTrading = Fluctuation 0.05 0.3
     , incidentsPerYear = 2
     , escalation = 1
-    , bubblesPerYear = 0.25
+    , bubblesPerYear = 0.3
     , politicalTurnover = 1
     }
 
@@ -88,7 +91,7 @@ escalationAt v now = v.escalation * max 0 (min 1 (now / 10))
 
 -- | No fluctuations, no random incidents and no changes of government, for experiments.
 still :: Volatility
-still = Volatility none none none none 0 0 0 0
+still = Volatility none none none none none 0 0 0 0
   where
     none = Fluctuation 0 1
 
@@ -156,30 +159,44 @@ data Impact = Impact
 -- | The effect of an incident of typical severity.
 impactOf :: IncidentKind -> Impact
 impactOf = \case
-  CostlyResources -> Impact calm{Dynamics.costPush = 0.02} 0.75
+  CostlyResources ->
+    Impact calm{Dynamics.costPush = 0.02, marketMood = -0.05} 0.75
   CheapResources -> Impact calm{Dynamics.costPush = -0.015} 0.75
   PoorHarvest -> Impact calm{pricingNoise = 0.012} 0.5
   RichHarvest -> Impact calm{pricingNoise = -0.01} 0.5
   MarketRally ->
-    Impact calm{consumptionNoise = 0.012, investmentNoise = 0.004} 1
+    Impact
+      calm{consumptionNoise = 0.012, investmentNoise = 0.004, marketMood = 0.2}
+      1
   MarketCrash ->
-    Impact calm{consumptionNoise = -0.02, investmentNoise = -0.006} 1
-  Invention -> Impact calm{investmentNoise = 0.006} 1.5
-  Scandal -> Impact calm{investmentNoise = -0.006} 1
+    Impact
+      calm
+        { consumptionNoise = -0.02
+        , investmentNoise = -0.006
+        , marketMood = -0.4
+        }
+      1
+  Invention -> Impact calm{investmentNoise = 0.006, marketMood = 0.12} 1.5
+  Scandal -> Impact calm{investmentNoise = -0.006, marketMood = -0.12} 1
   Festivity -> Impact calm{consumptionNoise = 0.02} 0.5
-  Epidemic -> Impact calm{consumptionNoise = -0.03} 0.5
+  Epidemic -> Impact calm{consumptionNoise = -0.03, marketMood = -0.2} 0.5
   Disaster ->
     Impact
-      calm{capacityLoss = 0.08, costPush = 0.01, investmentNoise = 0.003}
+      calm
+        { capacityLoss = 0.08
+        , costPush = 0.01
+        , investmentNoise = 0.003
+        , marketMood = -0.1
+        }
       0.75
-  BankRumour -> Impact calm{flight = 0.35} 0.5
+  BankRumour -> Impact calm{flight = 0.35, marketMood = -0.1} 0.5
   Mania -> Impact calm{exuberance = 1, consumptionNoise = 0.01} 3
   BubbleBurst ->
     Impact calm{exuberance = -2, consumptionNoise = -0.04} 1.25
-  CapitalFlight -> Impact calm{outflow = 0.12} 1
-  CapitalInflow -> Impact calm{outflow = -0.08} 1
-  ForeignRecession -> Impact calm{worldDemand = -0.12} 1
-  ForeignBoom -> Impact calm{worldDemand = 0.1} 1
+  CapitalFlight -> Impact calm{outflow = 0.12, marketMood = -0.15} 1
+  CapitalInflow -> Impact calm{outflow = -0.08, marketMood = 0.1} 1
+  ForeignRecession -> Impact calm{worldDemand = -0.12, marketMood = -0.1} 1
+  ForeignBoom -> Impact calm{worldDemand = 0.1, marketMood = 0.08} 1
   ForeignTightening -> Impact calm{foreignRate = 0.02} 1.5
 
 -- | Whether it can only happen to a country that trades with others.
@@ -269,6 +286,7 @@ aftermath incidents now =
         , worldDemand = sumOf (.worldDemand)
         , foreignRate = sumOf (.foreignRate)
         , exuberance = sumOf (.exuberance)
+        , marketMood = sumOf (.marketMood)
         }
       where
         impact = impactOf x.kind
@@ -307,6 +325,7 @@ disturbances dt volatility shocks incidents gens = proc now -> do
         , worldDemand = after.worldDemand
         , foreignRate = after.foreignRate
         , exuberance = after.exuberance
+        , marketMood = after.marketMood
         }
   where
     signal x = ornsteinUhlenbeck dt x.persistence x.deviation

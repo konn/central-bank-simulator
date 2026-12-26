@@ -24,6 +24,7 @@ module CentralBank.Web.View.Words
   , mandateStory
   , occasionWords
   , headline
+  , fadName
   , pastime
   , partyName
   , partyStory
@@ -56,6 +57,7 @@ module CentralBank.Web.View.Words
   )
 where
 
+import Data.Bits (shiftR)
 import Data.List (intersperse)
 import Data.List.NonEmpty (NonEmpty)
 import Data.List.NonEmpty qualified as NonEmpty
@@ -65,11 +67,14 @@ import Numeric (showFFloat)
 
 import CentralBank.Assessment
 import CentralBank.Assignments
+import CentralBank.Bubble (Craze (..), Fad (..))
 import CentralBank.Countries
+import CentralBank.Disturbance (IncidentKind (..))
 import CentralBank.Economy
 import CentralBank.Economy.Params (Doctrine (..))
 import CentralBank.Fiscal (Party, ReliefKind (..))
 import CentralBank.Game
+import CentralBank.Random (Seed (..))
 import CentralBank.Report
 import CentralBank.Simulation (Action, Blunder (..), Scenario (..))
 import CentralBank.Web.Briefing
@@ -155,8 +160,13 @@ mandateStory texts = storyOf . texts.mandates
 
 -- | What the player is told in a meeting: a title and a text.
 occasionWords
-  :: Texts -> Scenario -> Double -> Occasion -> (MisoString, MisoString)
-occasionWords texts scenario t = \case
+  :: Texts
+  -> Scenario
+  -> Seed
+  -> Double
+  -> Occasion
+  -> (MisoString, MisoString)
+occasionWords texts scenario seed t = \case
   Inaugural -> case scenario.blunder of
     Nothing -> scene Texts.TakingOffice [("years", ms scenario.priorYears)]
     Just x -> scene Texts.TakingOverCrisis [("rate", percent 1 x.rate)]
@@ -165,6 +175,12 @@ occasionWords texts scenario t = \case
   Alarmed Emergency -> scene Texts.EmergencyMeeting []
   Alarmed _ -> scene Texts.WarningMeeting []
   Prompted kind -> scene Texts.IncidentMeeting (about (texts.incidents kind))
+  Gripped fad craze ->
+    let x = texts.incidents (if craze == Burst then BubbleBurst else Mania)
+        words' = fill (fadWords texts seed fad craze)
+     in scene
+          Texts.IncidentMeeting
+          [("name", words' x.name), ("story", words' x.story)]
   Reformed party -> scene Texts.ReformMeeting (about (texts.parties party))
   where
     scene what values =
@@ -172,8 +188,8 @@ occasionWords texts scenario t = \case
        in (fill values words'.name, fill values words'.story)
     about x = [("name", nameOf x), ("story", storyOf x)]
 
-headline :: Texts -> Event -> MisoString
-headline texts = \case
+headline :: Texts -> Seed -> Event -> MisoString
+headline texts seed = \case
   ReliefEnacted CashPayment size ->
     says Texts.PaymentDecided [("size", percent 1 size)]
   ReliefEnacted TaxCut size ->
@@ -191,16 +207,67 @@ headline texts = \case
   AlarmRaised Emergency -> says Texts.EmergencyDeclared []
   AlarmRaised _ -> says Texts.UnrestSpread []
   Happened kind -> nameOf (texts.incidents kind)
+  Raving fad craze -> raveHeadline texts seed fad craze
   GovernmentFormed party ->
     says Texts.GovernmentFormed [("party", partyName texts party)]
   where
     says what values = fill values (texts.headlines what)
 
+-- | What the fad is about. None returns before all others have had their time.
+fancyOf :: Texts -> Seed -> Fad -> Texts.Fancy
+fancyOf texts (Seed seed) (Fad n) = rotate texts.fads seed n
+
+fadName :: Texts -> Seed -> Fad -> MisoString
+fadName texts seed fad = (fancyOf texts seed fad).name
+
+-- | The words for the blanks of texts about a fad.
+fadWords :: Texts -> Seed -> Fad -> Craze -> [(MisoString, MisoString)]
+fadWords texts seed fad craze =
+  [ ("name", x.name)
+  , ("alias", oneOf x.aliases)
+  , ("goods", oneOf x.goods)
+  ]
+  where
+    x = fancyOf texts seed fad
+    oneOf =
+      maybe x.name (\names -> variant names seed fad craze) . NonEmpty.nonEmpty
+
+raveHeadline :: Texts -> Seed -> Fad -> Craze -> MisoString
+raveHeadline texts seed fad craze =
+  fill
+    (fadWords texts seed fad craze)
+    (variant candidates seed fad craze)
+  where
+    common = texts.crazes craze
+    -- Its own headlines come up as often as all others together.
+    candidates = case (fancyOf texts seed fad).own craze of
+      [] -> common
+      mine ->
+        NonEmpty.appendList
+          common
+          (take (length common) (cycle mine))
+
+-- | Always the same one for the same moment of the same fad.
+variant :: NonEmpty a -> Seed -> Fad -> Craze -> a
+variant xs (Seed seed) (Fad n) craze = rotate xs scrambled (5 * n + rank)
+  where
+    -- So that it does not go together with the choice of the fad.
+    scrambled = (seed * 0x9e3779b97f4a7c15) `shiftR` 32
+    rank = case craze of
+      Trending -> 0
+      Began -> 1
+      Overheated k -> 1 + k
+      Burst -> 4
+
 {- | What the newspapers print when nothing serious is going on, given the seed and the
 number of the issue. No story returns before all others have been told.
 -}
 pastime :: NonEmpty MisoString -> Word64 -> Int -> MisoString
-pastime stories seed issue = NonEmpty.toList stories !! fromInteger place
+pastime = rotate
+
+-- | Take one after the other, in an order that depends on the seed.
+rotate :: NonEmpty a -> Word64 -> Int -> a
+rotate stories seed issue = NonEmpty.toList stories !! fromInteger place
   where
     count = toInteger (length stories)
     -- A stride that has no divisor in common with the number of stories visits all.
@@ -399,6 +466,8 @@ statisticName = \case
   CurrentAccount -> "経常収支"
   ForeignReserves -> "外貨準備"
   ReserveCover -> "銀行の準備預金"
+  SharePrices -> "株価"
+  LandPrices -> "地価"
   WorkerIncome -> "労働者の所得の割合"
   WorkerWealth -> "労働者の資産の割合"
   Trust -> "総裁への信頼"
@@ -458,6 +527,7 @@ tabName :: Tab -> MisoString
 tabName = \case
   Activity -> "景気"
   Money -> "お金と銀行"
+  Assets -> "株と土地"
   Abroad -> "外国"
   People -> "人々"
   Details -> "細かい数字"

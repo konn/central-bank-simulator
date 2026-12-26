@@ -1,5 +1,7 @@
 module CentralBank.BubbleSpec (test_bubble) where
 
+import Data.Functor.Identity (runIdentity)
+import Data.MonadicStreamFunction (embed)
 import Test.Tasty (TestTree, testGroup)
 import Test.Tasty.HUnit (assertBool, testCase, (@?=))
 
@@ -7,7 +9,7 @@ import CentralBank.Bubble
 import CentralBank.Disturbance
 import CentralBank.Economy
 import CentralBank.Economy.Dynamics
-import CentralBank.Economy.Params (neutralRate)
+import CentralBank.Economy.Params (calibrate, neutralRate)
 import CentralBank.Economy.State (State (..))
 import CentralBank.Random (Seed (..), Streams (..), streams)
 import CentralBank.Scenarios
@@ -37,6 +39,21 @@ test_bubble =
                 _ -> 0
         assertBool "debt" (debt swollen 0.1 > debt conventional 0.1 + 0.03)
         assertBool "prudence" (debt swollen 0.16 < debt swollen 0.1)
+    , testCase "the public cannot tell a harmless fad from the seed of a bubble" $ do
+        visible Passing @?= visible Sprouting
+        visible Withering @?= Nothing
+    , testCase "every bubble sprouts from a fad of its own, some months ahead" $ do
+        let courses = [stirring (Seed n) | n <- [1 .. 12]]
+            began = [(t, x.fad, ys) | ys <- courses, (t, x) <- ys, x.turn == Swelling]
+            fads ys = [x.fad | (_, x) <- ys, x.turn `elem` [Passing, Sprouting]]
+        assertBool "some bubbles" (length began > 5)
+        assertBool "most fads are harmless" (length (concatMap fads courses) > 2 * length began)
+        and [fads ys == map Fad [0 .. length (fads ys) - 1] | ys <- courses] @?= True
+        and
+          [ any (\(s, y) -> y == Stir fad Sprouting && t - s > 0.2) ys
+          | (t, fad, ys) <- began
+          ]
+          @?= True
     , testCase "without bubbles and escalation, events do not change as years go by" $ do
         let gaps v = zipWith (-) (drop 1 (moments v)) (moments v)
             moments v = [x.begins | x <- take 2000 (events v)]
@@ -48,8 +65,28 @@ test_bubble =
         assertBool "harder" (late (.severity) ordinary > 1.2 * late (.severity) (uneventful ordinary))
     ]
   where
+    -- Everything that becomes of fads within twenty years.
+    stirring seed =
+      either
+        (const [])
+        ( \machine ->
+            concat
+              ( zipWith
+                  tell
+                  [0 :: Int ..]
+                  (runIdentity (embed machine (replicate 960 action)))
+              )
+        )
+        (simulate world seed)
+    tell n x = [(fromIntegral n / 48 :: Double, y) | y <- x.stirs]
+    world = conventional{volatility = ordinary}
+    action =
+      either
+        (error . show)
+        (\cal -> steady cal 0 Nothing)
+        (calibrate world.params)
     at policyRate x =
-      let Inputs{policy, fiscal, disturbance, outlook} = x.inputs
+      let Inputs{policy, fiscal, disturbance, outlook, markets} = x.inputs
        in x
             { inputs =
                 Inputs
@@ -57,6 +94,7 @@ test_bubble =
                   , fiscal
                   , disturbance
                   , outlook
+                  , markets
                   }
             }
             :: Snapshot

@@ -27,6 +27,9 @@ data Statistic
     ExchangeRate
   | CurrentAccount
   | ForeignReserves
+  | -- | 100 is what it was when the records began, after allowing for growth.
+    SharePrices
+  | LandPrices
   | WorkerIncome
   | WorkerWealth
   | Trust
@@ -59,6 +62,8 @@ measure statistic x =
     ExchangeRate -> x.exchangeRate
     CurrentAccount -> x.currentAccount
     ForeignReserves -> x.foreignReserves
+    SharePrices -> x.sharePrices
+    LandPrices -> x.landPrices
     WorkerIncome -> x.workerIncomeShare
     WorkerWealth -> x.workerWealthShare
     Trust -> x.trust
@@ -84,6 +89,7 @@ delayOf Surveyed statistic = case statistic of
   FirmDebt -> quarterly
   PublicStake -> quarterly
   CurrentAccount -> quarterly
+  LandPrices -> quarterly
   WorkerIncome -> quarterly
   WorkerWealth -> quarterly
   _ -> 0

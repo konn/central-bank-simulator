@@ -3,7 +3,8 @@
 {- | How the statistics office measures the economy (docs/DESIGN.md §8.1).
 
 Prices, jobs and output are published late and with errors, which later revisions
-make smaller. Interest rates, bank supervision and opinion polls are exact.
+make smaller. Land prices are only late. Interest rates, share prices, bank supervision
+and opinion polls are exact.
 -}
 module CentralBank.Survey
   ( Precision (..)
@@ -100,6 +101,7 @@ known Surveyed observations =
         , workerIncomeShare = quarter.workerIncomeShare
         , workerWealthShare = quarter.workerWealthShare
         , currentAccount = quarter.currentAccount
+        , landPrices = quarter.landPrices
         }
 
 -- | The figures for an instant of the given age, as revised by now.

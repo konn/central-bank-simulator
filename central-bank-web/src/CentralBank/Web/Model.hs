@@ -340,6 +340,7 @@ moment :: Session -> Moment
 moment s = case phase s.game of
   Underway -> Passing
   InMeeting (Prompted _) -> Shaken
+  InMeeting (Gripped _ _) -> Shaken
   InMeeting (Reformed _) -> Shaken
   InMeeting (Alarmed _) -> Alerted
   InMeeting _ -> Meeting
@@ -361,6 +362,7 @@ settle s
     unwanted = case phase s.game of
       InMeeting Regular -> not scheduled
       InMeeting (Prompted _) -> not (s.heedsIncidents || scheduled)
+      InMeeting (Gripped _ _) -> not (s.heedsIncidents || scheduled)
       InMeeting (Reformed _) -> not (s.heedsIncidents || scheduled)
       _ -> False
     scheduled =

@@ -37,6 +37,7 @@ module CentralBank.Game
 
     -- * What the player cannot see
   , observations
+  , stirs
 
     -- * Calendar
   , ticksPerMeeting
@@ -62,6 +63,7 @@ import Data.MonadicStreamFunction (MSF)
 import GHC.Generics (Generic)
 import System.Random.SplitMix (nextDouble)
 
+import CentralBank.Bubble (Craze (..), Fad, Stir (..), visible)
 import CentralBank.Disturbance (Incident (..), IncidentKind)
 import CentralBank.Economy
 import CentralBank.Economy.Dynamics
@@ -120,6 +122,8 @@ data Occasion
     Alarmed !Alarm
   | -- | Something happened that may call for a reaction.
     Prompted !IncidentKind
+  | -- | A bubble began or burst.
+    Gripped !Fad !Craze
   | -- | Another party came to power.
     Reformed !Party
   deriving (Show, Eq, Generic)
@@ -162,6 +166,8 @@ data Game = Game
   , observations :: !(NonEmpty Observation)
     -- ^ Newest first.
   , news :: ![News]
+  , stirs :: ![(Double, Stir)]
+    -- ^ Newest first.
   , decisions :: ![(Int, Action)]
   }
 
@@ -217,6 +223,10 @@ history g = known g.setup.precision g.observations
 -- | The true course of events, newest first. Only for "CentralBank.Hindsight".
 observations :: Game -> NonEmpty Observation
 observations g = g.observations
+
+-- | What really became of every fad, newest first. Only for "CentralBank.Hindsight".
+stirs :: Game -> [(Double, Stir)]
+stirs g = g.stirs
 
 -- | Newest first.
 news :: Game -> [News]
@@ -318,6 +328,7 @@ begin chosen = do
           , rulers = governing
           , observations = Observation{snapshot = current, errors} :| []
           , news = []
+          , stirs = []
           , decisions = []
           }
   pure
@@ -362,7 +373,7 @@ advance g = case g.phase of
       _ -> Nothing
     applied =
       maybe g.inForce (\request -> withSupport request.level g.inForce) approved
-    (World{outcome, rulers = governing, erupted}, machine) =
+    (World{outcome, rulers = governing, stirs = stirring}, machine) =
       step g.machine applied
     (errors, office) = step g.office ()
     now = snapshotOf outcome
@@ -388,7 +399,8 @@ advance g = case g.phase of
             | event <-
                 [AlarmRaised alarm | alarm > g.alerted]
                   <> map GovernmentFormed (toList reform)
-                  <> map Happened surprises
+                  <> map (uncurry Raving) crazes
+                  <> map (Happened . (.kind)) struck
                   <> filter
                     (not . (isJust reform &&) . aboutTaxes)
                     ( happenings
@@ -399,8 +411,9 @@ advance g = case g.phase of
                     )
             ]
               <> g.news
+        , stirs = map (now.time,) (reverse stirring) <> g.stirs
         }
-    surprises = toList erupted <> map (.kind) struck
+    crazes = [(x.fad, craze) | x <- stirring, Just craze <- [visible x.turn]]
     (struck, later) = span ((<= now.time) . (.begins)) g.ahead
     alarm = alarmOf (unrest now)
     -- Unrest has to calm down clearly before the same alarm can ring again.
@@ -408,7 +421,9 @@ advance g = case g.phase of
     occasion
       | alarm > g.alerted = Just (Alarmed alarm)
       | Just party <- reform = Just (Reformed party)
-      | kind : _ <- surprises = Just (Prompted kind)
+      | (fad, craze) : _ <- filter ((`elem` [Began, Burst]) . snd) crazes =
+          Just (Gripped fad craze)
+      | x : _ <- struck = Just (Prompted x.kind)
       | tick `mod` ticksPerMeeting == 0 = Just Regular
       | otherwise = Nothing
 

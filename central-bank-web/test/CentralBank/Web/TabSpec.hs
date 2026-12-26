@@ -24,6 +24,8 @@ test_tab =
         x <- calmReport
         marked 0 x{inflation = 0.08} @?= [(Activity, Alarming)]
         marked 0 x{capitalAdequacy = 0.085} @?= [(Money, Notable)]
+        marked 0 x{sharePrices = 1.6} @?= [(Assets, Notable)]
+        marked 0 x{landPrices = 1.8} @?= [(Assets, Alarming)]
         marked 0 x{exchangeRate = 1.2} @?= [(Abroad, Notable)]
         marked 0 x{alarm = Emergency} @?= [(People, Alarming)]
         marked 0 x{creditSupply = 0.8} @?= [(Details, Notable)]

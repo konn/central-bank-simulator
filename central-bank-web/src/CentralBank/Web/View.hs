@@ -426,7 +426,12 @@ panel :: Texts -> Choice -> Session -> [View context props]
 panel texts c s = case phase s.game of
   InMeeting occasion ->
     ( let (title, story) =
-            occasionWords texts (setup s.game).scenario now.time occasion
+            occasionWords
+              texts
+              (setup s.game).scenario
+              (setup s.game).seed
+              now.time
+              occasion
        in [H.h2_ [] [text title], H.p_ [] [text story]]
     )
       <> dials True
@@ -639,6 +644,21 @@ panel texts c s = case phase s.game of
                   , HE.onInput \typed -> maybe (Turn dial after) (Turn dial) (readMaybe (fromMisoString typed))
                   ]
                     <> [HP.disabled_ | not open]
+              ]
+          , H.div_
+              [HP.class_ "zero"]
+              [ H.span_
+                  [ CSS.style_
+                      [ CSS.left
+                          ( fixed
+                              2
+                              (100 * range.lowest / (range.lowest - range.highest))
+                              <> "%"
+                          )
+                      ]
+                  ]
+                  [text "0"]
+              | range.lowest < 0
               ]
           , H.small_ [] [text (dialHelp dial)]
           ]
@@ -998,6 +1018,7 @@ evidence trading s =
 charts :: Bool -> Precision -> [(Tab, Chart Report)]
 charts trading precision =
   zip [Activity, Activity, Money, Money, People, People] domestic
+    <> map (Assets,) assetCharts
     <> (if trading then map (Abroad,) foreignCharts else [])
   where
     domestic =
@@ -1053,6 +1074,17 @@ charts trading precision =
           , atLeast = (0, 100)
           }
       ]
+    assetCharts =
+      [ Chart
+          { title
+          , unit = ""
+          , series = [figure statistic]
+          , reference = Just (100, "最初の水準")
+          , atLeast = (60, 160)
+          }
+      | (title, statistic) <-
+          [("株価指数", SharePrices), ("地価指数", LandPrices)]
+      ]
     foreignCharts =
       [ Chart
           { title = "為替レート"
@@ -1091,7 +1123,7 @@ press texts mandate s =
           Newsworthy n ->
             H.p_
               ( HP.class_ "lead"
-                  : HP.title_ (headline texts n.event)
+                  : HP.title_ (headline texts (setup s.game).seed n.event)
                   : pointing n
               )
               (article n)
@@ -1119,7 +1151,10 @@ press texts mandate s =
       Over why -> Just why
       _ -> Nothing
     Seed seed = (setup s.game).seed
-    article n = [H.time_ [] [text (date n.time)], text (headline texts n.event)]
+    article n =
+      [ H.time_ [] [text (date n.time)]
+      , text (headline texts (setup s.game).seed n.event)
+      ]
     pointing n =
       [ HE.onPointerOver (const (PointAt (Just n.time)))
       , HE.onPointerLeave (const (PointAt Nothing))

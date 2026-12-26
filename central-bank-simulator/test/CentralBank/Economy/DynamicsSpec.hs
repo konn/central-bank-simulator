@@ -62,7 +62,7 @@ test_dynamics =
     , testProperty "buying foreign money weakens the currency, and higher rates strengthen it" $ do
         (params, cal) <- genCalibrated
         s <- gen (genNearbyState cal)
-        Inputs{policy, fiscal, disturbance, outlook} <- gen genInputs
+        Inputs{policy, fiscal, disturbance, outlook, markets} <- gen genInputs
         let growth rate amount =
               ( flows
                   params
@@ -72,6 +72,7 @@ test_dynamics =
                     , fiscal
                     , disturbance
                     , outlook
+                    , markets
                     }
                   s
               ).exchangeRateGrowth

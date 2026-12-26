@@ -20,6 +20,9 @@ module CentralBank.Economy.Dynamics
   , Outlook (..)
   , usualOutlook
   , consensus
+  , Quote (..)
+  , Markets (..)
+  , usualMarkets
 
     -- * Equations
   , Flows (..)
@@ -126,12 +129,14 @@ data Disturbance = Disturbance
     -- ^ The interest rate abroad, minus its usual level.
   , exuberance :: !Double
     -- ^ How much more, or less, confident firms are than their business justifies.
+  , marketMood :: !Double
+    -- ^ By how much news lifts share prices, as a logarithm. The economy ignores it.
   }
   deriving (Show, Eq, Generic)
   deriving anyclass (NFData)
 
 calm :: Disturbance
-calm = Disturbance 0 0 0 0 0 0 0 0 0 0
+calm = Disturbance 0 0 0 0 0 0 0 0 0 0 0
 
 -- | The effects of two causes at once.
 together :: Disturbance -> Disturbance -> Disturbance
@@ -147,6 +152,7 @@ together a b =
     , worldDemand = a.worldDemand + b.worldDemand
     , foreignRate = a.foreignRate + b.foreignRate
     , exuberance = a.exuberance + b.exuberance
+    , marketMood = a.marketMood + b.marketMood
     }
 
 -- | What a forecaster expects of the coming years.
@@ -184,11 +190,31 @@ usualOutlook = Outlook{record = usual, promise = usual, debt = usual}
 consensus :: (Opinion -> Double) -> Outlook -> Double
 consensus f x = sum [y.audience * f y | y <- [x.record, x.promise, x.debt]]
 
+-- | A price, and what it would be if nobody speculated. One is the usual level.
+data Quote = Quote{price, worth :: !Double}
+  deriving (Show, Eq, Generic)
+  deriving anyclass (NFData)
+
+{- | The prices of assets, which grow with the economy in normal times. They only show what
+is going on: the economy does not react to them.
+-}
+data Markets = Markets
+  { shares, land :: !Quote
+  , frenzy :: !(Maybe Double)
+    -- ^ For how many years a bubble has been growing.
+  }
+  deriving (Show, Eq, Generic)
+  deriving anyclass (NFData)
+
+usualMarkets :: Markets
+usualMarkets = Markets{shares = Quote 1 1, land = Quote 1 1, frenzy = Nothing}
+
 data Inputs = Inputs
   { policy :: !PolicyInput
   , fiscal :: !FiscalInput
   , disturbance :: !Disturbance
   , outlook :: !Outlook
+  , markets :: !Markets
   }
   deriving (Show, Eq, Generic)
   deriving anyclass (NFData)

@@ -12,6 +12,7 @@ module CentralBank.Web.Texts
   , Scene (..)
   , Offer (..)
   , Finish (..)
+  , Fancy (..)
   , readTexts
 
     -- * Texts with blanks
@@ -29,8 +30,9 @@ import Miso.JSON
 import Miso.String (MisoString, fromMisoString, ms)
 
 import CentralBank.Assignments (Assignment)
+import CentralBank.Bubble (Craze (..))
 import CentralBank.Countries (Country, Mandate)
-import CentralBank.Disturbance (IncidentKind)
+import CentralBank.Disturbance (IncidentKind (..))
 import CentralBank.Fiscal (Party)
 import CentralBank.Web.Model (Venture)
 
@@ -43,6 +45,10 @@ data Texts = Texts
   , incidents :: !(IncidentKind -> Card)
     -- ^ The name is also the headline.
   , headlines :: !(Headline -> Template)
+  , fads :: !(NonEmpty Fancy)
+    -- ^ What people can become excited about.
+  , crazes :: !(Craze -> NonEmpty Template)
+    -- ^ Headlines about that, by how far it has gone.
   , scenes :: !(Scene -> Card)
     -- ^ What the player is told in a meeting.
   , offers :: !(Offer -> Template)
@@ -55,6 +61,14 @@ data Texts = Texts
 
 data Card = Card{name, story :: !Template}
   deriving (Show, Eq)
+
+data Fancy = Fancy
+  { name :: !MisoString
+  , aliases, goods :: ![MisoString]
+    -- ^ Other names for it, and what is traded. Maybe none.
+  , own :: !(Craze -> [Template])
+    -- ^ Headlines that fit nothing else.
+  }
 
 data Headline
   = PaymentDecided
@@ -114,9 +128,18 @@ instance Key Mandate
 instance Key Country
 instance Key Assignment
 instance Key Party
-instance Key IncidentKind
 instance Key Offer
 instance Key Finish
+
+instance Key IncidentKind where
+  blanks = \case
+    Mania -> aboutFads
+    BubbleBurst -> aboutFads
+    _ -> []
+
+-- | What texts about a fad can mention.
+aboutFads :: [MisoString]
+aboutFads = ["name", "alias", "goods"]
 
 instance Key Headline where
   blanks = \case
@@ -168,6 +191,8 @@ instance FromJSON Texts where
           , "parties"
           , "incidents"
           , "headlines"
+          , "fads"
+          , "crazes"
           , "scenes"
           , "offers"
           , "endings"
@@ -188,13 +213,15 @@ instance FromJSON Texts where
     parties <- about "parties" card
     incidents <- about "incidents" card
     headlines <- about "headlines" template
+    things <- file .: "fads"
+    fads <- traverse fancy things >>= some "fads"
+    crazes <- file .: "crazes" >>= raves
     scenes <- about "scenes" card
     offers <- about "offers" template
     endings <- about "endings" card
     finales <- about "finales" template
     stories <- file .: "pastimes"
-    pastimes <-
-      maybe (failing "pastimes" "is empty") pure (NonEmpty.nonEmpty stories)
+    pastimes <- some "pastimes" stories
     pure Texts{..}
 
 -- | One entry for every constructor, and nothing else.
@@ -215,6 +242,66 @@ section title entry = withObject title $ \object' -> do
   where
     keys = [minBound .. maxBound] :: [k]
     key = ms . show
+
+some :: MisoString -> [a] -> Parser (NonEmpty a)
+some place = maybe (failing place "is empty") pure . NonEmpty.nonEmpty
+
+-- | Headlines that every fad can get. Those about its growth come in steps.
+raves :: Value -> Parser (Craze -> NonEmpty Template)
+raves = withObject "crazes" $ \object' -> do
+  onlyThese "crazes" ["trending", "began", "heating", "burst"] object'
+  let several key = do
+        input <- object' .: key
+        variants ("crazes." <> key) input >>= some ("crazes." <> key)
+  trending <- several "trending"
+  began <- several "began"
+  burst <- several "burst"
+  steps <- object' .: "heating"
+  heating <-
+    traverse
+      (\step -> variants "crazes.heating" step >>= some "crazes.heating")
+      steps
+      >>= some "crazes.heating"
+  pure $ \case
+    Trending -> trending
+    Began -> began
+    Overheated n ->
+      NonEmpty.toList heating !! max 0 (min (length heating) n - 1)
+    Burst -> burst
+
+fancy :: Value -> Parser Fancy
+fancy = withObject "fads" $ \object' -> do
+  name <- object' .: "name"
+  let place = "fads." <> name
+      known =
+        ["name", "aliases", "goods", "trending", "began", "heating", "burst"]
+      optional key = case Map.lookup key object' of
+        Nothing -> pure []
+        Just input -> variants (place <> "." <> key) input
+  case filter (`notElem` known) (Map.keys object') of
+    x : _ -> failing place ("has an unknown entry: " <> x)
+    [] -> pure ()
+  aliases <- object' .: "aliases"
+  goods <- object' .: "goods"
+  trending <- optional "trending"
+  began <- optional "began"
+  heating <- optional "heating"
+  burst <- optional "burst"
+  pure
+    Fancy
+      { name
+      , aliases
+      , goods
+      , own = \case
+          Trending -> trending
+          Began -> began
+          Overheated _ -> heating
+          Burst -> burst
+      }
+
+-- | A list of headlines about fads.
+variants :: MisoString -> Value -> Parser [Template]
+variants place input = parseJSON input >>= traverse (template aboutFads place)
 
 card :: [MisoString] -> MisoString -> Value -> Parser Card
 card allowed place = withObject place $ \object' -> do

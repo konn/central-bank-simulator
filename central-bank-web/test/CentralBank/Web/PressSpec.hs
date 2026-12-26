@@ -3,6 +3,7 @@ module CentralBank.Web.PressSpec (test_press) where
 import Test.Tasty (TestTree, testGroup)
 import Test.Tasty.HUnit (assertBool, assertFailure, testCase, (@?=))
 
+import CentralBank.Bubble (Craze (..), Fad (..))
 import CentralBank.Countries
 import CentralBank.Disturbance (IncidentKind (..), still)
 import CentralBank.Economy (Collapse (..), Regime (..), Upheaval (..))
@@ -53,6 +54,23 @@ test_press =
         lead (at 0.01 1.5) [empty] @?= Newsworthy empty
         isPastime (lead (at 0.1 1.5) [empty])
         isPastime (lead (at 0.01 1) [empty])
+    , testCase "a bubble stays on the front page while it grows, unless there is a crisis" $ do
+        calm <- quietReport
+        let rave t craze = News{time = t, event = Raving (Fad 1) craze}
+            at t alarm = calm{time = t, alarm} :: Report
+            alarmed = News{time = 0.5, event = AlarmRaised Warning}
+        lead (at 1.5 Quiet) [rave 1 Began] @?= Newsworthy (rave 1 Began)
+        lead (at 1.5 Warning) [rave 1 Began, alarmed] @?= Newsworthy alarmed
+        lead (at 3 Quiet) [rave 2 Burst, rave 1 Began] @?= Newsworthy (rave 2 Burst)
+        isPastime (lead (at 4 Quiet) [rave 2 Burst, rave 1 Began])
+    , testCase "a mere fad is soon forgotten, and never displaces a crisis" $ do
+        calm <- quietReport
+        let fad = News{time = 1, event = Raving (Fad 1) Trending}
+            alarmed = News{time = 0.5, event = AlarmRaised Warning}
+            at t alarm = calm{time = t, alarm} :: Report
+        lead (at 1.1 Quiet) [fad, alarmed] @?= Newsworthy fad
+        lead (at 1.1 Warning) [fad, alarmed] @?= Newsworthy alarmed
+        isPastime (lead (at 1.5 Quiet) [fad])
     , testCase "nothing displaces the end of a governor" $ do
         calm <- quietReport
         let alarmed = News{time = 3, event = AlarmRaised Emergency}

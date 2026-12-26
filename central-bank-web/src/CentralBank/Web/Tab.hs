@@ -16,6 +16,7 @@ import CentralBank.Web.Statistic
 data Tab
   = Activity
   | Money
+  | Assets
   | Abroad
   | People
   | Details
@@ -33,6 +34,7 @@ concern :: Double -> Report -> Tab -> Verdict
 concern lending x = \case
   Activity -> worst [Inflation, Unemployment]
   Money -> worst [FirmDebt, CapitalAdequacy]
+  Assets -> worst [SharePrices, LandPrices]
   Abroad -> worst [ExchangeRate, ForeignReserves]
   People -> case x.alarm of
     Quiet -> Normal
@@ -48,7 +50,7 @@ concern lending x = \case
       maximum
         ( Normal
             : [ f.verdict
-              | f <- findings x <> foreignFindings x
+              | f <- findings x <> foreignFindings x <> marketFindings x
               , f.statistic `elem` statistics
               ]
         )

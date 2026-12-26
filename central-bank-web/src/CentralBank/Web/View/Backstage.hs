@@ -4,6 +4,7 @@ module CentralBank.Web.View.Backstage (backstage) where
 import Data.List (partition)
 import Data.List.NonEmpty (NonEmpty (..))
 import Data.List.NonEmpty qualified as NonEmpty
+import Data.Maybe (isJust)
 import Miso (View, text)
 import Miso.Html.Element qualified as H
 import Miso.Html.Event qualified as HE
@@ -16,8 +17,10 @@ import CentralBank.Economy
 import CentralBank.Economy.Dynamics
   ( Flows (..)
   , Inputs (..)
+  , Markets (..)
   , Opinion (..)
   , Outlook (..)
+  , Quote (..)
   )
 import CentralBank.Economy.Params (Doctrine (..), Params (..), baseline, opened)
 import CentralBank.Fiscal (Authority (..), Temperament (..), moderate)
@@ -126,7 +129,41 @@ backstage texts c pointedAt h =
                  , atLeast = (-2, 6)
                  }
              ]
-         , section
+         ]
+      <> [ section
+             "流行とバブル"
+             "「実力」は、企業の利益や金利に見合う値段です。株価と地価がそこから離れるほど、弾けたときの落差が大きくなります。流行の大半は何も起こさずに終わりますが、平穏な時期に現れたものの一部はバブルの芽でした。弾ける確率は、長引くほど、利上げするほど上がります。"
+             (drawing (.time) actual)
+             ( [ Chart
+                   { title = name <> "指数"
+                   , unit = ""
+                   , series =
+                       [ line name (Just . (.price) . quote)
+                       , line "実力" (Just . (.worth) . quote)
+                       ]
+                   , reference = Nothing
+                   , atLeast = (60, 160)
+                   }
+               | (name, quote) <-
+                   [ ("株価", (.inputs.markets.shares))
+                   , ("地価", (.inputs.markets.land))
+                   ]
+               ]
+                 <> [ Chart
+                        { title = "バブルが1年以内に弾ける確率"
+                        , unit = "%"
+                        , series = [line "確率" burstRisk]
+                        , reference = Nothing
+                        , atLeast = (0, 100)
+                        }
+                    | any (isJust . (.inputs.markets.frenzy)) actual
+                    ]
+             )
+         ]
+      <> [ H.div_ [HP.class_ "table"] [fashions]
+         | not (null (fates (game h)))
+         ]
+      <> [ section
              "別の政策をとっていたら"
              "同じ国、同じ出来事で、政策だけを変えてやり直した結果です。「据え置き」は前任者のまま何も変えず、「教科書どおり」は予想インフレ率と失業率を見て金利を動かし、困った銀行には融資します。教科書どおりの総裁は正確な数字を見ているので、あなたより有利です。"
              (drawing (.at) compared)
@@ -195,6 +232,34 @@ backstage texts c pointedAt h =
         , reference = Nothing
         , atLeast
         }
+    fashions =
+      H.table_
+        []
+        [ H.thead_
+            []
+            [ H.tr_
+                []
+                [ H.th_ [] [text title]
+                | title <- ["話題になった時期", "流行したもの", "その正体"]
+                ]
+            ]
+        , H.tbody_
+            []
+            [ H.tr_
+                []
+                [ H.th_ [] [text (date t)]
+                , H.td_ [] [text (fadName texts (setup (game h)).seed fad)]
+                , H.td_ [] [text (fateWords fate')]
+                ]
+            | (t, fad, fate') <- fates (game h)
+            ]
+        ]
+    fateWords = \case
+      Harmless -> "ただの流行"
+      Brewing -> "バブルの芽。まだ膨らんでいない"
+      Withered -> "バブルの芽。景気が乱れて枯れた"
+      Growing began -> date began <> "からバブルが膨張中"
+      Bursted began ended -> date began <> "からバブルになり、" <> date ended <> "に崩壊"
     results =
       H.table_
         []

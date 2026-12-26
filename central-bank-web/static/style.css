@@ -211,6 +211,11 @@ legend { font-weight: 600; margin-bottom: 0.6rem; padding: 0; }
 .dial.changed output { color: var(--accent); }
 .dial input[type="range"] { width: 100%; margin: 0.25rem 0; }
 .dial small { display: block; line-height: 1.4; }
+/* Where nothing is done, under a slider that goes both ways. The thumb is 16px wide. */
+.zero:empty { display: none; }
+.zero { position: relative; height: 1.15rem; margin: -0.2rem 8px 0; }
+.zero span { position: absolute; transform: translateX(-50%); font-size: 0.72rem; line-height: 1; padding-top: 0.45rem; color: var(--ink-2); }
+.zero span::before { content: ""; position: absolute; top: 0; left: calc(50% - 1px); width: 2px; height: 0.4rem; background: var(--ink-2); }
 .expected { font-size: 0.8rem; color: var(--accent); display: flex; flex-wrap: wrap; gap: 0 0.7em; }
 .dial .pending { color: var(--accent); }
 .panel h3 { border-top: 1px solid var(--hairline); padding-top: 0.8rem; }

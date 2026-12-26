@@ -23,6 +23,7 @@ where
 import Control.DeepSeq (NFData)
 import GHC.Generics (Generic)
 
+import CentralBank.Bubble (Craze, Fad)
 import CentralBank.Disturbance (IncidentKind, SupplyShock, shortageAt)
 import CentralBank.Economy
 import CentralBank.Economy.Dynamics
@@ -60,6 +61,8 @@ data Report = Report
   , exchangeRate :: !Double
     -- ^ The price of foreign money, relative to its usual level.
   , currentAccount, foreignReserves, intervention :: !Double
+  , sharePrices, landPrices :: !Double
+    -- ^ Relative to the size of the economy. One is what they were when the records began.
   , workerIncomeShare, workerWealthShare :: !Double
     -- ^ What workers have of the net income and the wealth of all households.
   }
@@ -105,6 +108,8 @@ publish x =
     , currentAccount = x.flow.currentAccount / x.flow.nominalOutput
     , foreignReserves = x.state.foreignReserves / x.flow.nominalOutput
     , intervention = x.flow.intervening / x.flow.nominalOutput
+    , sharePrices = x.inputs.markets.shares.price
+    , landPrices = x.inputs.markets.land.price
     , workerIncomeShare =
         x.flow.workerNetIncome
           / (x.flow.workerNetIncome + x.flow.ownerNetIncome)
@@ -144,6 +149,8 @@ data Event
     ForeignReservesRanLow
   | AlarmRaised !Alarm
   | Happened !IncidentKind
+  | -- | People are excited about something. Whether that matters, nobody can tell yet.
+    Raving !Fad !Craze
   | GovernmentFormed !Party
   deriving (Show, Eq, Generic)
   deriving anyclass (NFData)

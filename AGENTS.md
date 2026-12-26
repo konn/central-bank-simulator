@@ -29,7 +29,8 @@ Package `central-bank-simulator`, the pure core, under `src/CentralBank`:
 - `Economy.State`, `Economy.Params`, `Economy.Dynamics`: the state vector and integrator, the coefficients (including `Doctrine`, how far people follow standard economics) and calibration, and the behavioural equations
 - `Economy`: the economy as an `MSF`, and the defeat conditions
 - `Fiscal`: who decides fiscal policy. Independent governments grant relief at random and can lose elections to other parties; a consolidated government obeys the player
-- `Bubble`: manias that grow in quiet times and burst at an unknown moment. Unlike other incidents they depend on the player
+- `Bubble`: fads, some of which grow into bubbles in quiet times and burst at an unknown moment. Unlike other incidents they depend on the player. The public must not learn which fad is the seed of a bubble (`Craze` is public, `Turn` is not)
+- `Markets`: the prices of shares and land, which mirror the economy and never affect it
 - `Foresight`: three forecasters with different beliefs, and how people divide their attention among them. They must never see future events
 - `Disturbance`, `Random`: supply shocks, fluctuations, incidents, and seeded random streams
 - `Simulation`: closes the loop between all of the above and the player's actions

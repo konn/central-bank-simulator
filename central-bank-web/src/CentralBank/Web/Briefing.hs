@@ -9,6 +9,7 @@ module CentralBank.Web.Briefing
   , Side (..)
   , findings
   , foreignFindings
+  , marketFindings
   , Advice (..)
   , advise
   , shortOfReserves
@@ -63,6 +64,13 @@ foreignFindings :: Report -> [Finding]
 foreignFindings x =
   [ judge x ExchangeRate 100 (30, 15) (15, 35)
   , judge x ForeignReserves 15 (100 * (0.15 - scarceReserves), 8) (never, never)
+  ]
+
+-- | Prices that only make sense if somebody else pays even more.
+marketFindings :: Report -> [Finding]
+marketFindings x =
+  [ judge x SharePrices 100 (never, 45) (50, 100)
+  , judge x LandPrices 100 (never, 25) (30, 70)
   ]
 
 never :: Double

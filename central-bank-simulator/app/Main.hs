@@ -51,8 +51,11 @@ main =
 data Run = Run{snapshots :: [Snapshot], ending :: Maybe (Double, Collapse)}
 
 run :: Scenario -> Strategy -> Double -> Run
-run scenario strategy years =
-  case play scenario (Seed 42) strategy years of
+run = runFrom (Seed 42)
+
+runFrom :: Seed -> Scenario -> Strategy -> Double -> Run
+runFrom seed scenario strategy years =
+  case play scenario seed strategy years of
     Left problem -> error ("invalid scenario: " <> show problem)
     Right outcomes ->
       Run
@@ -450,11 +453,21 @@ between lo hi u = lo + (hi - lo) * u
 -- | Sensible governance should win far more often than erratic governance.
 governance :: IO ()
 governance = do
-  tally "rule-based" [run (country i) ruleOfThumb 30 | i <- [1 .. 150]]
-  tally "erratic" [run (country i) (erratic i) 30 | i <- [1 .. 150]]
+  tally
+    "rule-based"
+    [ runFrom (Seed (fromIntegral i)) (country i) ruleOfThumb 30
+    | i <- [1 .. 150]
+    ]
+  tally
+    "erratic"
+    [ runFrom (Seed (fromIntegral i)) (country i) (erratic i) 30
+    | i <- [1 .. 150]
+    ]
   tally
     "rule-based, with trade"
-    [run (trading (country i)) ruleOfThumb 30 | i <- [1 .. 150]]
+    [ runFrom (Seed (fromIntegral i)) (trading (country i)) ruleOfThumb 30
+    | i <- [1 .. 150]
+    ]
   where
     country i =
       baselineScenario

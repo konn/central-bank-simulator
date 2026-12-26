@@ -14,6 +14,9 @@ module CentralBank.Hindsight
   , priceForces
   , Balances (..)
   , balances
+  , burstRisk
+  , Fate (..)
+  , fates
 
     -- * What if
   , Alternative (..)
@@ -24,11 +27,12 @@ where
 import Data.List.NonEmpty (NonEmpty (..))
 import Data.List.NonEmpty qualified as NonEmpty
 
+import CentralBank.Bubble (Fad, Stir (..), Turn (..), burstingRate)
 import CentralBank.Economy
 import CentralBank.Economy.Dynamics
 import CentralBank.Economy.Params (Params (..), normalWageShare)
 import CentralBank.Economy.State (State (..))
-import CentralBank.Game (Game, Setup (..), observations, setup)
+import CentralBank.Game (Game, Setup (..), observations, setup, stirs)
 import CentralBank.Report (Report)
 import CentralBank.Scenarios (ruleOfThumb)
 import CentralBank.Simulation
@@ -158,3 +162,40 @@ balances x =
     f = x.flow
     p = x.state.priceLevel
     share amount = amount / f.nominalOutput
+
+-- | The probability that a growing bubble bursts within a year, if nothing else changes.
+burstRisk :: Snapshot -> Maybe Double
+burstRisk x =
+  (\age -> 1 - exp (-(burstingRate age x))) <$> x.inputs.markets.frenzy
+
+-- | What a fad came to.
+data Fate
+  = -- | There never was more to it.
+    Harmless
+  | -- | It could have become a bubble, and still can.
+    Brewing
+  | -- | It could have become a bubble, but the times were too bad.
+    Withered
+  | -- | A bubble since the given time.
+    Growing !Double
+  | -- | A bubble from the first time to the second.
+    Bursted !Double !Double
+  deriving (Show, Eq)
+
+-- | All fads with the time at which the newspapers first wrote about them, newest first.
+fates :: Game -> [(Double, Fad, Fate)]
+fates g =
+  [ (t, x.fad, fate x)
+  | (t, x) <- stirs g
+  , x.turn `elem` [Passing, Sprouting]
+  ]
+  where
+    fate x
+      | x.turn == Passing = Harmless
+      | otherwise = case (at Swelling, at Bursting, at Withering) of
+          (Just began, Just ended, _) -> Bursted began ended
+          (Just began, _, _) -> Growing began
+          (_, _, Just _) -> Withered
+          _ -> Brewing
+      where
+        at turn = lookup turn [(y.turn, t) | (t, y) <- stirs g, y.fad == x.fad]
