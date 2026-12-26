@@ -755,8 +755,8 @@ standingWithPublic termed old now =
       | chance >= 1 = "いま任期が終われば、必ず再任を打診されます。"
       | otherwise = "いま任期が終わった場合、再任を打診される確率は" <> percent 0 chance <> "です。"
 
-{- | How much stability is left, and what took the rest. The marks are the levels at
-which the game stops and at which the regime falls.
+{- | How much stability is left, as a bar that is full at 100% and shrinks, and what
+took the rest. The marks are the levels at which the game stops and the regime falls.
 -}
 stabilityMonitor :: Regime -> Report -> NonEmpty Report -> View context props
 stabilityMonitor regime old reports =
@@ -775,35 +775,23 @@ stabilityMonitor regime old reports =
             [HP.class_ "legend"]
             [ H.li_
                 []
-                [ H.span_ [HP.class_ ("key " <> colour)] []
-                , term (Figure cause)
+                [ term (Figure cause)
                 , H.b_ [] [text (signed 0 (-(measure cause now)))]
                 ]
-            | (cause, colour) <- causes
+            | cause <- [UnrestOverBanks, UnrestOverPrices, UnrestOverJobs]
             ]
         , H.div_
             [HP.class_ "track", HP.role_ "presentation"]
-            [ H.div_
-                [HP.class_ colour, CSS.style_ [CSS.width (fixed 1 (100 * part / whole) <> "%")]]
-                []
-            | (part, colour) <- (level, "left") : [(measure cause now, colour) | (cause, colour) <- causes]
-            , part > 0.05
-            ]
+            [H.div_ [CSS.style_ [CSS.width (fixed 1 level <> "%")]] []]
         , H.div_
             [HP.class_ "scale"]
-            [H.small_ [] [text x] | x <- [end <> " 0%", "非常事態 40%", "警告 70%"]]
+            [H.small_ [] [text x] | x <- [end <> " 0%", "非常事態 40%", "警告 70%", "100%"]]
         ]
     , H.p_ [HP.class_ "outlook"] [text outlook]
     ]
   where
     now = NonEmpty.head reports
     level = measure Stability now
-    whole = level + sum [measure cause now | (cause, _) <- causes]
-    causes =
-      [ (UnrestOverBanks, "s1")
-      , (UnrestOverPrices, "s2")
-      , (UnrestOverJobs, "s3")
-      ]
     end = case regime of
       Overthrowable -> "体制崩壊"
       Unshakeable -> "限界"
