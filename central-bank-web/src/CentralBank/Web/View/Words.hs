@@ -180,18 +180,24 @@ occasionWords texts scenario seed t = \case
   Mistrusted _ -> scene Texts.DebtWarningMeeting []
   Prompted kind -> scene Texts.IncidentMeeting (about (texts.incidents kind))
   Gripped fad Settled ->
-    scene Texts.SoftLandingMeeting (fadWords texts seed fad Settled)
+    excited fad Settled (texts.scenes Texts.SoftLandingMeeting)
   Gripped fad craze ->
-    let x = texts.incidents (if craze == Burst then BubbleBurst else Mania)
-        words' = fill (fadWords texts seed fad craze)
-     in scene
-          Texts.IncidentMeeting
-          [("name", words' x.name), ("story", words' x.story)]
+    let (name, story) =
+          excited fad craze $
+            texts.incidents (if craze == Burst then BubbleBurst else Mania)
+     in scene Texts.IncidentMeeting [("name", name), ("story", story)]
   Reformed party -> scene Texts.ReformMeeting (about (texts.parties party))
   where
     scene what values =
       let words' = texts.scenes what
-       in (fill values words'.name, fill values words'.story)
+       in ( fill values (NonEmpty.head words'.name)
+          , fill values (NonEmpty.head words'.story)
+          )
+    -- Every bubble is told in words of its own.
+    excited fad craze x =
+      let choose = fill (fadWords texts seed fad craze) . pick
+          pick xs = variant xs seed fad craze
+       in (choose x.name, choose x.story)
     about x = [("name", nameOf x), ("story", storyOf x)]
 
 headline :: Texts -> Seed -> Event -> MisoString
@@ -335,9 +341,10 @@ finish mandate = \case
     BrokenDown DebtRepudiated -> Texts.DebtRepudiated
     BrokenDown Ungovernable -> Texts.Ungovernable
 
+-- | For cards that have only one wording.
 nameOf, storyOf :: Card -> MisoString
-nameOf x = plain x.name
-storyOf x = plain x.story
+nameOf x = plain (NonEmpty.head x.name)
+storyOf x = plain (NonEmpty.head x.story)
 
 alarmName :: Alarm -> MisoString
 alarmName = \case

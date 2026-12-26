@@ -1,6 +1,6 @@
 module CentralBank.Web.TextsSpec (test_texts) where
 
-import Data.Aeson (Value (..), encode)
+import Data.Aeson (Value (..), encode, object, (.=))
 import Data.Aeson.Key (Key)
 import Data.Aeson.KeyMap qualified as KeyMap
 import Data.Foldable (for_)
@@ -79,6 +79,19 @@ test_texts =
         for_ [0 .. 60] $ \seed -> for_ [0 .. 7] $ \fad -> do
           let course = [headline texts (Seed seed) (Raving (Fad fad) (Overheated n)) | n <- [1 .. 9]]
           length (nub course) @?= length course
+    , testCase "the meetings about bubbles are told in several ways" $ do
+        texts <- shipped >>= accepted
+        let calm = assign minBound CentralBankOnly (Seed 1)
+            told craze =
+              [occasionWords texts calm (Seed n) 1 (Gripped (Fad 0) craze) | n <- [0 .. 199]]
+        for_ [Began, Burst, Settled] $ \craze -> do
+          assertBool (show craze) (length (nub (map fst (told craze))) > length texts.fads)
+          assertBool (show craze) (length (nub (map snd (told craze))) > 2)
+    , testCase "several wordings where only one can be used are reported"
+        $ rejected "parties.Builders.name can have only one wording"
+        $ within "parties"
+        $ KeyMap.insert "Builders"
+        $ object ["name" .= ["a", "b" :: String], "story" .= ("c" :: String)]
     , testCase "an entry that is missing is reported"
         $ rejected "parties lacks an entry: Builders"
         $ within "parties" (KeyMap.delete "Builders")

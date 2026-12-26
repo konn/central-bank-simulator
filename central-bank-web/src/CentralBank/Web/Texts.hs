@@ -59,7 +59,8 @@ data Texts = Texts
     -- ^ Light news for quiet times.
   }
 
-data Card = Card{name, story :: !Template}
+-- | Most have one name and one story. Those that are 'varied' may have several.
+data Card = Card{name, story :: !(NonEmpty Template)}
   deriving (Show, Eq)
 
 data Fancy = Fancy
@@ -129,6 +130,10 @@ class (Show k, Enum k, Bounded k) => Key k where
   blanks :: k -> [MisoString]
   blanks _ = []
 
+  -- | Whether its card may list several names and stories, to choose from.
+  varied :: k -> Bool
+  varied _ = False
+
 instance Key Venture
 instance Key Mandate
 instance Key Country
@@ -142,6 +147,7 @@ instance Key IncidentKind where
     Mania -> aboutFads
     BubbleBurst -> aboutFads
     _ -> []
+  varied = (`elem` [Mania, BubbleBurst])
 
 -- | What texts about a fad can mention.
 aboutFads :: [MisoString]
@@ -163,6 +169,7 @@ instance Key Scene where
     SoftLandingMeeting -> aboutFads
     ReformMeeting -> ["name", "story"]
     _ -> []
+  varied = (== SoftLandingMeeting)
 
 newtype Template = Template [Piece]
   deriving (Show, Eq)
@@ -210,7 +217,7 @@ instance FromJSON Texts where
     let about
           :: Key k
           => MisoString
-          -> ([MisoString] -> MisoString -> Value -> Parser a)
+          -> (k -> MisoString -> Value -> Parser a)
           -> Parser (k -> a)
         about title entry = file .: title >>= section title entry
     ventures <- about "ventures" card
@@ -219,14 +226,14 @@ instance FromJSON Texts where
     assignments <- about "assignments" card
     parties <- about "parties" card
     incidents <- about "incidents" card
-    headlines <- about "headlines" template
+    headlines <- about "headlines" (template . blanks)
     things <- file .: "fads"
     fads <- traverse fancy things >>= some "fads"
     crazes <- file .: "crazes" >>= raves
     scenes <- about "scenes" card
-    offers <- about "offers" template
+    offers <- about "offers" (template . blanks)
     endings <- about "endings" card
-    finales <- about "finales" template
+    finales <- about "finales" (template . blanks)
     stories <- file .: "pastimes"
     pastimes <- some "pastimes" stories
     pure Texts{..}
@@ -236,14 +243,14 @@ section
   :: forall k a
    . Key k
   => MisoString
-  -> ([MisoString] -> MisoString -> Value -> Parser a)
+  -> (k -> MisoString -> Value -> Parser a)
   -> Value
   -> Parser (k -> a)
 section title entry = withObject title $ \object' -> do
   onlyThese title (map key keys) object'
   entries <-
     traverse
-      (\k -> object' .: key k >>= entry (blanks k) (title <> "." <> key k))
+      (\k -> object' .: key k >>= entry k (title <> "." <> key k))
       keys
   pure (\k -> entries !! (fromEnum k - fromEnum (minBound :: k)))
   where
@@ -326,12 +333,18 @@ fancy = withObject "fads" $ \object' -> do
 variants :: MisoString -> Value -> Parser [Template]
 variants place input = parseJSON input >>= traverse (template aboutFads place)
 
-card :: [MisoString] -> MisoString -> Value -> Parser Card
-card allowed place = withObject place $ \object' -> do
+card :: Key k => k -> MisoString -> Value -> Parser Card
+card k place = withObject place $ \object' -> do
   onlyThese place ["name", "story"] object'
-  Card
-    <$> (object' .: "name" >>= template allowed (place <> ".name"))
-    <*> (object' .: "story" >>= template allowed (place <> ".story"))
+  let words' key = object' .: key >>= wordings (place <> "." <> key)
+  Card <$> words' "name" <*> words' "story"
+  where
+    wordings at = \case
+      Array several
+        | varied k ->
+            traverse (template (blanks k) at) several >>= some at
+        | otherwise -> failing at "can have only one wording"
+      single -> pure <$> template (blanks k) at single
 
 template :: [MisoString] -> MisoString -> Value -> Parser Template
 template allowed place = withText place $ \input ->
