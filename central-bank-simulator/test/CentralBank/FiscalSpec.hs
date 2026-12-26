@@ -39,17 +39,18 @@ test_fiscal =
         let settled authority = map (.spendingShare) (decisions authority 1 silent)
         check "same" (settled (PersuadableGovernment moderate) == settled (IndependentGovernment moderate))
     , testCase "it meets a request partly, slowly, and not at all without trust" $ do
-        let asking = Appeal{askedSpending = Just 0.23, askedTaxes = Just (usual.taxRate - 0.02), askedBankSupport = Nothing}
+        let asking = Appeal{askedSpending = Just 0.23, askedTaxes = Just (usual.taxRate - 0.02), askedBankSupport = Nothing, pledging = False}
             course level = map fst (govern 0 (PersuadableGovernment moderate{generosity = 0}) 1 [x{flow = x.flow{trust = level}} :: Snapshot | x <- calmYears] asking)
             trusted = course 0.8
+            persuaded = persuasion unattached 0.8
             granted = [(x.spendingShare - 0.2) / 0.03 | x <- trusted]
-        assertBool "partly" (abs (last granted - persuasion 0.8) < 1e-6 && persuasion 0.8 < 1)
-        assertBool "slowly" (and (zipWith (<=) granted (drop 1 granted)) && granted !! 24 < 0.8 * persuasion 0.8)
+        assertBool "partly" (abs (last granted - persuaded) < 1e-6 && persuaded < 1)
+        assertBool "slowly" (and (zipWith (<=) granted (drop 1 granted)) && granted !! 24 < 0.8 * persuaded)
         assertBool "never beyond the level asked for" (all ((<= 0.23) . (.spendingShare)) trusted)
         assertBool "taxes, too" ((last trusted).taxRate < usual.taxRate - 0.01)
         assertBool "not without trust" (all ((< 1e-12) . abs . subtract 0.2 . (.spendingShare)) (course 0.3))
     , testCase "asking for what the government does anyway changes nothing" $ do
-        let same = Appeal{askedSpending = Just 0.2, askedTaxes = Just usual.taxRate, askedBankSupport = Just 1}
+        let same = Appeal{askedSpending = Just 0.2, askedTaxes = Just usual.taxRate, askedBankSupport = Just 1, pledging = False}
             course appeal = decisions (PersuadableGovernment moderate{generosity = 0}) 1 appeal
         course same @?= course silent
     , testProperty "relief is never certain" $ do
@@ -105,10 +106,10 @@ test_fiscal =
       case calibrate baseline of
         Left problem -> error (show problem)
         Right cal ->
-          runIdentity $
+          map (\(decision, party, _) -> (decision, party)) . runIdentity $
             embed
               (fiscal authority turnover 0 cal (streams (Seed seed)))
-              [ (seen, wishes, appeal)
+              [ (seen, wishes, appeal, unattached)
               | (seen, _) <- zip (Nothing : map Just years) years
               ]
     -- Moments at which the budget became more expensive.

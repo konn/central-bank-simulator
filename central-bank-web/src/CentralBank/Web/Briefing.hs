@@ -28,6 +28,7 @@ where
 import Data.List.NonEmpty (NonEmpty (..))
 import Data.List.NonEmpty qualified as NonEmpty
 
+import CentralBank.Council (bookRate)
 import CentralBank.Economy (stepsPerYear)
 import CentralBank.Economy.Dynamics (cripplingShortage)
 import CentralBank.Report (Alarm (..), Report (..), scarceReserves)
@@ -203,14 +204,20 @@ decisions in force.
 advise :: [Dial] -> Action -> Report -> Advice
 advise dials action x
   | heat >= 1 && slack >= 1.5 = Torn
+  -- The rate is already where a textbook wants it, or beyond.
+  | pressure > 0.75 && distance > 1 = Wait
   | pressure > 0.75 = if fragile then TightenGently else Tighten
   | pressure < -0.75 =
-      if reading PolicyRate action <= 0.25 then EaseOtherwise remedies else Ease
+      if reading PolicyRate action <= 0.25
+        then EaseOtherwise remedies
+        else if distance < -1 then Wait else Ease
   | otherwise = Wait
   where
     heat = measure Inflation x - 2
     slack = measure Unemployment x - 5
     pressure = heat - 0.5 * slack
+    distance =
+      reading PolicyRate action - 100 * bookRate x.inflation x.unemployment
     remedies =
       filter
         (\dial -> dial `elem` dials && useful dial)

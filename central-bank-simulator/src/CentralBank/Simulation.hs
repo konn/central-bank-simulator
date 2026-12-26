@@ -16,12 +16,13 @@ module CentralBank.Simulation
   , rateSchedule
   , World (..)
   , simulate
+  , negotiate
   , incidentsOf
   , play
   )
 where
 
-import Control.Arrow (returnA)
+import Control.Arrow (arr, returnA, (>>>))
 import Control.DeepSeq (NFData)
 import Data.Functor.Identity (Identity (..))
 import Data.MonadicStreamFunction (MSF, embed, feedback, mealy)
@@ -100,6 +101,8 @@ data World = World
     -- ^ 'Nothing' if the player is the government.
   , stirs :: ![Stir]
     -- ^ What became of fads and bubbles at this instant.
+  , favours :: !Double
+    -- ^ How much the government does because the governor asked for it.
   }
   deriving (Show, Eq, Generic)
   deriving anyclass (NFData)
@@ -110,7 +113,14 @@ A scenario, a seed, and a sequence of actions determine the run completely.
 -}
 simulate
   :: Scenario -> Seed -> Either CalibrationError (MSF Identity Action World)
-simulate scenario seed = game scenario seed <$> calibrate scenario.params
+simulate scenario seed = (arr (,unattached) >>>) <$> negotiate scenario seed
+
+-- | The same, if the relations between governor and government matter.
+negotiate
+  :: Scenario
+  -> Seed
+  -> Either CalibrationError (MSF Identity (Action, Rapport) World)
+negotiate scenario seed = game scenario seed <$> calibrate scenario.params
 
 {- | Everything that will happen in a run, in chronological order. May be endless.
 Bubbles are not among it, because they depend on the player.
@@ -133,10 +143,14 @@ incidentsOf scenario seed = merge scenario.incidents surprises
       | otherwise = y : merge (x : xs) ys
     merge xs ys = xs <> ys
 
-game :: Scenario -> Seed -> Calibration -> MSF Identity Action World
-game scenario seed cal = feedback Nothing $ proc (action, seen) -> do
+game
+  :: Scenario
+  -> Seed
+  -> Calibration
+  -> MSF Identity (Action, Rapport) World
+game scenario seed cal = feedback Nothing $ proc ((action, rapport), seen) -> do
   now <- clock first -< ()
-  (decided, rulers) <-
+  (decided, rulers, favours) <-
     fiscal
       scenario.authority
       scenario.volatility.politicalTurnover
@@ -144,7 +158,7 @@ game scenario seed cal = feedback Nothing $ proc (action, seen) -> do
       cal
       gens
       -<
-        (seen, action.wishes, action.appeal)
+        (seen, action.wishes, action.appeal, rapport)
   bubbly <- bubble timeStep scenario.volatility gens -< (now, seen)
   outlook <- foresee scenario.params gens.beliefStream -< seen
   usual <-
@@ -169,10 +183,13 @@ game scenario seed cal = feedback Nothing $ proc (action, seen) -> do
           , disturbance = together usual bubbly.effect
           , outlook
           , markets
+          , independence = rapport.repute
           }
   returnA
     -<
-      (World{outcome, rulers, stirs = bubbly.stirs}, Just (latest outcome))
+      ( World{outcome, rulers, stirs = bubbly.stirs, favours}
+      , Just (latest outcome)
+      )
   where
     first = -scenario.priorYears * stepsPerYear
     gens = streams seed
@@ -226,7 +243,7 @@ play scenario seed strategy years = do
   cal <- calibrate scenario.params
   let loop = feedback Nothing $ proc ((), seen) -> do
         now <- clock (-scenario.priorYears * stepsPerYear) -< ()
-        world <- game scenario seed cal -< strategy cal now seen
+        world <- game scenario seed cal -< (strategy cal now seen, unattached)
         returnA -< (world.outcome, Just (latest world.outcome))
       ticks = round (years * fromIntegral stepsPerYear) + 1
   pure (untilCollapse (runIdentity (embed loop (replicate ticks ()))))

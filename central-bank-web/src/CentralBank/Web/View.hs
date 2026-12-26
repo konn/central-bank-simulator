@@ -17,6 +17,7 @@ import Text.Read (readMaybe)
 
 import CentralBank.Assessment
 import CentralBank.Assignments
+import CentralBank.Council hiding (demandOf)
 import CentralBank.Countries hiding (trading)
 import CentralBank.Economy (Regime (..), stepsPerYear)
 import CentralBank.Economy.Dynamics
@@ -26,7 +27,13 @@ import CentralBank.Economy.Dynamics
   , priceWeight
   )
 import CentralBank.Economy.Params (leaning)
-import CentralBank.Fiscal (Party, persuasion)
+import CentralBank.Fiscal
+  ( Appeal (..)
+  , Party
+  , Rapport (..)
+  , persuasion
+  , unattached
+  )
 import CentralBank.Game
 import CentralBank.Random (Seed (..))
 import CentralBank.Replay (Change (..), Course (..))
@@ -92,7 +99,8 @@ choosing texts archive c failed =
              )
          , H.fieldset_
              [HP.class_ "countries"]
-             ( H.legend_ [] [text "あなたの権限"]
+             ( H.legend_ [] [text "中央銀行の独立性"]
+                 : H.p_ [HP.class_ "hint"] [text "独立性が下がるほど、財政にも手が届くようになります。"]
                  : [ card "mandate" (mandateName texts m) (mandateStory texts m) (m == c.mandate) (ChooseMandate m)
                    | m <- [minBound .. maxBound]
                    ]
@@ -170,19 +178,26 @@ choosing texts archive c failed =
           c.trading
           "外国と貿易する(為替レートが動き、為替介入ができる)"
           (ChooseTrading (not c.trading))
-      , toggle
-          (c.tenured == Terms)
-          ("任期を" <> ms yearsPerTerm <> "年とし、信頼が低いと再任されない")
-          (ChooseTenure (if c.tenured == Terms then Endless else Terms))
-      , toggle
-          (c.surveying == Surveyed)
-          "統計は遅れて公表され、誤差があり、後から改定される"
-          (ChoosePrecision (if c.surveying == Surveyed then Exact else Surveyed))
-      , toggle
-          (c.regime == Overthrowable)
-          "社会の安定度が0%になったら、体制が崩壊して終わる"
-          (ChooseRegime (if c.regime == Overthrowable then Unshakeable else Overthrowable))
       ]
+        <> [ toggle
+               c.pressing
+               "政府も中央銀行に要求してくる(断ると、再任や要望に響く)"
+               (ChoosePressing (not c.pressing))
+           | c.mandate == CentralBankWithInfluence
+           ]
+        <> [ toggle
+               (c.tenured == Terms)
+               ("任期を" <> ms yearsPerTerm <> "年とし、信頼が低いと再任されない")
+               (ChooseTenure (if c.tenured == Terms then Endless else Terms))
+           , toggle
+               (c.surveying == Surveyed)
+               "統計は遅れて公表され、誤差があり、後から改定される"
+               (ChoosePrecision (if c.surveying == Surveyed then Exact else Surveyed))
+           , toggle
+               (c.regime == Overthrowable)
+               "社会の安定度が0%になったら、体制が崩壊して終わる"
+               (ChooseRegime (if c.regime == Overthrowable then Unshakeable else Overthrowable))
+           ]
 
 -- | The games that the browser keeps.
 records :: Texts -> [Entry] -> View context props
@@ -333,7 +348,12 @@ reviewing texts r =
     inOffice = since 0 r.details.reports
     decided =
       [ (fromIntegral t / fromIntegral stepsPerYear, change)
-      | (t, change) <- r.details.course.decisions
+      | (t, everything) <- r.details.course.decisions
+        -- A promise is over by the next decision, which is not worth a word.
+      , let change =
+              filter
+                (\x -> not (x.setting == "pledging" && x.level == Just 0))
+                everything
       , not (null change)
       ]
     lending =
@@ -451,9 +471,11 @@ guide texts c =
           []
           [ H.h2_ [] [text "任期と再任"]
           , H.p_ [] [text ("任期は" <> ms yearsPerTerm <> "年です。終わりが来ると、総裁への信頼が高いほど高い確率で再任を打診され、続投するか退任するかを選べます。信頼が80点以上なら必ず打診されます。非常事態の間は打診されません。")]
+          , H.p_ [] [text "中央銀行の独立性を守るため、任期の途中で解任されることはありません。自分から辞任することは、いつでもできます。"]
           , H.p_ [] [text "任期のないゲームも、始める前に選べます。"]
           ]
       ]
+      <> council
       <> politics
       <> [ H.section_
              []
@@ -484,6 +506,22 @@ guide texts c =
          ]
   where
     mandate = c.mandate
+    council =
+      [ H.section_
+          []
+          [ H.h2_ [] [text "政府・中銀連絡会議"]
+          , H.p_ [] [text "「連絡会議」では、財政について政府に要望を出せます。その代わりに政府も、年に1度の予算編成の前と、政権交代の直後に、金利などについて要求してくることがあります。"]
+          , H.ul_
+              []
+              [ H.li_ [] [text "従う義務はありません。応じると政府への「貸し」ができ、要望が通りやすく、再任されやすくなります。断るとその逆です。総裁への信頼が厚いほど、断っても関係は悪くなりにくく、信頼が80点以上なら政府も再任を止められません。"]
+              , H.li_ [] [text "要望をたくさん聞いてもらうと、そのぶん「借り」が増えていきます。"]
+              , H.li_ [] [text "経済の状況に逆らう要求に応じると、「政府の言いなりだ」と見られ、独立性の評判が下がります。先を読んで動く人が多い国ほど、物価が目標に戻りにくくなります。"]
+              , H.li_ [] [text "応じると約束して、代わりに要望を通してもらう取引もできます。約束を破ると、関係も評判も大きく損ない、その政権とは二度と取引できません。"]
+              , H.li_ [] [text "応じたかどうかは、期限までの期間の後半の平均で判断されます。最後だけ合わせても効きません。"]
+              ]
+          ]
+      | mandate == CentralBankWithInfluence
+      ]
     politics = case mandate of
       WholeGovernment -> []
       _ ->
@@ -576,7 +614,7 @@ playing texts audible c s =
             [ briefing (trades c) c.mandate s
             , H.div_
                 [HP.class_ "public"]
-                [ standingWithPublic (isJust (currentTerm s.game) && not (isOver s.game)) (reference s) now
+                [ standingWithPublic (isJust (currentTerm s.game) && not (isOver s.game)) s.game (reference s) now
                 , stabilityMonitor ((setup s.game).scenario.regime) (reference s) reports
                 ]
             , evidence
@@ -672,9 +710,11 @@ panel texts c s = case phase s.game of
               (setup s.game).scenario
               (setup s.game).seed
               now.time
+              governing
               occasion
        in [H.h2_ [] [text title], H.p_ [] [text story]]
     )
+      <> demanded
       <> dials True
       <> [ act $
              H.button_
@@ -683,14 +723,17 @@ panel texts c s = case phase s.game of
          ]
       <> pace
       <> government
+      <> leaving
   Underway ->
     [ H.h2_ [] [text "政策を実施中"]
     , H.p_ [] [text ("次の定例会合まで、あと" <> weeks <> "週")]
     ]
+      <> demanded
       <> dials False
       <> [act (H.button_ [HE.onClick CallMeeting] [text "時間を止めて臨時会合を開く"])]
       <> pace
       <> government
+      <> leaving
   Reappointed _ ->
     [ H.h2_ [] [text (maybe "任期満了" (\n -> "第" <> ms n <> "期の任期が満了") (currentTerm s.game))]
     , H.p_ [] [text (offerStory texts c.mandate <> "この任期の成績は次のとおりです。")]
@@ -702,7 +745,7 @@ panel texts c s = case phase s.game of
     ]
   Over why ->
     [ H.article_
-        [HP.classList_ [("downfall", True), ("farewell", why == Retired)]]
+        [HP.classList_ [("downfall", True), ("farewell", why `elem` [Retired, Resigned])]]
         [ H.p_ [HP.class_ "edition"] [text ("号外 " <> date now.time)]
         , H.h2_ [] [text (endingTitle texts c.mandate why)]
         , H.p_ [] [text (endingStory texts c.mandate why)]
@@ -739,6 +782,24 @@ panel texts c s = case phase s.game of
             )
             :: Int
         )
+    -- What the government wants from the central bank.
+    demanded =
+      [ demandOf' texts s fresh d
+      | Just d <- [relations s.game >>= (.demand)]
+      , let fresh = isJust (freshDemand s.game)
+      ]
+    leaving =
+      H.h3_ [] [text "進退"]
+        : if s.doubting
+          then
+            [ H.p_ [HP.role_ "alert"] [text "辞任すると、この回はここで終わります。取り消せません。"]
+            , H.div_
+                [HP.class_ "choices"]
+                [ H.button_ [HE.onClick Resign] [text "辞任する"]
+                , H.button_ [HE.onClick (Doubt False)] [text "思いとどまる"]
+                ]
+            ]
+          else [H.button_ [HE.onClick (Doubt True)] [text "総裁を辞任する"]]
     pace =
       [ H.h3_ [] [text "時間の進み方"]
       , switch
@@ -764,7 +825,7 @@ panel texts c s = case phase s.game of
                then []
                else
                  [ H.h3_ [] [text "政府への要望"]
-                 , H.p_ [HP.class_ "hint"] [text ("到達してほしい水準を伝えます。一度伝えれば、取り下げるまで有効です。いまの信頼なら、政府は自分の考えとの差の" <> percent 0 (persuasion now.trust) <> "を、半年ほどかけて埋めます。")]
+                 , H.p_ [HP.class_ "hint"] [text ("到達してほしい水準を伝えます。一度伝えれば、取り下げるまで有効です。いまの信頼なら、政府は自分の考えとの差の" <> percent 0 (persuasion (prospective s) now.trust) <> "を、半年ほどかけて埋めます。")]
                  ]
                    <> map (request open) requests
            )
@@ -930,6 +991,93 @@ panel texts c s = case phase s.game of
         before = reading dial (standing s.game)
         after = reading dial s.draft
 
+-- | The relations as they will be if the player decides like this.
+prospective :: Session -> Rapport
+prospective s =
+  between
+    { pledged = between.pledged || (bargainOffered s && s.draft.appeal.pledging)
+    }
+  where
+    between = rapport s.game
+
+{- | A demand of the government: all about it when it has just been made, and a reminder with
+the progress after that.
+-}
+demandOf' :: Texts -> Session -> Bool -> Demand -> View context props
+demandOf' texts s fresh d =
+  H.section_
+    [HP.class_ "council"]
+    $ if fresh
+      then
+        [ H.h3_ [] [text ("要求: " <> claimName texts d.claim)]
+        , H.blockquote_ [] [text ("「" <> claimStory texts d <> "」")]
+        , H.p_ [] [text ("期限は" <> deadline <> "の会議です。" <> halfway <> "からの平均で、応じたかどうかが決まります。")]
+        , H.p_ [] [text warning]
+        , progress
+        ]
+          <> bargain
+      else
+        [ H.p_
+            []
+            [ H.b_ [] [text ("政府の要求: " <> claimName texts d.claim)]
+            , text ("(" <> shownAs d.level <> "、期限は" <> deadline <> ")")
+            ]
+        , progress
+        ]
+          <> [H.p_ [] [text "応じると約束しています。破ると、関係と評判を大きく損ないます。"] | d.promised]
+  where
+    now = latestReport s.game
+    shownAs = dialValue (dialOf d.claim) . (100 *)
+    deadline = date (yearsOf d.due)
+    halfway = date (yearsOf ((d.since + d.due) `div` 2))
+    yearsOf ticks = fromIntegral ticks / fromIntegral stepsPerYear
+    book = bookRate now.inflation now.unemployment
+    gap = excess d.claim book (obeying d s.draft.policy)
+    warning
+      | d.claim `elem` [LooserBanks, StricterBanks, LeanerReserves] =
+          "事務局: 銀行についての要求なので、応じても独立性の評判には響きません。"
+      | gap <= 0.0025 =
+          standard <> "応じても、独立性の評判は傷つきません。"
+      | gap < 0.01 =
+          standard <> "応じると、独立性の評判が少し下がります。"
+      | otherwise =
+          standard <> "応じると言いなりと見られ、独立性の評判が大きく下がります。"
+    standard =
+      "事務局: いまの物価と失業から見た金利の目安は、" <> percent 1 book <> "です。"
+    met = compliance d (settingOf d.claim s.draft.policy)
+    progress =
+      H.div_
+        [HP.class_ "progress"]
+        [ H.small_ [] [text ("いまの設定での達成度 " <> percent 0 met)]
+        , H.div_
+            [HP.class_ "track", HP.role_ "presentation"]
+            [H.div_ [CSS.style_ [CSS.width (fixed 0 (100 * met) <> "%")]] []]
+        ]
+    bargain
+      | bargainOffered s =
+          [ H.h4_ [] [text "取引"]
+          , H.p_
+              []
+              [ text
+                  ( "応じると約束すれば、期限までは要望の通る割合が"
+                      <> percent 0 (chance False)
+                      <> "から"
+                      <> percent 0 (chance True)
+                      <> "に上がり、弱った銀行への公的資金も急がれます。半分も応じなければ、約束を破ったことになります。"
+                  )
+              ]
+          , switch
+              "約束"
+              [ ("約束しない", "", not s.draft.appeal.pledging, Pledge False)
+              , ("約束する", "", s.draft.appeal.pledging, Pledge True)
+              ]
+          ]
+      | maybe False (.spurned) (relations s.game) =
+          [H.p_ [] [text "前に約束を破られたため、この政権は取引に応じません。"]]
+      | otherwise =
+          [H.p_ [] [text "政府への要望が今と1ポイント以上離れているか、銀行が弱っていれば、引き換えに取引を持ちかけられます。"]]
+    chance pledged = persuasion (rapport s.game){pledged} now.trust
+
 -- | How a period in office went.
 achievements :: Record -> View context props
 achievements r =
@@ -1069,8 +1217,8 @@ difference statistic old new =
   "(" <> signed 1 (measure statistic new - measure statistic old) <> ")"
 
 -- | The trust in the governor, as points in the three fields that make it up.
-standingWithPublic :: Bool -> Report -> Report -> View context props
-standingWithPublic termed old now =
+standingWithPublic :: Bool -> Game -> Report -> Report -> View context props
+standingWithPublic termed g old now =
   H.section_
     [HP.class_ "trust"]
     $ [ H.h3_
@@ -1103,17 +1251,44 @@ standingWithPublic termed old now =
       <> [ H.p_ [HP.class_ "renewal"] [text renewal]
          | termed
          ]
+      <> [ H.dl_
+             [HP.class_ "relations"]
+             [ H.div_
+                 [HP.title_ hint]
+                 [H.dt_ [] [text name], H.dd_ [] [text value]]
+             | (name, value, hint) <-
+                 [ ("政府との貸し借り", debtOfHonour r.favour, "要求に応じると貸しが増え、要望を聞いてもらうと借りが増えます。放っておくと、少しずつ忘れられます。要望の通りやすさと再任に響きます。")
+                 , ("独立性の評判", percent 0 r.independence, "経済の状況に逆らって政府に従うと下がり、数年かけて戻ります。低いと、物価の目標が信じられにくくなります。")
+                 , ("内閣支持率", percent 0 (popularity g), "支持の厚い政府ほど、要求を断ったときも応じたときも、関係が大きく動きます。")
+                 ]
+             ]
+         | Just r <- [relations g]
+         ]
   where
     fields =
       [ (TrustInPrices, priceWeight)
       , (TrustInJobs, jobWeight)
       , (TrustInFinance, financeWeight)
       ]
-    chance = renewalChance now
+    chance = renewalChance (rapport g) now
+    swayed = chance - renewalChance unattached now
     renewal
       | now.alarm == Emergency = "非常事態の間に任期が終わると、再任されません。"
       | chance >= 1 = "いま任期が終われば、必ず再任を打診されます。"
-      | otherwise = "いま任期が終わった場合、再任を打診される確率は" <> percent 0 chance <> "です。"
+      | otherwise =
+          "いま任期が終わった場合、再任を打診される確率は" <> percent 0 chance <> "です" <> sway <> "。"
+
+    sway
+      | abs swayed < 0.005 = ""
+      | otherwise =
+          "(うち政府との関係が" <> signed 0 (100 * swayed) <> "ポイント)"
+
+-- | What the government owes the governor, in points.
+debtOfHonour :: Double -> MisoString
+debtOfHonour x
+  | fixed 0 (100 * x) == "0" = "なし"
+  | x > 0 = "貸し " <> fixed 0 (100 * x)
+  | otherwise = "借り " <> fixed 0 (-(100 * x))
 
 {- | How much stability is left, as a bar that is full at 100% and shrinks, and what
 took the rest. The marks are the levels at which the game stops and the regime falls.
@@ -1147,7 +1322,7 @@ stabilityMonitor regime old reports =
             [HP.class_ "scale"]
             [H.small_ [] [text x] | x <- [end <> " 0%", "非常事態 40%", "警告 70%", "100%"]]
         ]
-    , H.p_ [HP.class_ "outlook"] [text outlook]
+    , H.p_ [HP.class_ "outlook"] [text prospect]
     ]
   where
     now = NonEmpty.head reports
@@ -1155,7 +1330,7 @@ stabilityMonitor regime old reports =
     end = case regime of
       Overthrowable -> "体制崩壊"
       Unshakeable -> "限界"
-    outlook = case stirring reports of
+    prospect = case stirring reports of
       ([], _)
         | level > 99.5 -> "貸し渋り、10%を超える物価の変動、15%を超える失業で下がります。"
         | otherwise -> "危機のない状態が続けば、数年かけて戻っていきます。"

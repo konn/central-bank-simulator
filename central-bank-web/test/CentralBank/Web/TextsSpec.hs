@@ -20,10 +20,11 @@ import Test.Tasty.HUnit (assertBool, assertFailure, testCase, (@?=))
 
 import CentralBank.Assignments (assign)
 import CentralBank.Bubble (Craze (..), Fad (..))
+import CentralBank.Council (Turn (..))
 import CentralBank.Countries
 import CentralBank.Disturbance (IncidentKind (..))
 import CentralBank.Economy
-import CentralBank.Fiscal (ReliefKind (..))
+import CentralBank.Fiscal (Party (..), ReliefKind (..))
 import CentralBank.Game
 import CentralBank.Random (Seed (..))
 import CentralBank.Report
@@ -47,6 +48,8 @@ test_texts =
                 <> map Happened (filter (`notElem` [Mania, BubbleBurst]) [minBound ..])
                 <> [Raving (Fad n) craze | n <- [0 .. 40], craze <- crazes]
                 <> map GovernmentFormed [minBound ..]
+                <> [Negotiated (turn claim) | turn <- [Demanded, Complied, Defied], claim <- [minBound ..]]
+                <> map Negotiated [PromiseBroken, Obeyed]
             occasions =
               [Inaugural, Regular, Extraordinary]
                 <> map Alarmed [minBound ..]
@@ -54,13 +57,14 @@ test_texts =
                 <> map Prompted (filter (`notElem` [Mania, BubbleBurst]) [minBound ..])
                 <> [Gripped (Fad n) craze | n <- [0 .. 9], craze <- [Began, Burst, Settled]]
                 <> map Reformed [minBound ..]
+                <> map Consulted [minBound ..]
             reliefs = [CashPayment, TaxCut]
             crazes = [Trending, Began, Burst, Settled] <> map Overheated [1 .. 9]
             scenarios =
               [assign what CentralBankOnly (Seed 1) | what <- [minBound ..]]
         for_ events (complete . headline texts (Seed 5))
         for_ occasions $ \x -> for_ scenarios $ \y -> do
-          let (title, story) = occasionWords texts y (Seed 5) 0.25 x
+          let (title, story) = occasionWords texts y (Seed 5) 0.25 (Just Builders) x
           complete title
           complete story
         for_ [minBound ..] $ \mandate ->
@@ -83,7 +87,7 @@ test_texts =
         texts <- shipped >>= accepted
         let calm = assign minBound CentralBankOnly (Seed 1)
             told craze =
-              [occasionWords texts calm (Seed n) 1 (Gripped (Fad 0) craze) | n <- [0 .. 199]]
+              [occasionWords texts calm (Seed n) 1 Nothing (Gripped (Fad 0) craze) | n <- [0 .. 199]]
         for_ [Began, Burst, Settled] $ \craze -> do
           assertBool (show craze) (length (nub (map fst (told craze))) > length texts.fads)
           assertBool (show craze) (length (nub (map snd (told craze))) > 2)
@@ -108,7 +112,7 @@ test_texts =
     ]
   where
     endings' =
-      [Dismissed, Retired]
+      [Dismissed, Retired, Resigned]
         <> map (Defeated . Overthrown) [minBound ..]
         <> map (Defeated . BrokenDown) [minBound ..]
     complete text =

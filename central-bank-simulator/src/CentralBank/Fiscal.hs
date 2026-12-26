@@ -15,6 +15,9 @@ module CentralBank.Fiscal
   , Appeal (..)
   , silent
   , persuasion
+  , standingOf
+  , Rapport (..)
+  , unattached
 
     -- * Changes of government
   , Party (..)
@@ -22,6 +25,7 @@ module CentralBank.Fiscal
   , platformOf
   , turnoverProbability
   , successors
+  , electionWithinYear
 
     -- * The yearly budget of an independent government
   , reliefProbability
@@ -47,6 +51,8 @@ data Authority
     IndependentGovernment !Temperament
   | -- | It listens to the requests of a trusted governor, but keeps its own mind.
     PersuadableGovernment !Temperament
+  | -- | It listens as well, but wants something in return ("CentralBank.Council").
+    BargainingGovernment !Temperament
   | -- | The player runs the central bank and the government as one.
     ConsolidatedGovernment
   deriving (Show, Eq, Generic)
@@ -212,7 +218,8 @@ reliefProbability mind x =
             - 5 * max 0 (x.flow.inflation - 0.04)
         )
 
-{- | Turn what is known about the economy into fiscal policy, and tell who governs.
+{- | Turn what is known about the economy into fiscal policy, and tell who governs, and how
+much it does because the governor asked for it.
 
 The snapshot is the previous one: the government cannot react within an instant.
 -}
@@ -226,17 +233,20 @@ fiscal
   -> Streams
   -> MSF
        Identity
-       (Maybe Snapshot, FiscalInput, Appeal)
-       (FiscalInput, Maybe Party)
+       (Maybe Snapshot, FiscalInput, Appeal, Rapport)
+       (FiscalInput, Maybe Party, Double)
 fiscal ConsolidatedGovernment _ _ _ _ =
-  arr (\(_, wishes, _) -> (wishes, Nothing))
+  arr (\(_, wishes, _, _) -> (wishes, Nothing, 0))
+fiscal (BargainingGovernment mind) turnover discipline cal gens =
+  fiscal (PersuadableGovernment mind) turnover discipline cal gens
 fiscal (PersuadableGovernment mind) turnover discipline cal gens = proc
-  (seen, wishes, appeal) -> do
-  (own, party) <-
+  (seen, wishes, appeal, rapport) -> do
+  (alone, party, _) <-
     fiscal (IndependentGovernment mind) turnover discipline cal gens
       -<
-        (seen, wishes, appeal)
-  shift <- lobby -< (seen, own, appeal)
+        (seen, wishes, appeal, rapport)
+  let own = alone{bankSupport = rescue rapport alone.bankSupport}
+  shift <- lobby -< (seen, own, appeal, rapport)
   returnA
     -<
       ( own
@@ -245,6 +255,7 @@ fiscal (PersuadableGovernment mind) turnover discipline cal gens = proc
           , bankSupport = max 0 (own.bankSupport + shift.onBankSupport)
           }
       , party
+      , conceded shift
       )
 fiscal (IndependentGovernment mind) turnover discipline cal gens =
   mealy
@@ -262,8 +273,9 @@ fiscal (IndependentGovernment mind) turnover discipline cal gens =
         }
     )
   where
-    step (Nothing, _, _) office = (enact office, office{tick = office.tick + 1})
-    step (Just seen, _, _) office = (enact updated, updated)
+    step (Nothing, _, _, _) office =
+      (enact office, office{tick = office.tick + 1})
+    step (Just seen, _, _, _) office = (enact updated, updated)
       where
         updated = budgeted (elected (settled office))
         settled x =
@@ -306,6 +318,7 @@ fiscal (IndependentGovernment mind) turnover discipline cal gens =
           , jobGuarantee = 0
           }
       , Just office.party
+      , 0
       )
       where
         total k = sum [m.size | m <- office.measures, m.kind == k]
@@ -316,32 +329,73 @@ the government.
 data Appeal = Appeal
   { askedSpending, askedTaxes :: !(Maybe Double)
   , askedBankSupport :: !(Maybe Double)
+  , pledging :: !Bool
+    -- ^ Promise to meet the demand of the government (§5.19), in return for its help.
   }
   deriving (Show, Eq, Generic)
   deriving anyclass (NFData)
 
 -- | Ask for nothing.
 silent :: Appeal
-silent = Appeal Nothing Nothing Nothing
+silent = Appeal Nothing Nothing Nothing False
+
+-- | What the relations with the government (§5.19) mean for fiscal policy and the economy.
+data Rapport = Rapport
+  { credit :: !Double
+    -- ^ What the government owes the governor, from -1 to 1.
+  , pledged :: !Bool
+    -- ^ Whether the governor has promised to do what the government demands.
+  , repute :: !Double
+    -- ^ How independent people think the central bank is, from 0 to 1.
+  }
+  deriving (Show, Eq, Generic)
+  deriving anyclass (NFData)
+
+-- | Governor and government leave each other alone.
+unattached :: Rapport
+unattached = Rapport{credit = 0, pledged = False, repute = 1}
 
 -- | How far the government has moved from its own plans towards what is asked for.
 data Shift = Shift{onSpending, onTaxes, onBankSupport :: !Double}
 
 {- | How much of a request the government grants in the end, given the overall trust in
-the governor (§5.6).
+the governor (§5.6) and their relations (§5.19).
 -}
-persuasion :: Double -> Double
-persuasion trust = 0.6 * max 0 (min 1 ((trust - 0.4) / 0.4))
+persuasion :: Rapport -> Double -> Double
+persuasion rapport trust =
+  min 0.9 $
+    0.6 * max 0 (min 1 (standingOf trust + 0.4 * rapport.credit))
+      + (if rapport.pledged then 0.3 else 0)
+
+-- | The weight of the governor's word, from 0 to 1.
+standingOf :: Double -> Double
+standingOf trust = max 0 (min 1 ((trust - 0.4) / 0.4))
+
+-- | How eager the government is to save banks, given how eager it is by itself.
+rescue :: Rapport -> Double -> Double
+rescue rapport zeal =
+  max
+    (if rapport.pledged then 1 else 0)
+    (min (max 1 zeal) (zeal * (1 + 0.3 * rapport.credit)))
+
+-- | How much the government has moved in total. One is a lot for a single matter.
+conceded :: Shift -> Double
+conceded x =
+  sum
+    [ min 1 (abs x.onSpending / 0.05)
+    , min 1 (abs x.onTaxes / 0.05)
+    , min 1 (abs x.onBankSupport)
+    ]
 
 {- | The government gives way by a part of the gap between its own plans and the level asked
 for, in about half a year. An appeal that stands does not add up over time.
 -}
-lobby :: MSF Identity (Maybe Snapshot, FiscalInput, Appeal) Shift
+lobby :: MSF Identity (Maybe Snapshot, FiscalInput, Appeal, Rapport) Shift
 lobby = mealy step (Shift 0 0 0)
   where
-    step (seen, own, appeal) old = (new, new)
+    step (seen, own, appeal, rapport) old = (new, new)
       where
-        granted = maybe 0 (persuasion . (.flow.trust)) seen
+        granted = maybe 0 (persuasion rapport . (.flow.trust)) seen
         towards limit before asked plan =
           before + 2 * timeStep * (granted * gap - before)
           where
@@ -391,6 +445,17 @@ firstElection = 1.5
 
 yearsBetweenElections :: Int
 yearsBetweenElections = 2
+
+-- | Whether the voters are called within a year, but not right now.
+electionWithinYear :: Double -> Bool
+electionWithinYear now = next > now + 1e-9 && next <= now + 1 + 1e-9
+  where
+    next =
+      firstElection
+        + period
+          * fromIntegral
+            (max 0 (floor ((now - firstElection) / period + 1e-9) + 1 :: Int))
+    period = fromIntegral yearsBetweenElections
 
 {- | Decide whether the government stays in power. Always draws the same amount of
 randomness. Relief that has been granted already stays in force.

@@ -24,6 +24,7 @@ import Control.DeepSeq (NFData)
 import GHC.Generics (Generic)
 
 import CentralBank.Bubble (Craze, Fad)
+import CentralBank.Council (Turn)
 import CentralBank.Disturbance (IncidentKind, SupplyShock, shortageAt)
 import CentralBank.Economy
 import CentralBank.Economy.Dynamics
@@ -159,6 +160,8 @@ data Event
   | -- | People are excited about something. Whether that matters, nobody can tell yet.
     Raving !Fad !Craze
   | GovernmentFormed !Party
+  | -- | In the council with the government.
+    Negotiated !Turn
   deriving (Show, Eq, Generic)
   deriving anyclass (NFData)
 
@@ -175,6 +178,7 @@ happenings authority shocks old new =
     [ case authority of
         IndependentGovernment _ -> cash <> taxes
         PersuadableGovernment _ -> cash <> taxes
+        BargainingGovernment _ -> cash <> taxes
         -- Nobody has to tell the player about the player's own decisions.
         ConsolidatedGovernment -> []
     , [ShortageBegan | not (short old), short new]

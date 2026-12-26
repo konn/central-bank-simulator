@@ -27,6 +27,8 @@ module CentralBank.Web.View.Words
   , fadName
   , pastime
   , partyName
+  , claimName
+  , claimStory
   , partyStory
   , offerStory
   , endingTitle
@@ -71,6 +73,7 @@ import Numeric (showFFloat)
 import CentralBank.Assessment
 import CentralBank.Assignments
 import CentralBank.Bubble (Craze (..), Fad (..))
+import CentralBank.Council (Claim, Demand (..), Turn (..))
 import CentralBank.Countries
 import CentralBank.Disturbance (IncidentKind (..))
 import CentralBank.Economy
@@ -168,9 +171,11 @@ occasionWords
   -> Scenario
   -> Seed
   -> Double
+  -> Maybe Party
+  -- ^ Who governs.
   -> Occasion
   -> (MisoString, MisoString)
-occasionWords texts scenario seed t = \case
+occasionWords texts scenario seed t governing = \case
   Inaugural -> case scenario.blunder of
     Nothing -> scene Texts.TakingOffice [("years", ms scenario.priorYears)]
     Just x -> scene Texts.TakingOverCrisis [("rate", percent 1 x.rate)]
@@ -188,6 +193,10 @@ occasionWords texts scenario seed t = \case
           excited fad craze $
             texts.incidents (if craze == Burst then BubbleBurst else Mania)
      in scene Texts.IncidentMeeting [("name", name), ("story", story)]
+  Consulted _ ->
+    scene
+      Texts.CouncilMeeting
+      [("party", maybe "" (partyName texts) governing)]
   Reformed party -> scene Texts.ReformMeeting (about (texts.parties party))
   where
     scene what values =
@@ -226,8 +235,15 @@ headline texts seed = \case
   Raving fad craze -> raveHeadline texts seed fad craze
   GovernmentFormed party ->
     says Texts.GovernmentFormed [("party", partyName texts party)]
+  Negotiated what -> case what of
+    Demanded claim -> says Texts.DemandMade (about claim)
+    Complied claim -> says Texts.DemandMet (about claim)
+    Defied claim -> says Texts.DemandDefied (about claim)
+    PromiseBroken -> says Texts.PromiseBroken []
+    Obeyed -> says Texts.GovernmentObeyed []
   where
     says what values = fill values (texts.headlines what)
+    about claim = [("demand", claimName texts claim)]
 
 -- | What the fad is about. None returns before all others have had their time.
 fancyOf :: Texts -> Seed -> Fad -> Texts.Fancy
@@ -312,6 +328,18 @@ partyName texts = nameOf . texts.parties
 partyStory :: Texts -> Party -> MisoString
 partyStory texts = storyOf . texts.parties
 
+claimName :: Texts -> Claim -> MisoString
+claimName texts = nameOf . texts.demands
+
+-- | What the government says when it makes a demand.
+claimStory :: Texts -> Demand -> MisoString
+claimStory texts d =
+  fill
+    [("now", shownAs d.before), ("level", shownAs d.level)]
+    (NonEmpty.head (texts.demands d.claim).story)
+  where
+    shownAs = dialValue (dialOf d.claim) . (100 *)
+
 offerStory :: Texts -> Mandate -> MisoString
 offerStory texts =
   plain . texts.offers . \case
@@ -334,6 +362,7 @@ finish mandate = \case
     WholeGovernment -> Texts.DismissedByPeople
     _ -> Texts.DismissedByGovernment
   Retired -> Texts.Retired
+  Resigned -> Texts.Resigned
   Defeated why -> case why of
     Overthrown Coup -> Texts.Coup
     Overthrown Assassination -> Texts.Assassination
@@ -422,7 +451,7 @@ momentName = \case
   Shaken -> "● 出来事: 決定を待っています"
   Alerted -> "● 緊急: 決定を待っています"
   Asked -> "● 続投するかを決めてください"
-  Honoured -> "■ 退任しました"
+  Honoured -> "■ 職を離れました"
   Lost -> "■ 終了"
 
 speedDetail :: Speed -> MisoString
@@ -460,6 +489,7 @@ changeWords x = case lookup x.setting dials of
     Nothing
       | x.setting == "investmentSupport" ->
           "企業の投資への補助 " <> maybe "" ((<> "%") . fixed 1 . (100 *)) x.level
+      | x.setting == "pledging" -> "政府の要求に応じると約束"
       | otherwise -> ms x.setting <> " " <> maybe "" (fixed 2) x.level
   where
     inUnits dial level =

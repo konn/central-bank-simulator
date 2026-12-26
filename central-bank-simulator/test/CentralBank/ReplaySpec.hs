@@ -9,7 +9,6 @@ import Test.Tasty.Falsify (testProperty)
 
 import CentralBank.Arbitrary
 import CentralBank.Economy.Dynamics (Inputs (..))
-import CentralBank.Fiscal (Appeal (..))
 import CentralBank.Game
 import CentralBank.Random (Seed (..))
 import CentralBank.Replay
@@ -53,6 +52,7 @@ anyCourse = do
   first <- anyAction
   second <- anyAction
   calls <- gen (Gen.inRange (Range.inclusive (2 :: Int, 40)))
+  quits <- gen (Gen.elem (False :| [True]))
   stays <- gen (Gen.elem (True :| [False]))
   let move n g = case phase g of
         InMeeting _ -> decide (if even (n `div` 7) then first else second) g
@@ -61,8 +61,9 @@ anyCourse = do
           | otherwise -> advance g
         Reappointed _ -> if stays then stay g else retire g
         Over _ -> g
+      leave = if quits then resign else id
   case begin (Setup scenario (Seed seed) tenure precision) of
-    Right g | not (fallen g) -> pure (foldl' (flip move) g [1 .. steps])
+    Right g | not (fallen g) -> pure (leave (foldl' (flip move) g [1 .. steps]))
     _ -> discard
   where
     fallen g = case phase g of
@@ -72,6 +73,11 @@ anyCourse = do
 anyAction :: Property Action
 anyAction = do
   x <- gen genInputs
-  asked <-
-    gen (Gen.elem (appealing x.fiscal :| [Appeal Nothing Nothing Nothing]))
-  pure Action{policy = x.policy, wishes = x.fiscal, appeal = asked}
+  asked <- gen (Gen.elem (appealing x.fiscal :| [silent]))
+  pledging <- gen (Gen.elem (False :| [True]))
+  pure
+    Action
+      { policy = x.policy
+      , wishes = x.fiscal
+      , appeal = asked{pledging} :: Appeal
+      }

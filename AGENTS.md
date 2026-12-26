@@ -28,7 +28,8 @@ Package `central-bank-simulator`, the pure core, under `src/CentralBank`:
 
 - `Economy.State`, `Economy.Params`, `Economy.Dynamics`: the state vector and integrator, the coefficients (including `Doctrine`, how far people follow standard economics) and calibration, and the behavioural equations
 - `Economy`: the economy as an `MSF`, and the defeat conditions
-- `Fiscal`: who decides fiscal policy. Independent governments grant relief at random and can lose elections to other parties; a consolidated government obeys the player
+- `Fiscal`: who decides fiscal policy. Independent governments grant relief at random and can lose elections to other parties; a consolidated government obeys the player. `PersuadableGovernment` only listens to requests, `BargainingGovernment` makes demands as well
+- `Council`: what governments demand from the governor in mode B, what they owe each other, promises, and the reputation of independence (`docs/DESIGN.md` §5.19). `Game` keeps the `Relations`; the economy only learns the reputation
 - `Bubble`: fads, some of which grow into bubbles in quiet times and burst at an unknown moment. Unlike other incidents they depend on the player. The public must not learn which fad is the seed of a bubble (`Craze` is public, `Turn` is not)
 - `Markets`: the prices of shares and land, which mirror the economy and never affect it
 - `Foresight`: three forecasters with different beliefs, and how people divide their attention among them. They must never see future events
@@ -62,7 +63,7 @@ Package `central-bank-web`, the browser UI, under `src/CentralBank/Web`:
 - `View.Words`, `View.Glossary`: labels of controls and figures, numbers in words, and the explanations of terms
 - `static/`: page, styles, the Wasm loader, `sound.mjs`, which turns the `data-*` attributes of `<main>` into sounds, `scroll.mjs`, which shows new screens and panes from their beginning, and `archive.mjs`, which keeps games in the local storage. `ci/scripts/assemble-web.sh` puts all of it, except the page, into a folder of `_site/` named after the contents, so that browsers never mix the cached files of two versions
 
-`cabal run central-bank-simulator -- assignments|difficulty|situations|incidents|levers|parties|governance|survival` reproduces the numbers in `docs/DESIGN.md` §6. After changing an equation or coefficient, run it and update the tables.
+`cabal run central-bank-simulator -- assignments|difficulty|council|situations|incidents|levers|parties|governance|survival` reproduces the numbers in `docs/DESIGN.md` §6. After changing an equation or coefficient, run it and update the tables.
 
 ## Architecture rules
 

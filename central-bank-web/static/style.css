@@ -296,6 +296,22 @@ legend { font-weight: 600; margin-bottom: 0.6rem; padding: 0; }
 .tenure { font-size: 0.87rem; color: var(--ink-2); min-width: 11em; font-variant-numeric: tabular-nums; }
 .panel .question { color: var(--ink); font-size: 1rem; font-weight: 600; margin-top: 0; }
 .trust .fields { display: grid; grid-template-columns: 5fr 3fr 2fr; gap: 2px; }
+.countries > .hint { grid-column: 1 / -1; margin: 0; }
+.relations { display: flex; flex-wrap: wrap; gap: 0.1rem 1.4rem; font-size: 0.85rem; border-top: 1px solid var(--hairline); padding-top: 0.4rem; margin: 0; }
+.relations div { display: flex; gap: 0.5em; }
+.relations dt { color: var(--ink-2); }
+.relations dd { margin: 0; font-weight: 600; font-variant-numeric: tabular-nums; }
+
+/* What the government wants from the central bank */
+.council { border-left: 3px solid var(--accent); padding: 0.1rem 0 0.1rem 0.8rem; display: grid; gap: 0.5rem; font-size: 0.88rem; }
+.council h3, .panel .council h3 { border-top: 0; padding-top: 0; }
+.council h4 { margin: 0; }
+.council blockquote { margin: 0; font-size: 0.95rem; color: var(--ink); }
+.council .progress { display: grid; gap: 0.25rem; }
+.council .track { height: 6px; border-radius: 3px; background: var(--hairline); overflow: hidden; }
+.council .track > div { height: 100%; background: var(--accent); }
+.panel .choices { display: flex; flex-wrap: wrap; gap: 0.6rem; }
+
 .trust .legend, .stability .legend { justify-content: space-between; }
 .trust .legend b, .stability .legend b { min-width: 0; }
 .track { height: 0.6rem; border-radius: 3px; background: var(--sunken); overflow: hidden; }

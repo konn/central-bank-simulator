@@ -20,6 +20,8 @@ module CentralBank.Game
   , callMeeting
   , stay
   , retire
+  , resign
+  , autopilot
 
     -- * What the player can see
   , phase
@@ -51,6 +53,9 @@ module CentralBank.Game
   , ticksUntilTermEnds
   , renewalChance
   , rulers
+  , relations
+  , rapport
+  , popularity
   )
 where
 
@@ -65,12 +70,13 @@ import GHC.Generics (Generic)
 import System.Random.SplitMix (nextDouble)
 
 import CentralBank.Bubble (Craze (..), Fad, Stir (..), visible)
-import CentralBank.Disturbance (Incident (..), IncidentKind)
+import CentralBank.Council
+import CentralBank.Disturbance (Incident (..), IncidentKind, Volatility (..))
 import CentralBank.Economy
 import CentralBank.Economy.Dynamics
 import CentralBank.Economy.Params
 import CentralBank.Economy.State (State (..))
-import CentralBank.Fiscal (Party, ReliefKind (..))
+import CentralBank.Fiscal
 import CentralBank.Random (Seed, Streams (..), streams)
 import CentralBank.Report
 import CentralBank.Simulation
@@ -111,6 +117,8 @@ data Ending
     Dismissed
   | -- | The player declined another term.
     Retired
+  | -- | The player gave up before the end of a term.
+    Resigned
   deriving (Show, Eq, Generic)
   deriving anyclass (NFData)
 
@@ -130,6 +138,8 @@ data Occasion
     Gripped !Fad !Craze
   | -- | Another party came to power.
     Reformed !Party
+  | -- | The government demands something in the council before the budget (§5.19).
+    Consulted !Claim
   deriving (Show, Eq, Generic)
   deriving anyclass (NFData)
 
@@ -152,7 +162,7 @@ data News = News
 
 data Game = Game
   { setup :: !Setup
-  , machine :: !(MSF Identity Action World)
+  , machine :: !(MSF Identity (Action, Rapport) World)
   , office :: !(MSF Identity () Errors)
     -- ^ The statistics office.
   , tick :: !Int
@@ -169,6 +179,8 @@ data Game = Game
     -- ^ What is going to happen. Lazy, because it may be endless.
   , current :: !Snapshot
   , rulers :: !(Maybe Party)
+  , relations :: !(Maybe Relations)
+    -- ^ 'Nothing' unless governor and government bargain.
   , observations :: !(NonEmpty Observation)
     -- ^ Newest first.
   , news :: ![News]
@@ -216,6 +228,20 @@ awaitingApproval g = g.awaitingApproval
 -- | Who runs the government. 'Nothing' if the player does.
 rulers :: Game -> Maybe Party
 rulers g = g.rulers
+
+{- | How governor and government get on. 'Nothing' if neither can press the other, or
+only the governor can.
+-}
+relations :: Game -> Maybe Relations
+relations g = g.relations
+
+-- | The same, as it matters for requests and for the reappointment.
+rapport :: Game -> Rapport
+rapport g = maybe unattached rapportOf g.relations
+
+-- | How many people support the government, according to the opinion polls.
+popularity :: Game -> Double
+popularity g = approval g.current
 
 latestReport :: Game -> Report
 latestReport g = NonEmpty.head (history g)
@@ -281,13 +307,16 @@ ticksUntilTermEnds :: Game -> Maybe Int
 ticksUntilTermEnds g =
   (\term -> term * ticksPerTerm - g.tick) <$> currentTerm g
 
-{- | The probability of being reappointed if the term ended now (§8.4). It depends
-only on what everybody knows.
+{- | The probability of being reappointed if the term ended now (§8.4, §5.19). It depends
+only on what everybody knows. No government can get rid of a governor whom the people
+trust.
 -}
-renewalChance :: Report -> Double
-renewalChance x
+renewalChance :: Rapport -> Report -> Double
+renewalChance between x
   | x.alarm == Emergency = 0
-  | otherwise = min 1 (x.trust / 0.8)
+  | otherwise = earned + between.credit * earned * (1 - earned)
+  where
+    earned = min 1 (x.trust / 0.8)
 
 {- | Open the first meeting of a new game. The years before it have passed under a
 predecessor, who may have ruined the country.
@@ -295,7 +324,7 @@ predecessor, who may have ruined the country.
 begin :: Setup -> Either CalibrationError Game
 begin chosen = do
   cal <- calibrate chosen.scenario.params
-  start <- simulate chosen.scenario chosen.seed
+  start <- negotiate chosen.scenario chosen.seed
   let neutral =
         Action
           { policy = neutralPolicy
@@ -305,7 +334,8 @@ begin chosen = do
       inherit t = predecessor chosen.scenario cal t Nothing
       timeOf n = fromIntegral n * timeStep
       founding = inherit (timeOf (-lead))
-      (World{outcome, rulers = governing}, machine) = step start founding
+      (World{outcome, rulers = governing}, machine) =
+        step start (founding, unattached)
       current = snapshotOf outcome
       (errors, office) = step (measurement (streams chosen.seed)) ()
       -- The predecessor passes every meeting without changes.
@@ -337,6 +367,9 @@ begin chosen = do
                 (incidentsOf chosen.scenario chosen.seed)
           , current
           , rulers = governing
+          , relations = case chosen.scenario.authority of
+              BargainingGovernment _ -> Just strangers
+              _ -> Nothing
           , observations = Observation{snapshot = current, errors} :| []
           , news = []
           , stirs = []
@@ -352,6 +385,36 @@ begin chosen = do
     isOver g = case g.phase of
       Over _ -> True
       _ -> False
+
+{- | What would happen until the given tick if a strategy governed instead of the player, and
+decided at every instant. The government reacts to it as it would in a game.
+-}
+autopilot :: Setup -> Strategy -> Int -> Either CalibrationError [Outcome]
+autopilot chosen strategy final = do
+  cal <- calibrate chosen.scenario.params
+  g <- begin chosen{tenure = Endless}
+  let next x =
+        advance
+          x
+            { phase = Underway
+            , inForce =
+                strategy
+                  cal
+                  (fromIntegral (x.tick + 1) * timeStep)
+                  (Just x.current)
+            }
+      later x = case x.phase of
+        Over (Defeated why) -> [Collapsed why x.current]
+        _
+          | x.tick >= final -> []
+          | otherwise -> outcomeOf (next x)
+      outcomeOf x = case x.phase of
+        Over (Defeated _) -> later x
+        _ -> Running x.current : later x
+  pure
+    ( reverse [Running x.snapshot | x <- NonEmpty.toList g.observations]
+        <> later g
+    )
 
 snapshotOf :: Outcome -> Snapshot
 snapshotOf (Running x) = x
@@ -372,8 +435,7 @@ advance g = case g.phase of
         , alerted = standingAlarm g.alerted (unrest now)
         , mistrusted = standingAlarm g.mistrusted now.state.doubt
         , office
-        , observations =
-            NonEmpty.cons Observation{snapshot = now, errors} g.observations
+        , observations = observed
         }
     -- The last sound snapshot is already on record.
     Collapsed why _ -> g{machine, tick, phase = Over (Defeated why)}
@@ -385,17 +447,41 @@ advance g = case g.phase of
       _ -> Nothing
     applied =
       maybe g.inForce (\request -> withSupport request.level g.inForce) approved
-    (World{outcome, rulers = governing, stirs = stirring}, machine) =
-      step g.machine applied
+    (World{outcome, rulers = governing, stirs = stirring, favours}, machine) =
+      step g.machine (applied, rapport g)
     (errors, office) = step g.office ()
     now = snapshotOf outcome
+    observed =
+      NonEmpty.cons Observation{snapshot = now, errors} g.observations
     reform = if governing == g.rulers then Nothing else governing
+    (between, turns) = case (g.relations, governing) of
+      (Just old, Just party)
+        | tick > 0 ->
+            let figures = NonEmpty.head (known g.setup.precision observed)
+                (new, happened) =
+                  proceed
+                    Moment
+                      { tick
+                      , party
+                      , elected = isJust reform
+                      , voting =
+                          g.setup.scenario.volatility.politicalTurnover > 0
+                            && electionWithinYear now.time
+                      , policy = applied.policy
+                      , book = bookRate figures.inflation figures.unemployment
+                      , trust = now.flow.trust
+                      , support = approval now
+                      , conceded = favours
+                      }
+                    old
+             in (Just new, happened)
+      _ -> (g.relations, [])
     -- Terms end on the day of a regular meeting.
     termEnds =
       g.setup.tenure == Terms && tick > 0 && tick `mod` ticksPerTerm == 0
     fortunate =
       luckOfTerm g.setup.seed (tick `div` ticksPerTerm)
-        < renewalChance (publish now)
+        < renewalChance (maybe unattached rapportOf between) (publish now)
     seen =
       g
         { machine
@@ -406,12 +492,14 @@ advance g = case g.phase of
         , ahead = later
         , current = now
         , rulers = governing
+        , relations = between
         , news =
             [ News{time = now.time, event}
             | event <-
                 [AlarmRaised alarm | alarm > g.alerted]
                   <> [DebtDoubted doubt | doubt > g.mistrusted]
                   <> map GovernmentFormed (toList reform)
+                  <> map Negotiated turns
                   <> map (uncurry Raving) crazes
                   <> map (Happened . (.kind)) struck
                   <> filter
@@ -438,6 +526,7 @@ advance g = case g.phase of
           filter ((`elem` [Began, Burst, Settled]) . snd) crazes =
           Just (Gripped fad craze)
       | x : _ <- struck = Just (Prompted x.kind)
+      | claim : _ <- [claim | Demanded claim <- turns] = Just (Consulted claim)
       | tick `mod` ticksPerMeeting == 0 = Just Regular
       | otherwise = Nothing
 
@@ -476,6 +565,15 @@ retire g = case g.phase of
   Reappointed _ -> g{phase = Over Retired}
   _ -> g
 
+{- | Leave office at once. Nobody can dismiss a governor within a term (§5.19), but the
+governor may go at any time. At the end of a term, this is the same as to 'retire'.
+-}
+resign :: Game -> Game
+resign g = case g.phase of
+  Over _ -> g
+  Reappointed _ -> retire g
+  _ -> g{phase = Over Resigned}
+
 -- | Interrupt the course of time for an extraordinary meeting.
 callMeeting :: Game -> Game
 callMeeting g = case g.phase of
@@ -492,7 +590,10 @@ decide wanted g = case g.phase of
   InMeeting _ ->
     g
       { phase = Underway
-      , inForce = withSupport (min asked granted) wanted
+      , inForce = withSupport (min asked granted) (unpledged wanted)
+      , relations =
+          (if wanted.appeal.pledging then promise g.tick else id)
+            <$> g.relations
       , awaitingApproval =
           if asked > granted then Just (request g.awaitingApproval) else Nothing
       , decisions = (g.tick, wanted) : g.decisions
@@ -507,6 +608,13 @@ decide wanted g = case g.phase of
         | asked <= earlier.level ->
             Approval{level = asked, due = earlier.due}
       _ -> Approval{level = asked, due = g.tick + approvalTicks}
+
+-- | A promise is made once. It does not have to be repeated at every meeting.
+unpledged :: Action -> Action
+unpledged action = action{appeal = appeal{pledging = False}}
+  where
+    appeal :: Appeal
+    appeal = action.appeal
 
 withSupport :: Double -> Action -> Action
 withSupport level action =

@@ -18,9 +18,11 @@ import CentralBank.Assignments (assignmentsFor)
 import CentralBank.Countries (countriesFor)
 import CentralBank.Economy (Regime (..))
 import CentralBank.Economy.Params (Doctrine (..))
+import CentralBank.Fiscal (Authority (..), moderate)
 import CentralBank.Game
 import CentralBank.Replay (Course (..))
 import CentralBank.Report (Report (..))
+import CentralBank.Simulation (Scenario (..))
 import CentralBank.Web.Archive
 import CentralBank.Web.Choice
 import CentralBank.Web.Dial
@@ -60,6 +62,13 @@ test_archive =
         assertBool "refused" (isNothing (reopen usual changed))
         let skipped = details{course = details.course{decisions = []}}
         assertBool "refused" (isNothing (reopen usual skipped))
+    , testCase "a game from before the council goes on without demands" $ do
+        let calm = usual{pressing = False}
+            former = summarise "旧作" calm sample
+            old = without "\"pressing\":false,"
+        fmap (.conditions) (decodeSummary (old (encodeSummary former))) @?= Just calm
+        (setupOf calm).scenario.authority @?= PersuadableGovernment moderate
+        (setupOf usual).scenario.authority @?= BargainingGovernment moderate
     , testCase "what cannot be read is reported, and the rest is kept" $ do
         let good = encodeSummary summary
             shelf =
@@ -127,6 +136,7 @@ anyChoice = gen $ do
   fluctuating <- oneOf
   eventful <- oneOf
   trading <- oneOf
+  pressing <- oneOf
   taxForesight <- share
   riskPremium <- share
   budgetRule <- share

@@ -6,6 +6,7 @@ import Test.Tasty (TestTree, testGroup)
 import Test.Tasty.HUnit (Assertion, assertBool, assertFailure, testCase, (@?=))
 
 import CentralBank.Assignments
+import CentralBank.Council (Demand (..), Relations (..))
 import CentralBank.Countries
 import CentralBank.Disturbance (Volatility (..))
 import CentralBank.Economy (Regime (..))
@@ -160,7 +161,7 @@ test_model =
     , testCase "those who do not care about incidents are stopped only by alarms" $
         for_ [1 .. 20] \seed -> do
           let running =
-                after [ChooseSeed seed, ChooseTenure Endless, Start, SetCadence OnlyAlarms, HeedIncidents False, Conclude] initial
+                after [ChooseMandate CentralBankOnly, ChooseSeed seed, ChooseTenure Endless, Start, SetCadence OnlyAlarms, HeedIncidents False, Conclude] initial
           withSession (iterate tick running !! 960) \s -> case phase s.game of
             Underway -> pure ()
             InMeeting (Alarmed _) -> pure ()
@@ -181,7 +182,7 @@ test_model =
         withSession started \s -> do
           let chosen = setup s.game
           (chosen.tenure, chosen.precision) @?= (Terms, Surveyed)
-          chosen.scenario @?= assign IndebtedState CentralBankOnly (Seed 5)
+          chosen.scenario @?= bargaining (assign IndebtedState CentralBankWithInfluence (Seed 5))
         (after [ChooseVenture Assigned, ChooseAssignment ThriftyState, ChooseMandate WholeGovernment] initial).choice.assignment
           @?= IndebtedState
     , testCase "a country of the sandbox trades only if the player wants it" $ do
@@ -201,6 +202,33 @@ test_model =
               usual = reading Tax (customary s.game) / 100
           assertBool "on the way" (report.taxRate > usual && report.taxRate < 0.25)
         withSession (after [Ask Tax Nothing, Conclude] meeting) \s -> asked Tax (inForce s.game) @?= Nothing
+    , testCase "every demand of the government stops the time, and is answered at once" $ do
+        let opened = after [ChooseMandate CentralBankWithInfluence, ChooseSeed 3, Start, SetCadence OnlyAlarms, HeedIncidents False] initial
+            -- Every government wants less than this before an election.
+            strict = after [Turn PolicyRate 7] opened
+            demanded = case filter (withModel (isJust . freshDemand . (.game))) (take 12 (iterate (untilStopped . after [Conclude]) strict)) of
+              model : _ -> model
+              [] -> initial
+            answer = after [Ask Tax (Just 25)] demanded
+        assertBool "stopped" (isNothing (nextBeat demanded))
+        withSession demanded \s -> assertBool "nothing to bargain for" (not (bargainOffered s))
+        withSession answer \s -> assertBool "bargain" (bargainOffered s)
+        withSession (after [Pledge True, Conclude] answer) \s ->
+          fmap (.promised) (relations s.game >>= (.demand)) @?= Just True
+        withSession (after [Pledge True, Ask Tax Nothing, Conclude] answer) \s ->
+          fmap (.promised) (relations s.game >>= (.demand)) @?= Just False
+    , testCase "the sandbox can do without demands" $
+        withSession (after [ChooseMandate CentralBankWithInfluence, ChoosePressing False, Start] initial) \s ->
+          isNothing (relations s.game) @?= True
+    , testCase "time stands still while the player thinks about resigning" $ do
+        let running = after [Start, Conclude] initial
+            doubting = after [Doubt True] running
+        assertBool "stopped" (isNothing (nextBeat doubting))
+        assertBool "runs again" (isJust (nextBeat (after [Doubt False] doubting)))
+        withSession (after [Resign] doubting) \s -> do
+          phase s.game @?= Over Resigned
+          moment s @?= Honoured
+        withSession (after [Resign] (after [Start] initial)) \s -> phase s.game @?= Over Resigned
     , testCase "time stands still behind the scenes" $ do
         let running = after [Start, Conclude] initial
             peeking = after [Peek True] running
@@ -244,6 +272,11 @@ tick model = maybe model (\(_, beat) -> respond beat model) (nextBeat model)
 
 untilStopped :: Model -> Model
 untilStopped = until (isNothing . nextBeat) tick
+
+withModel :: (Session -> Bool) -> Model -> Bool
+withModel f model = case model.screen of
+  Playing s -> f s
+  _ -> False
 
 withSession :: Model -> (Session -> Assertion) -> Assertion
 withSession model f = case model.screen of

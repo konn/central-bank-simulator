@@ -38,7 +38,13 @@ data Course = Course
   deriving (Show, Eq)
 
 -- | What the game was waiting for when it was left.
-data Stand = Waiting | Running | Offered | Ended
+data Stand
+  = Waiting
+  | Running
+  | Offered
+  | Ended
+  | -- | The player resigned.
+    Abandoned
   deriving (Show, Eq, Ord, Enum, Bounded)
 
 courseOf :: Game -> Course
@@ -50,6 +56,7 @@ courseOf g =
         InMeeting _ -> Waiting
         Underway -> Running
         Reappointed _ -> Offered
+        Over Resigned -> Abandoned
         Over _ -> Ended
     }
   where
@@ -76,12 +83,14 @@ retrace chosen course = case begin chosen of
             let action = amend change before
              in go action later (decide action g)
         | arrived, course.stand == Waiting -> Just g
+        | arrived, course.stand == Abandoned -> Just (resign g)
         | otherwise -> Nothing
       Underway
         | due -> go before rest (callMeeting g)
         | arrived -> case course.stand of
             Running -> Just g
             Waiting -> Just (callMeeting g)
+            Abandoned -> Just (resign g)
             _ -> Nothing
         | otherwise -> go before rest (advance g)
       where
@@ -137,6 +146,7 @@ settings =
   , request "askedSpending" (.askedSpending) (\x a -> a{askedSpending = x})
   , request "askedTaxes" (.askedTaxes) (\x a -> a{askedTaxes = x})
   , request "askedBankSupport" (.askedBankSupport) (\x a -> a{askedBankSupport = x})
+  , request "pledging" (Just . fromIntegral . fromEnum . (.pledging)) (\x a -> a{pledging = maybe False (> 0) x})
   ]
   where
     policy

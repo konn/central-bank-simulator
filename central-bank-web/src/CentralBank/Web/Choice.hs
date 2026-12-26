@@ -38,6 +38,8 @@ data Choice = Choice
     -- ^ Whether incidents escalate and bubbles grow. Only if the economy fluctuates.
   , trading :: !Bool
     -- ^ Whether the country of the sandbox trades with others. Those of the scenarios do.
+  , pressing :: !Bool
+    -- ^ Whether a government that listens to the governor also makes demands.
   , doctrine :: !Doctrine
     -- ^ How far the country of the sandbox follows standard economics. Scenarios hide theirs.
   , regime :: !Regime
@@ -52,12 +54,13 @@ usual :: Choice
 usual =
   Choice
     { venture = FreePlay
-    , mandate = CentralBankOnly
+    , mandate = CentralBankWithInfluence
     , assignment = IndebtedState
     , country = Ordinary
     , fluctuating = True
     , eventful = True
     , trading = True
+    , pressing = True
     , doctrine = leaning 0
     , regime = Unshakeable
     , tenured = Terms
@@ -75,7 +78,7 @@ setupOf :: Choice -> Setup
 setupOf c = case c.venture of
   Assigned ->
     Setup
-      { scenario = assign c.assignment c.mandate seed
+      { scenario = pressed (assign c.assignment c.mandate seed)
       , seed
       , tenure = Terms
       , precision = Surveyed
@@ -83,7 +86,7 @@ setupOf c = case c.venture of
   FreePlay ->
     Setup
       { scenario =
-          following c.doctrine . (if c.trading then Countries.trading else id) $
+          pressed . following c.doctrine . (if c.trading then Countries.trading else id) $
             sandbox
               c.country
               c.mandate
@@ -98,4 +101,5 @@ setupOf c = case c.venture of
       , precision = c.surveying
       }
   where
+    pressed = if c.pressing then bargaining else id
     seed = Seed c.seedNumber

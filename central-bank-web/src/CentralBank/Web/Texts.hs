@@ -31,6 +31,7 @@ import Miso.String (MisoString, fromMisoString, ms)
 
 import CentralBank.Assignments (Assignment)
 import CentralBank.Bubble (Craze (..))
+import CentralBank.Council (Claim)
 import CentralBank.Countries (Country, Mandate)
 import CentralBank.Disturbance (IncidentKind (..))
 import CentralBank.Fiscal (Party)
@@ -46,6 +47,8 @@ data Texts = Texts
   , parties :: !(Party -> Card)
   , incidents :: !(IncidentKind -> Card)
     -- ^ The name is also the headline.
+  , demands :: !(Claim -> Card)
+    -- ^ What a government can want from the central bank.
   , headlines :: !(Headline -> Template)
   , fads :: !(NonEmpty Fancy)
     -- ^ What people can become excited about.
@@ -91,6 +94,11 @@ data Headline
   | DebtDoubted
   | DebtShunned
   | GovernmentFormed
+  | DemandMade
+  | DemandMet
+  | DemandDefied
+  | PromiseBroken
+  | GovernmentObeyed
   deriving (Show, Eq, Enum, Bounded)
 
 data Scene
@@ -107,6 +115,8 @@ data Scene
   | IncidentMeeting
   | SoftLandingMeeting
   | ReformMeeting
+  | -- | The government demands something before the budget.
+    CouncilMeeting
   deriving (Show, Eq, Enum, Bounded)
 
 -- | Who asks the player to stay for another term.
@@ -117,6 +127,7 @@ data Finish
   = DismissedByPeople
   | DismissedByGovernment
   | Retired
+  | Resigned
   | Coup
   | Assassination
   | Revolution
@@ -142,6 +153,10 @@ instance Key Country
 instance Key Assignment
 instance Key Party
 instance Key Offer
+
+instance Key Claim where
+  blanks _ = ["now", "level"]
+
 instance Key Finish
 
 instance Key IncidentKind where
@@ -160,6 +175,9 @@ instance Key Headline where
     PaymentDecided -> ["size"]
     TaxCutDecided -> ["size"]
     GovernmentFormed -> ["party"]
+    DemandMade -> ["demand"]
+    DemandMet -> ["demand"]
+    DemandDefied -> ["demand"]
     _ -> []
 
 instance Key Scene where
@@ -170,6 +188,7 @@ instance Key Scene where
     IncidentMeeting -> ["name", "story"]
     SoftLandingMeeting -> aboutFads
     ReformMeeting -> ["name", "story"]
+    CouncilMeeting -> ["party"]
     _ -> []
   varied = (== SoftLandingMeeting)
 
@@ -207,6 +226,7 @@ instance FromJSON Texts where
           , "assignments"
           , "parties"
           , "incidents"
+          , "demands"
           , "headlines"
           , "fads"
           , "crazes"
@@ -230,6 +250,7 @@ instance FromJSON Texts where
     assignments <- about "assignments" card
     parties <- about "parties" card
     incidents <- about "incidents" card
+    demands <- about "demands" card
     headlines <- about "headlines" (template . blanks)
     things <- file .: "fads"
     fads <- traverse fancy things >>= some "fads"

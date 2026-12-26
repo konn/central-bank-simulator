@@ -6,6 +6,7 @@ module CentralBank.Arbitrary
   , genNearbyState
   , genInputs
   , genScenario
+  , genTemperament
   , genMoves
   , halfYearly
   , appealing
@@ -138,6 +139,7 @@ genInputs = do
       <$> quote
       <*> quote
       <*> Gen.choose (pure Nothing) (Just <$> between 0 9)
+  independence <- between 0 1
   pure Inputs{..}
 
 genOpinion :: Gen Opinion
@@ -157,6 +159,7 @@ genScenario = do
       ( pure ConsolidatedGovernment
           :| [ IndependentGovernment <$> genTemperament
              , PersuadableGovernment <$> genTemperament
+             , BargainingGovernment <$> genTemperament
              ]
       )
   begins <- between 0 10
@@ -211,7 +214,7 @@ genMoves = replicateM 41 genInputs
 -- | Ask the government for what a consolidated one would do.
 appealing :: FiscalInput -> Appeal
 appealing x =
-  Appeal (Just x.spendingShare) (Just x.taxRate) (Just x.bankSupport)
+  Appeal (Just x.spendingShare) (Just x.taxRate) (Just x.bankSupport) False
 
 -- | Move on to the next setting every half year, and keep the last one.
 halfYearly :: [Inputs] -> Strategy

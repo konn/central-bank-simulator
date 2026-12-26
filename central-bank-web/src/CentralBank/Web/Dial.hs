@@ -3,6 +3,7 @@ module CentralBank.Web.Dial
   ( Dial (..)
   , dialsFor
   , requestsFor
+  , dialOf
   , asked
   , ask
   , askingRange
@@ -14,6 +15,7 @@ module CentralBank.Web.Dial
   )
 where
 
+import CentralBank.Council (Claim (..))
 import CentralBank.Countries (Mandate (..))
 import CentralBank.Economy.Dynamics
 import CentralBank.Simulation (Action (..), Appeal (..))
@@ -41,6 +43,17 @@ dialsFor trades mandate =
     CentralBankOnly -> [PolicyRate .. CapitalRule]
     CentralBankWithInfluence -> [PolicyRate .. CapitalRule]
     WholeGovernment -> [minBound .. maxBound]
+
+-- | What a demand of the government is about.
+dialOf :: Claim -> Dial
+dialOf = \case
+  LowerRate -> PolicyRate
+  HigherRate -> PolicyRate
+  MoreBonds -> BondHoldings
+  FewerBonds -> BondHoldings
+  LooserBanks -> CapitalRule
+  StricterBanks -> CapitalRule
+  LeanerReserves -> ReserveInterest
 
 -- | What the player can ask the government for.
 requestsFor :: Mandate -> [Dial]

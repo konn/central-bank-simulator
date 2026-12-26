@@ -1,27 +1,32 @@
 {- | Reproduces the experiments of docs/DESIGN.md §6.
 
-Usage: @central-bank-simulator [assignments|difficulty|situations|incidents|levers|parties|governance|survival]@.
+Usage: @central-bank-simulator [assignments|difficulty|council|situations|incidents|levers|parties|governance|survival]@.
 Without an argument, everything is printed.
 -}
 module Main (main) where
 
 import Data.List (find, sort, unfoldr)
+import Data.List.NonEmpty qualified as NonEmpty
 import Data.Maybe (fromMaybe)
 import System.Environment (getArgs)
 import System.Random.SplitMix (mkSMGen, nextDouble)
 import Text.Printf (printf)
 
 import CentralBank.Assignments
+import CentralBank.Council
 import CentralBank.Countries
 import CentralBank.Disturbance
 import CentralBank.Economy
-import CentralBank.Economy.Dynamics
+import CentralBank.Economy.Dynamics hiding (Demand)
 import CentralBank.Economy.Params
 import CentralBank.Economy.State (State (..))
 import CentralBank.Fiscal
+import CentralBank.Game
 import CentralBank.Random (Seed (..))
+import CentralBank.Report (Event (..), Report (time))
 import CentralBank.Scenarios
 import CentralBank.Simulation
+import CentralBank.Survey (Observation (..), Precision (..))
 
 main :: IO ()
 main =
@@ -29,6 +34,7 @@ main =
     [] ->
       assignments
         >> difficulty
+        >> council
         >> situations
         >> incidents
         >> levers
@@ -37,6 +43,7 @@ main =
         >> survival
     ["assignments"] -> assignments
     ["difficulty"] -> difficulty
+    ["council"] -> council
     ["situations"] -> situations
     ["incidents"] -> incidents
     ["levers"] -> levers
@@ -45,7 +52,7 @@ main =
     ["survival"] -> survival
     _ ->
       putStrLn
-        "usage: central-bank-simulator [assignments|difficulty|situations|incidents|levers|parties|governance|survival]"
+        "usage: central-bank-simulator [assignments|difficulty|council|situations|incidents|levers|parties|governance|survival]"
 
 -- | A run, reduced to its snapshots and how it ended.
 data Run = Run{snapshots :: [Snapshot], ending :: Maybe (Double, Collapse)}
@@ -167,6 +174,119 @@ difficulty =
         ]
     mean xs = sum xs / fromIntegral (length xs) :: Double
     median xs = sort xs !! (length xs `div` 2)
+
+{- | How governors fare who follow the rule of thumb, but treat the demands of the
+government (§5.19) differently: the chance of two full terms, and how they stand after ten
+years.
+-}
+council :: IO ()
+council =
+  sequence_
+    [ printf
+        "%-20s %-8s lost %2d of %d; two terms %3.0f%%; favour %5.2f; independence %.2f; demands %.1f, met %3.0f%%\n"
+        name
+        habit
+        (length [() | (_, _, True) <- ends])
+        (length ends)
+        (100 * mean [chance | (chance, _, _) <- ends])
+        (mean [r.favour | (_, r, _) <- ends])
+        (mean [r.independence | (_, r, _) <- ends])
+        (mean [fromIntegral (length (asked g)) | g <- games])
+        ( 100
+            * fromIntegral (length (concatMap met games))
+            / max 1 (fromIntegral (length (concatMap judged games)))
+            :: Double
+        )
+    | (name, world) <- worlds
+    , (habit, pressed, heeds) <-
+        [ ("alone", id, \_ _ -> False)
+        , ("refuse", bargaining, \_ _ -> False)
+        , ("comply", bargaining, \_ _ -> True)
+        , ("choosy", bargaining, reasonable)
+        ]
+    , let games =
+            [ govern
+                heeds
+                ( start
+                    (Setup (pressed (world (Seed n))) (Seed n) Endless Surveyed)
+                )
+            | n <- [1 .. 40]
+            ]
+          ends = map summary games
+    ]
+  where
+    worlds =
+      [ ( show country
+        , const
+            ( trading
+                ( sandbox
+                    country
+                    CentralBankWithInfluence
+                    ordinary
+                    Overthrowable
+                )
+            )
+        )
+      | country <- [minBound .. maxBound]
+      ]
+        <> [ (show what, assign what CentralBankWithInfluence)
+           | what <- [minBound .. maxBound]
+           ]
+    start = either (error . show) id . begin
+    -- The course of ten years, oldest first.
+    govern heeds = unfoldr (fmap (\g -> (g, later g))) . Just
+      where
+        later g
+          | (latestReport g).time >= 10 - 1e-6 = Nothing
+          | Over _ <- phase g = Nothing
+          | otherwise = Just (turn heeds g)
+    turn heeds g = case phase g of
+      InMeeting _ -> decide (choice heeds g) g
+      _ -> advance g
+    choice heeds g =
+      let now = (NonEmpty.head (observations g)).snapshot
+          action = ruleOfThumb (calibrationOf g) now.time (Just now)
+       in case relations g >>= (.demand) of
+            Just d
+              | heeds now d ->
+                  Action
+                    { policy = obeying d action.policy
+                    , wishes = action.wishes
+                    , appeal = action.appeal
+                    }
+            _ -> action
+    calibrationOf g =
+      either (error . show) id (calibrate (setup g).scenario.params)
+    -- Whether it does little harm.
+    reasonable :: Snapshot -> Demand -> Bool
+    reasonable now d = case d.claim of
+      LowerRate -> d.level >= book now - 0.01
+      HigherRate -> d.level <= book now + 0.01
+      LooserBanks -> False
+      _ -> True
+    book now = bookRate now.flow.inflation (unemployment now)
+    summary games =
+      ( if fallen
+          then 0
+          else
+            product
+              [ renewalChance (rapport g) (latestReport g)
+              | t <- [5, 10]
+              , g : _ <- [[g | g <- games, (latestReport g).time >= t - 1e-6]]
+              ]
+      , fromMaybe strangers (relations final)
+      , fallen
+      )
+      where
+        final = last games
+        fallen = case phase final of
+          Over _ -> True
+          _ -> False
+    turns games = [t | News{event = Negotiated t} <- news (last games)]
+    asked games = [() | Demanded _ <- turns games]
+    met games = [() | Complied _ <- turns games]
+    judged games = met games <> [() | Defied _ <- turns games]
+    mean xs = sum xs / fromIntegral (length xs) :: Double
 
 -- | How often the governor of each assignment is overthrown within a first term and
 -- within ten years, by strategy.

@@ -33,7 +33,15 @@ import CentralBank.Economy
 import CentralBank.Economy.Dynamics
 import CentralBank.Economy.Params (Params (..), normalWageShare)
 import CentralBank.Economy.State (State (..))
-import CentralBank.Game (Game, Setup (..), observations, setup, stirs)
+import CentralBank.Game
+  ( Game
+  , Setup (..)
+  , autopilot
+  , observations
+  , setup
+  , stirs
+  )
+import CentralBank.Game qualified as Game (elapsed)
 import CentralBank.Report (Report)
 import CentralBank.Scenarios (ruleOfThumb)
 import CentralBank.Simulation
@@ -81,17 +89,11 @@ lookBack g =
     suffixes xs@(_ :| rest) =
       xs :| maybe [] (NonEmpty.toList . suffixes) (NonEmpty.nonEmpty rest)
     world = (setup g).scenario
-    elapsed = (NonEmpty.head seen).snapshot.time + fromIntegral world.priorYears
     replay what =
       either
         (const [])
         id
-        ( play
-            world
-            (setup g).seed
-            (succeeding world (strategyOf world what))
-            elapsed
-        )
+        (autopilot (setup g) (strategyOf world what) (Game.elapsed g))
 
 -- | Another way to govern the same country, through the same events.
 data Alternative

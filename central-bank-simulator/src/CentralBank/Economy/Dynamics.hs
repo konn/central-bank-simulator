@@ -215,6 +215,9 @@ data Inputs = Inputs
   , disturbance :: !Disturbance
   , outlook :: !Outlook
   , markets :: !Markets
+  , independence :: !Double
+    -- ^ How far people believe that the central bank makes up its own mind (§5.19), from 0
+    -- to 1.
   }
   deriving (Show, Eq, Generic)
   deriving anyclass (NFData)
@@ -717,7 +720,11 @@ derivative q cal inputs s =
     employed = f.employmentRate + f.guaranteedShare
     expecting actual expected =
       2 * (actual - expected) + (realGrowth + s.expectedInflation) * expected
-    anchor = 0.3 + 0.3 * s.priceTrust
+    anchor =
+      0.3
+        + 0.3
+          * s.priceTrust
+          * (1 - q.doctrine.foresight * (1 - inputs.independence))
     -- Some go by experience, the others by forecasts.
     divided experience forecast =
       experience + q.doctrine.foresight * (forecast - experience)

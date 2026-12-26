@@ -58,6 +58,7 @@ library
     CentralBank.Assessment
     CentralBank.Assignments
     CentralBank.Bubble
+    CentralBank.Council
     CentralBank.Countries
     CentralBank.Disturbance
     CentralBank.Economy
@@ -111,6 +112,7 @@ test-suite central-bank-simulator-test
     CentralBank.AssessmentSpec
     CentralBank.AssignmentsSpec
     CentralBank.BubbleSpec
+    CentralBank.CouncilSpec
     CentralBank.DoctrineSpec
     CentralBank.Economy.DynamicsSpec
     CentralBank.Economy.ParamsSpec

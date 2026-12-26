@@ -433,6 +433,7 @@ politics world = case world.authority of
   ConsolidatedGovernment -> []
   IndependentGovernment mind -> temper mind
   PersuadableGovernment mind -> temper mind
+  BargainingGovernment mind -> temper mind
   where
     temper mind =
       [ row "就任時の政府の倹約ぶり" (fixed 2 mind.austerity) (fixed 2 moderate.austerity) (mind.austerity /= moderate.austerity) $

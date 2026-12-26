@@ -8,6 +8,7 @@ module CentralBank.Countries
   , sandbox
   , empowered
   , trading
+  , bargaining
   , following
   , predecessorYears
   )
@@ -100,3 +101,10 @@ empowered mandate x = x{authority}
       ConsolidatedGovernment -> moderate
       IndependentGovernment mind -> mind
       PersuadableGovernment mind -> mind
+      BargainingGovernment mind -> mind
+
+-- | Let a government that listens to the governor want something in return (§5.19).
+bargaining :: Scenario -> Scenario
+bargaining x = case x.authority of
+  PersuadableGovernment mind -> x{authority = BargainingGovernment mind}
+  _ -> x

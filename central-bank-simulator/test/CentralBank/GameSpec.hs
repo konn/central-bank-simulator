@@ -23,7 +23,7 @@ import CentralBank.Disturbance
 import CentralBank.Economy
 import CentralBank.Economy.Dynamics
 import CentralBank.Economy.Params (calibrate)
-import CentralBank.Fiscal (Authority (..))
+import CentralBank.Fiscal (Authority (..), unattached)
 import CentralBank.Game
 import CentralBank.Random (Seed (..))
 import CentralBank.Report
@@ -59,11 +59,21 @@ test_game =
             lead = world.priorYears * stepsPerYear
             world = (setup g).scenario
             expected machine =
-              [publish x | World{outcome = Running x} <- runIdentity (embed machine applied)]
+              [publish x | World{outcome = Running x} <- runIdentity (embed machine (zip applied relating))]
             survived = reverse (toList (history (NonEmpty.last (g :| course))))
-        case simulate (setup g).scenario (setup g).seed of
+            -- Nobody bargains before the player takes office.
+            relating = replicate (lead + 1) unattached <> map rapport (g : course)
+        case negotiate (setup g).scenario (setup g).seed of
           Left _ -> discard
           Right machine -> check "same reports" (survived == expected machine)
+    , testProperty "the governor can resign at any time, and is never asked again" $ do
+        g <- anyGame
+        actions <- mapM (const anyAction) [1 .. 4 :: Int]
+        let end = NonEmpty.last (g :| playThrough actions g)
+            left = resign end
+        check "over" (phase left == case phase end of Over why -> Over why; Reappointed _ -> Over Retired; _ -> Over Resigned)
+        check "for good" (all ((== left) . ($ left)) [advance, callMeeting, stay, resign, decide (inForce left)])
+        check "nothing else changed" (toList (history left) == toList (history end))
     , testCase "regular meetings are held eight times a year" $ do
         g <- start (Setup (sandbox Ordinary CentralBankOnly still Overthrowable) (Seed 0) Endless Exact)
         let stops = [latestReport x | x <- playThrough (replicate 16 (inForce g)) g, isMeeting x]
@@ -150,7 +160,7 @@ test_game =
         gentle <- traverse (result inForce) [1 .. 40]
         strict <- traverse (result harsh) [1 .. 40]
         let share xs = fromIntegral (length [() | x <- xs, phase x /= Over Dismissed]) / 40 :: Double
-            expected xs = sum (map (renewalChance . latestReport) xs) / 40
+            expected xs = sum (map (renewalChance unattached . latestReport) xs) / 40
         assertBool (show (share gentle, share strict)) (share gentle > share strict)
         for_ [gentle, strict] $ \xs ->
           assertBool (show (share xs, expected xs)) (abs (share xs - expected xs) < 0.2)

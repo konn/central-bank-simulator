@@ -39,6 +39,7 @@ test_briefing =
     , testCase "the advice weighs prices against jobs" $ do
         x <- calmReport
         advise [] (atRate 3) x{inflation = 0.04} @?= Tighten
+        advise [] (atRate 8) x{inflation = 0.04} @?= Wait
         advise [] (atRate 3) x{inflation = 0.04, firmDebt = 1.6} @?= TightenGently
         advise [] (atRate 3) x{unemployment = 0.1} @?= Ease
         advise [] (atRate 3) x{inflation = 0.04, unemployment = 0.1} @?= Torn

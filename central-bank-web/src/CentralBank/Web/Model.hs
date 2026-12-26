@@ -21,6 +21,8 @@ module CentralBank.Web.Model
   , respond
   , nextBeat
   , mayPeek
+  , freshDemand
+  , bargainOffered
   , trades
 
     -- * Keeping games
@@ -31,19 +33,21 @@ where
 
 import Data.Foldable (find)
 import Data.List.NonEmpty qualified as NonEmpty
-import Data.Maybe (fromMaybe, isNothing, listToMaybe)
+import Data.Maybe (fromMaybe, isJust, isNothing, listToMaybe)
 import Data.Word (Word64)
 import Miso.String (MisoString)
 import Miso.String qualified as MS
 
 import CentralBank.Assignments
+import CentralBank.Council (Demand (..), Relations (..))
 import CentralBank.Countries hiding (trading)
 import CentralBank.Economy (Regime (..), stepsPerYear)
 import CentralBank.Economy.Params (CalibrationError, Doctrine)
+import CentralBank.Fiscal (Appeal (..))
 import CentralBank.Game
 import CentralBank.Hindsight (Hindsight, lookBack)
 import CentralBank.Report (Alarm (..), Report (..))
-import CentralBank.Simulation (Action)
+import CentralBank.Simulation (Action (..))
 import CentralBank.Survey (Precision (..))
 import CentralBank.Web.Archive
 import CentralBank.Web.Choice
@@ -108,6 +112,8 @@ data Session = Session
     -- ^ The time that the pointer is showing in the charts.
   , warned :: !(Maybe Game)
     -- ^ The meeting in which the latest wave of unrest was announced.
+  , doubting :: !Bool
+    -- ^ While the player thinks about resigning, time stands still.
   , backstage :: !(Maybe Hindsight)
     -- ^ While the player looks behind the scenes, time stands still.
   }
@@ -158,6 +164,7 @@ data Message
   | ChooseFluctuating !Bool
   | ChooseEventful !Bool
   | ChooseTrading !Bool
+  | ChoosePressing !Bool
   | ChooseDoctrine !Doctrine
   | ChooseRegime !Regime
   | ChooseTenure !Tenure
@@ -173,6 +180,11 @@ data Message
   | CallMeeting
   | -- | Whether to stay for another term.
     Answer !Bool
+  | -- | Whether to promise the government what it demands, in return for its help.
+    Pledge !Bool
+  | -- | Think about resigning, or stop doing so.
+    Doubt !Bool
+  | Resign
   | SetSpeed !Speed
   | SetCadence !Cadence
   | HeedIncidents !Bool
@@ -224,6 +236,7 @@ respond message model = case message of
   ChooseFluctuating fluctuating -> choosing \c -> c{fluctuating}
   ChooseEventful eventful -> choosing \c -> c{eventful}
   ChooseTrading trading -> choosing \c -> c{trading}
+  ChoosePressing pressing -> choosing \c -> c{pressing}
   ChooseDoctrine doctrine -> choosing \c -> c{doctrine}
   ChooseRegime regime -> choosing \c -> c{regime}
   ChooseTenure tenured -> choosing \c -> c{tenured}
@@ -244,13 +257,22 @@ respond message model = case message of
     restarted $ playing \s ->
       settle
         s
-          { game = decide s.draft s.game
+          { game =
+              decide
+                (if bargainOffered s then s.draft else pledge False s.draft)
+                s.game
           , lastDecision = Just (latestReport s.game)
           }
   CallMeeting -> playing \s -> settle s{game = callMeeting s.game}
   Answer yes ->
     restarted $ playing \s ->
       settle s{game = (if yes then stay else retire) s.game}
+  Pledge yes -> playing \s -> case phase s.game of
+    InMeeting _ -> s{draft = pledge yes s.draft}
+    _ -> s
+  Doubt doubting -> restarted $ playing \s -> s{doubting}
+  Resign ->
+    restarted $ playing \s -> settle s{game = resign s.game, doubting = False}
   SetSpeed speed -> restarted $ playing \s -> s{speed}
   SetCadence cadence -> playing \s -> s{cadence}
   HeedIncidents heedsIncidents -> playing \s -> s{heedsIncidents}
@@ -343,6 +365,9 @@ respond message model = case message of
     -- A game under review can be played again from its beginning.
     chosen = case model.screen of
       Reviewing r -> r.entry.summary.conditions
+      Choosing _
+        -- Only games from before the council go on without demands.
+        | Assigned <- model.choice.venture -> model.choice{pressing = True}
       _ -> model.choice
     restarted m = m{beat = model.beat + 1}
     opening choice game =
@@ -363,6 +388,7 @@ respond message model = case message of
               else Activity
         , pointedAt = Nothing
         , warned = Nothing
+        , doubting = False
         , backstage = Nothing
         }
     -- Time stands still at first, because the player may have forgotten everything.
@@ -397,6 +423,33 @@ mayPeek c s = case (c.venture, phase s.game) of
   (Assigned, Over _) -> True
   (Assigned, _) -> False
 
+-- | What the government demands in this very meeting.
+freshDemand :: Game -> Maybe Demand
+freshDemand g = do
+  demand <- relations g >>= (.demand)
+  if demand.since == elapsed g then Just demand else Nothing
+
+{- | Whether the government offers its help in return for a promise: if the player asks for
+more than it does, or if the banks are in trouble. It does not trust a liar again.
+-}
+bargainOffered :: Session -> Bool
+bargainOffered s =
+  isJust (freshDemand s.game)
+    && maybe False (not . (.spurned)) (relations s.game)
+    && (now.capitalAdequacy < 0.07 || any apart requestedLevels)
+  where
+    now = latestReport s.game
+    appeal = s.draft.appeal
+    apart (wanted, level) = abs (wanted - level) >= 0.01 - 1e-9
+    requestedLevels =
+      [(x, now.spendingShare) | Just x <- [appeal.askedSpending]]
+        <> [(x, now.taxRate) | Just x <- [appeal.askedTaxes]]
+
+-- | Promise to do what the government demands, or do not.
+pledge :: Bool -> Action -> Action
+pledge pledging Action{policy, wishes, appeal} =
+  Action{policy, wishes, appeal = appeal{pledging}}
+
 {- | When the clock should tick next, in seconds, and the message to send then.
 'Nothing' while time stands still.
 -}
@@ -405,6 +458,7 @@ nextBeat model = case model.screen of
   Playing s
     | Underway <- phase s.game
     , not model.readsGuide
+    , not s.doubting
     , Nothing <- s.backstage ->
         Just
           ( secondsPerYear s.speed / fromIntegral stepsPerYear
@@ -452,6 +506,7 @@ moment s = case phase s.game of
   InMeeting _ -> Meeting
   Reappointed _ -> Asked
   Over Retired -> Honoured
+  Over Resigned -> Honoured
   Over _ -> Lost
 
 {- | Turn a small screen to the meeting when a decision is due, and back when the time
@@ -512,6 +567,7 @@ filing message model = case model.screen of
       Conclude -> Just True
       CallMeeting -> Just True
       Answer _ -> Just True
+      Resign -> Just True
       Rewind -> Just True
       Leave -> Just True
       _ -> Nothing
@@ -529,12 +585,13 @@ settle s
       InMeeting (Mistrusted level)
         | level == Warning || isNothing s.warned -> Just s.game
       _ -> s.warned
-    unwanted = case phase s.game of
-      InMeeting Regular -> not scheduled
-      InMeeting (Prompted _) -> not (s.heedsIncidents || scheduled)
-      InMeeting (Gripped _ _) -> not (s.heedsIncidents || scheduled)
-      InMeeting (Reformed _) -> not (s.heedsIncidents || scheduled)
-      _ -> False
+    unwanted =
+      isNothing (freshDemand s.game) && case phase s.game of
+        InMeeting Regular -> not scheduled
+        InMeeting (Prompted _) -> not (s.heedsIncidents || scheduled)
+        InMeeting (Gripped _ _) -> not (s.heedsIncidents || scheduled)
+        InMeeting (Reformed _) -> not (s.heedsIncidents || scheduled)
+        _ -> False
     scheduled =
       onCalendar && case s.cadence of
         EveryMeeting -> True

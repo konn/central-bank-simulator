@@ -329,6 +329,7 @@ choiceValue c =
     , "fluctuating" .= c.fluctuating
     , "eventful" .= c.eventful
     , "trading" .= c.trading
+    , "pressing" .= c.pressing
     , "doctrine"
         .= object
           [ "taxForesight" .= c.doctrine.taxForesight
@@ -359,7 +360,7 @@ decodeSummary = reading $ withObject "a summary" \o -> do
   pure Summary{title, conditions, years, confidence, ending}
   where
     endings =
-      [Dismissed, Retired]
+      [Dismissed, Retired, Resigned]
         <> map (Defeated . Overthrown) [minBound .. maxBound]
         <> map (Defeated . BrokenDown) [minBound .. maxBound]
 
@@ -439,6 +440,8 @@ choiceFrom = withObject "a choice" \o -> do
   fluctuating <- o .:? "fluctuating" .!= usual.fluctuating
   eventful <- o .:? "eventful" .!= usual.eventful
   trading <- o .:? "trading" .!= usual.trading
+  -- Games from before governments made demands stay as they were.
+  pressing <- o .:? "pressing" .!= False
   doctrine <- o .:? "doctrine" >>= maybe (pure usual.doctrine) doctrineFrom
   regime <- known "regime" usual.regime
   tenured <- known "tenured" usual.tenured

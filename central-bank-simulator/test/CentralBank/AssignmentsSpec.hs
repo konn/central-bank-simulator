@@ -19,6 +19,7 @@ import CentralBank.Economy (Outcome (..), Snapshot (..), unemployment, unrest)
 import CentralBank.Economy.Dynamics
 import CentralBank.Economy.Params
 import CentralBank.Economy.State (State (..))
+import CentralBank.Fiscal (unattached)
 import CentralBank.Game
 import CentralBank.Random (Seed (..))
 import CentralBank.Report (Alarm (..), Report (..), publish)
@@ -114,7 +115,7 @@ prospects strategy what n = case decade strategy what n of
   Just outcomes
     | null [() | Collapsed _ _ <- outcomes] ->
         product
-          [ renewalChance (publish x)
+          [ renewalChance unattached (publish x)
           | year <- [5, 10]
           , x : _ <- [[x | Running x <- outcomes, x.time >= year - 1e-6]]
           ]
