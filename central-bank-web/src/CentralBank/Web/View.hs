@@ -4,7 +4,7 @@ module CentralBank.Web.View (view) where
 import Data.Foldable (toList)
 import Data.List.NonEmpty (NonEmpty)
 import Data.List.NonEmpty qualified as NonEmpty
-import Data.Maybe (isJust)
+import Data.Maybe (fromMaybe, isJust)
 import Miso (Attribute, text)
 import Miso qualified
 import Miso.CSS qualified as CSS
@@ -430,23 +430,15 @@ panel c s = case phase s.game of
                then []
                else
                  [ H.h3_ [] [text "政府への要望"]
-                 , H.p_ [HP.class_ "hint"] [text ("平常の水準からの変化で伝えます。いまの信頼なら、半年ほどかけて要望の" <> percent 0 (persuasion now.trust) <> "まで聞き入れられます。")]
+                 , H.p_ [HP.class_ "hint"] [text ("到達してほしい水準を伝えます。一度伝えれば、取り下げるまで有効です。いまの信頼なら、政府は自分の考えとの差の" <> percent 0 (persuasion now.trust) <> "を、半年ほどかけて埋めます。")]
                  ]
-                   <> map request requests
+                   <> map (request open) requests
            )
       where
         specials = filter isSpecial (dialsFor c.mandate)
         requests = requestsFor c.mandate
         setting d = knob open (rangeOf d) (dialValue d) d
         touched d = reading d (inForce s.game) /= reading d (customary s.game)
-        request d = knob open (range d) (difference' d) d
-        usual d = reading d (customary s.game)
-        range d = case d of
-          BankSupport -> rangeOf d
-          _ -> Range (usual d - 5) (usual d + 5) 0.5
-        difference' d x = case d of
-          BankSupport -> dialValue d x
-          _ -> signed 1 (x - usual d) <> "ポイント"
     government = case c.mandate of
       WholeGovernment -> []
       _ ->
@@ -467,6 +459,76 @@ panel c s = case phase s.game of
       where
         support = now.investmentSupport
     governing = rulers s.game :: Maybe Party
+
+    request open dial =
+      H.div_
+        [ HP.classList_
+            [("dial", True), ("request", True), ("changed", before /= after)]
+        ]
+        ( [ H.div_
+              [HP.class_ "setting"]
+              ( [ term (Instrument dial)
+                , H.output_ [] [text (maybe "" (("いま " <>) . dialValue dial) current)]
+                ]
+                  <> [ H.input_
+                         [ HP.type_ "range"
+                         , HP.aria_ "label" (dialName dial <> "の要望")
+                         , HP.min_ (fixed 2 range.lowest)
+                         , HP.max_ (fixed 2 range.highest)
+                         , HP.step_ (fixed 2 range.notch)
+                         , HP.value_ (fixed 2 level)
+                         , HE.onInput \typed -> Ask dial (Just (fromMaybe level (readMaybe (fromMisoString typed))))
+                         ]
+                     | open
+                     , Just level <- [after]
+                     ]
+              )
+          , H.p_ [HP.class_ "wish"] [text (maybe "政府に任せる" ((<> "にしてほしい") . dialValue dial) after)]
+          ]
+            <> [ toggle
+                   (isJust after)
+                   "要望を出す"
+                   (Ask dial (if isJust after then Nothing else Just start))
+               | open
+               ]
+            <> [H.small_ [] [text (requestHelp dial)] | isJust after]
+            <> [ expectation dial (fromMaybe usual current) level
+               | before /= after
+               , Just level <- [after]
+               ]
+        )
+      where
+        before = asked dial (standing s.game)
+        after = asked dial s.draft
+        usual = reading dial (customary s.game)
+        range = askingRange dial usual
+        current = case dial of
+          Spending -> Just (100 * now.spendingShare)
+          Tax -> Just (100 * now.taxRate)
+          _ -> Nothing
+        -- Start from the present level, so that a new request changes nothing yet.
+        start =
+          max
+            range.lowest
+            (min range.highest (nearest (fromMaybe usual current)))
+        nearest x = range.notch * fromIntegral (round (x / range.notch) :: Int)
+
+    expectation dial before after
+      | abs (before - after) < 0.25 || null (influences dial) = text ""
+      | otherwise =
+          H.p_
+            [HP.class_ "expected"]
+            ( text "一般には"
+                : [ H.span_
+                      []
+                      [ text
+                          ( statisticName i.on
+                              <> arrow (goesUp dial before after i)
+                          )
+                      ]
+                  | i <- influences dial
+                  ]
+            )
 
     knob open range shownAs dial =
       H.div_
@@ -494,22 +556,7 @@ panel c s = case phase s.game of
               ]
           , H.small_ [] [text (dialHelp dial)]
           ]
-            <> [ H.p_
-                   [HP.class_ "expected"]
-                   ( text "一般には"
-                       : [ H.span_
-                             []
-                             [ text
-                                 ( statisticName i.on
-                                     <> arrow (goesUp dial before after i)
-                                 )
-                             ]
-                         | i <- influences dial
-                         ]
-                   )
-               | before /= after
-               , not (null (influences dial))
-               ]
+            <> [expectation dial before after | before /= after]
             <> [ H.small_
                    [HP.class_ "pending"]
                    [ text

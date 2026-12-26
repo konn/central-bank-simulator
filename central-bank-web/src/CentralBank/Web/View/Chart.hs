@@ -1,7 +1,8 @@
 {- | Line charts of anything that has a time.
 
 All charts share one crosshair: pointing at a year in one of them shows the
-values of that moment in the legends of all.
+values of that moment in the legends of all. The moment itself is named on the
+horizontal axis: in the caption it could wrap the legend and move the drawing.
 -}
 module CentralBank.Web.View.Chart
   ( Chart (..)
@@ -14,6 +15,7 @@ where
 
 import Data.List.NonEmpty (NonEmpty (..))
 import Data.List.NonEmpty qualified as NonEmpty
+import Data.Maybe (isJust)
 import Miso (View, text)
 import Miso.Html.Element qualified as H
 import Miso.Html.Event qualified as HE
@@ -83,7 +85,7 @@ chart timeOf windowYears reports pointedAt c =
     [HP.class_ "chart"]
     [ H.figcaption_
         []
-        [ H.h3_ [] [text c.title, H.small_ [] [text (c.unit <> maybe "" (const (" ・ " <> date (timeOf shown))) pointedAt)]]
+        [ H.h3_ [] [text c.title, H.small_ [] [text c.unit]]
         , H.ul_
             [HP.class_ "legend"]
             [ H.li_
@@ -119,9 +121,7 @@ chart timeOf windowYears reports pointedAt c =
                | (n, s) <- numbered
                , Just (at, v) <- [latest (timeOf shown) s]
                ]
-            <> [ line "crosshair" (across (timeOf shown)) top (across (timeOf shown)) bottom
-               | Just _ <- [pointedAt]
-               ]
+            <> (if isJust pointedAt then crosshair (timeOf shown) else [])
             <> map target [0 .. slots - 1]
         )
     ]
@@ -196,6 +196,30 @@ chart timeOf windowYears reports pointedAt c =
           [SP.x_ (number right), SP.y_ (number (up v - 5)), HP.class_ "reference"]
           [text label]
       ]
+    -- The label covers the years below it, and never leaves the drawing.
+    crosshair t =
+      [ line "crosshair" (across t) top (across t) bottom
+      , S.rect_
+          [ HP.class_ "moment"
+          , SP.x_ (number (middle - momentWidth / 2))
+          , SP.y_ (number (bottom + 4))
+          , HP.width_ (number momentWidth)
+          , HP.height_ "18"
+          , SP.rx_ "3"
+          ]
+      , S.text_
+          [ SP.x_ (number middle)
+          , SP.y_ (number (bottom + 17))
+          , HP.class_ "column moment"
+          ]
+          [text (date t)]
+      ]
+      where
+        middle =
+          max
+            (left + momentWidth / 2)
+            (min (right - momentWidth / 2) (across t))
+    momentWidth = 96
     line name x1 y1 x2 y2 =
       S.line_
         [ HP.class_ name

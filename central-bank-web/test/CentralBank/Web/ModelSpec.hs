@@ -84,14 +84,14 @@ test_model =
         withSession later \s ->
           ((reference s).time, (latestReport s.game).time) @?= (1 / 2, 1)
     , testCase "at the end of a term, the player stays or retires" $ do
-        let asked = untilStopped (after [quiet, Start, SetCadence OnlyAlarms, Conclude] initial)
-        withSession asked \s -> do
+        let offered = untilStopped (after [quiet, Start, SetCadence OnlyAlarms, Conclude] initial)
+        withSession offered \s -> do
           (moment s, (latestReport s.game).time) @?= (Asked, 5)
-        assertBool "the clock goes on" (isJust (nextBeat (after [Answer True] asked)))
-        withSession (untilStopped (after [Answer True] asked)) \s ->
+        assertBool "the clock goes on" (isJust (nextBeat (after [Answer True] offered)))
+        withSession (untilStopped (after [Answer True] offered)) \s ->
           (moment s, currentTerm s.game) @?= (Asked, Just 2)
-        withSession (after [Answer False] asked) \s -> moment s @?= Honoured
-        assertBool "the clock stops" (isNothing (nextBeat (after [Answer False] asked)))
+        withSession (after [Answer False] offered) \s -> moment s @?= Honoured
+        assertBool "the clock stops" (isNothing (nextBeat (after [Answer False] offered)))
     , testCase "those who do not care about incidents are stopped only by alarms" $
         for_ [1 .. 20] \seed -> do
           let running =
@@ -119,6 +119,16 @@ test_model =
           chosen.scenario @?= assign IndebtedState CentralBankOnly (Seed 5)
         (after [ChooseVenture Assigned, ChooseAssignment ThriftyState, ChooseMandate WholeGovernment] initial).choice.assignment
           @?= IndebtedState
+    , testCase "a request stands until it is withdrawn" $ do
+        let opened = after [quiet, ChooseMandate CentralBankWithInfluence, Start, SetCadence EveryMeeting] initial
+            meeting = untilStopped (after [Ask Tax (Just 25), Conclude] opened)
+        withSession opened \s -> asked Tax s.draft @?= Nothing
+        withSession meeting \s -> do
+          asked Tax s.draft @?= Just 25
+          let report = latestReport s.game
+              usual = reading Tax (customary s.game) / 100
+          assertBool "on the way" (report.taxRate > usual && report.taxRate < 0.25)
+        withSession (after [Ask Tax Nothing, Conclude] meeting) \s -> asked Tax (inForce s.game) @?= Nothing
     , testCase "time stands still behind the scenes" $ do
         let running = after [Start, Conclude] initial
             peeking = after [Peek True] running

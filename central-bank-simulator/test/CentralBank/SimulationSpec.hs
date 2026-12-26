@@ -8,6 +8,7 @@ import Test.Tasty.Falsify (testProperty)
 
 import CentralBank.Arbitrary
 import CentralBank.Economy
+import CentralBank.Economy.Params (Params (..))
 import CentralBank.Economy.State (isFinite)
 import CentralBank.Random (Seed (..))
 import CentralBank.Scenarios
@@ -29,8 +30,11 @@ test_simulation =
         seed <- anySeed
         strategy <- halfYearly <$> gen genMoves
         check "identical" (play scenario seed strategy 5 == play scenario seed strategy 5)
-    , testProperty "sensible governance of an ordinary country never ends in defeat" $ do
-        params <- gen genParams
+    , testProperty "sensible governance never ends in defeat where the policy rate works" $ do
+        drawn <- gen genParams
+        investmentRateSensitivity <- gen (between 0.12 0.3)
+        consumptionRateSensitivity <- gen (between 0.1 0.4)
+        let params = drawn{investmentRateSensitivity, consumptionRateSensitivity}
         seed <- anySeed
         case play baselineScenario{params} seed ruleOfThumb 30 of
           Left _ -> discard

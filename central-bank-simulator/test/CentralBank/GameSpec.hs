@@ -33,6 +33,12 @@ test_game =
         g <- anyGame
         check "stopped" (isMeeting g)
         check "unchanged" (advance g == g && toList (history (advance g)) == toList (history g))
+    , testCase "nobody takes office in a country that has already fallen" $
+        for_ [minBound .. maxBound] $ \country ->
+          -- The last two had two runs on the banks under the predecessor.
+          for_ ([1 .. 20] <> [339, 373]) $ \seed -> do
+            g <- start (Setup (sandbox country CentralBankOnly ordinary Overthrowable) (Seed seed) Terms Surveyed)
+            phase g @?= InMeeting Inaugural
     , testProperty "outside of meetings, decisions change nothing" $ do
         g <- decide <$> anyAction <*> anyGame
         action <- anyAction
@@ -101,6 +107,7 @@ test_game =
                     Action
                       { policy = neutralPolicy{policyRate = 0.07, bondShareTarget = 0.25}
                       , wishes = calmly.wishes
+                      , appeal = silent
                       }
               pure (playThrough (replicate 160 harsh) g)
         doomed <- reckless Overthrowable
@@ -124,7 +131,7 @@ test_game =
         g <- start (Setup (sandbox Ordinary CentralBankOnly still Overthrowable) (Seed 0) Endless Exact)
         [() | x <- playThrough (replicate 60 (inForce g)) g, Reappointed _ <- [phase x]] @?= []
     , testCase "the less the governor is trusted, the more often the term is the last" $ do
-        let harsh g = Action{policy = neutralPolicy{policyRate = 0.08, bondShareTarget = 0.25}, wishes = (inForce g).wishes}
+        let harsh g = Action{policy = neutralPolicy{policyRate = 0.08, bondShareTarget = 0.25}, wishes = (inForce g).wishes, appeal = silent}
             result action seed = do
               g <- start (Setup (sandbox Ordinary CentralBankOnly ordinary Unshakeable) (Seed seed) Terms Exact)
               pure (last (takeUntil termIsOver (playThrough (repeat (action g)) g)))
@@ -166,7 +173,11 @@ test_game =
     asking level x =
       let current = inForce x
           wishes = current.wishes :: FiscalInput
-       in Action{policy = current.policy, wishes = wishes{bankSupport = level}}
+       in Action
+            { policy = current.policy
+            , wishes = wishes{bankSupport = level}
+            , appeal = silent
+            }
 
 start :: Setup -> IO Game
 start = either (assertFailure . show) pure . begin
@@ -188,7 +199,7 @@ gameMeasured precision = do
 anyAction :: Property Action
 anyAction = do
   x <- gen genInputs
-  pure Action{policy = x.policy, wishes = x.fiscal}
+  pure Action{policy = x.policy, wishes = x.fiscal, appeal = appealing x.fiscal}
 
 {- | Every state after the given one, with one decision for each meeting. Stops
 when the decisions run out or the game is over.

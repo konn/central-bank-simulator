@@ -29,24 +29,29 @@ test_fiscal =
         wanted <- gen genInputs
         check
           "wishes granted"
-          (decisions ConsolidatedGovernment 1 wanted.fiscal == (wanted.fiscal <$ calmYears))
+          (decided ConsolidatedGovernment 1 wanted.fiscal silent == (wanted.fiscal <$ calmYears))
     , testProperty "an independent government ignores the player" $ do
         a <- gen genInputs
         b <- gen genInputs
-        let independent = decisions (IndependentGovernment moderate) 1
-        check "same decisions" (independent a.fiscal == independent b.fiscal)
+        let independent x = decided (IndependentGovernment moderate) 1 x.fiscal (appealing x.fiscal)
+        check "same decisions" (independent a == independent b)
     , testProperty "without a request, a persuadable government acts like an independent one" $ do
-        let settled authority = map (.spendingShare) (decisions authority 1 usual)
+        let settled authority = map (.spendingShare) (decisions authority 1 silent)
         check "same" (settled (PersuadableGovernment moderate) == settled (IndependentGovernment moderate))
     , testCase "it meets a request partly, slowly, and not at all without trust" $ do
-        let asking = usual{spendingShare = 0.23, taxRate = usual.taxRate - 0.02} :: FiscalInput
+        let asking = Appeal{askedSpending = Just 0.23, askedTaxes = Just (usual.taxRate - 0.02), askedBankSupport = Nothing}
             course level = map fst (govern 0 (PersuadableGovernment moderate{generosity = 0}) 1 [x{flow = x.flow{trust = level}} :: Snapshot | x <- calmYears] asking)
             trusted = course 0.8
             granted = [(x.spendingShare - 0.2) / 0.03 | x <- trusted]
         assertBool "partly" (abs (last granted - persuasion 0.8) < 1e-6 && persuasion 0.8 < 1)
         assertBool "slowly" (and (zipWith (<=) granted (drop 1 granted)) && granted !! 24 < 0.8 * persuasion 0.8)
+        assertBool "never beyond the level asked for" (all ((<= 0.23) . (.spendingShare)) trusted)
         assertBool "taxes, too" ((last trusted).taxRate < usual.taxRate - 0.01)
         assertBool "not without trust" (all ((< 1e-12) . abs . subtract 0.2 . (.spendingShare)) (course 0.3))
+    , testCase "asking for what the government does anyway changes nothing" $ do
+        let same = Appeal{askedSpending = Just 0.2, askedTaxes = Just usual.taxRate, askedBankSupport = Just 1}
+            course appeal = decisions (PersuadableGovernment moderate{generosity = 0}) 1 appeal
+        course same @?= course silent
     , testProperty "relief is never certain" $ do
         generosity <- gen (between 0 100)
         check "at most 90%" $
@@ -89,17 +94,23 @@ test_fiscal =
     ]
   where
     usual = either (error . show) neutralFiscal (calibrate baseline)
-    anything = FiscalInput 0 0 0 0 0 0 0
-    decisions authority seed wanted =
-      map fst (govern 0 authority seed calmYears wanted)
-    govern turnover authority seed years wanted =
+    anything = silent
+    ignored = FiscalInput 0 0 0 0 0 0 0
+    decisions authority seed = decided authority seed ignored
+    decided authority seed wishes appeal =
+      map fst (course' 0 authority seed calmYears wishes appeal)
+    govern turnover authority seed years =
+      course' turnover authority seed years ignored
+    course' turnover authority seed years wishes appeal =
       case calibrate baseline of
         Left problem -> error (show problem)
         Right cal ->
           runIdentity $
             embed
               (fiscal authority turnover cal (streams (Seed seed)))
-              (zip (Nothing : map Just years) (wanted <$ years))
+              [ (seen, wishes, appeal)
+              | (seen, _) <- zip (Nothing : map Just years) years
+              ]
     -- Moments at which the budget became more expensive.
     changes xs = [() | (x, y) <- zip xs (drop 1 xs), cost y > cost x + 1e-9]
     reforms course =

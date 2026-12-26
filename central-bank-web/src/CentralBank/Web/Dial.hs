@@ -3,6 +3,9 @@ module CentralBank.Web.Dial
   ( Dial (..)
   , dialsFor
   , requestsFor
+  , asked
+  , ask
+  , askingRange
   , isSpecial
   , Range (..)
   , rangeOf
@@ -13,7 +16,7 @@ where
 
 import CentralBank.Countries (Mandate (..))
 import CentralBank.Economy.Dynamics
-import CentralBank.Simulation (Action (..))
+import CentralBank.Simulation (Action (..), Appeal (..))
 
 data Dial
   = PolicyRate
@@ -64,6 +67,35 @@ rangeOf = \case
   PublicJobs -> Range 0 100 5
   BankSupport -> Range 0 4 0.5
 
+-- | The level that the player asks the government for, in the units of 'reading'.
+asked :: Dial -> Action -> Maybe Double
+asked dial action = case dial of
+  Spending -> (100 *) <$> action.appeal.askedSpending
+  Tax -> (100 *) <$> action.appeal.askedTaxes
+  BankSupport -> action.appeal.askedBankSupport
+  _ -> Nothing
+
+-- | Ask for a level, or leave the matter to the government.
+ask :: Dial -> Maybe Double -> Action -> Action
+ask dial wanted action = case dial of
+  Spending -> action{appeal = appeal{askedSpending = (/ 100) <$> level}}
+  Tax -> action{appeal = appeal{askedTaxes = (/ 100) <$> level}}
+  BankSupport -> action{appeal = appeal{askedBankSupport = level}}
+  _ -> action
+  where
+    appeal = action.appeal
+    range = rangeOf dial
+    level = max range.lowest . min range.highest <$> wanted
+
+-- | The levels worth asking for, given the usual one.
+askingRange :: Dial -> Double -> Range
+askingRange dial usual = case dial of
+  BankSupport -> range
+  _ -> range{lowest = middle - 5, highest = middle + 5}
+  where
+    range = rangeOf dial
+    middle = range.notch * fromIntegral (round (usual / range.notch) :: Int)
+
 -- | In per cent, except for 'BankSupport', which is a plain multiplier.
 reading :: Dial -> Action -> Double
 reading dial Action{policy, wishes} = case dial of
@@ -81,19 +113,23 @@ reading dial Action{policy, wishes} = case dial of
 
 -- | Set a dial, in the units of 'reading'. Values off the scale stop at its end.
 turn :: Dial -> Double -> Action -> Action
-turn dial wanted Action{policy, wishes} = case dial of
-  PolicyRate -> Action{policy = policy{policyRate = share}, wishes}
-  BondHoldings -> Action{policy = policy{bondShareTarget = share}, wishes}
-  EmergencyLoans -> Action{policy = policy{emergencyLending = share}, wishes}
+turn dial wanted Action{policy, wishes, appeal} = case dial of
+  PolicyRate -> Action{policy = policy{policyRate = share}, wishes, appeal}
+  BondHoldings ->
+    Action{policy = policy{bondShareTarget = share}, wishes, appeal}
+  EmergencyLoans ->
+    Action{policy = policy{emergencyLending = share}, wishes, appeal}
   ReserveInterest ->
-    Action{policy = policy{reserveRemuneration = share}, wishes}
-  CapitalRule -> Action{policy = policy{capitalRequirement = share}, wishes}
-  Spending -> Action{policy, wishes = wishes{spendingShare = share}}
-  Tax -> Action{policy, wishes = wishes{taxRate = share}}
-  WorkerPayments -> Action{policy, wishes = wishes{workerRelief = share}}
-  OwnerPayments -> Action{policy, wishes = wishes{ownerRelief = share}}
-  PublicJobs -> Action{policy, wishes = wishes{jobGuarantee = share}}
-  BankSupport -> Action{policy, wishes = wishes{bankSupport = level}}
+    Action{policy = policy{reserveRemuneration = share}, wishes, appeal}
+  CapitalRule ->
+    Action{policy = policy{capitalRequirement = share}, wishes, appeal}
+  Spending -> Action{policy, wishes = wishes{spendingShare = share}, appeal}
+  Tax -> Action{policy, wishes = wishes{taxRate = share}, appeal}
+  WorkerPayments ->
+    Action{policy, wishes = wishes{workerRelief = share}, appeal}
+  OwnerPayments -> Action{policy, wishes = wishes{ownerRelief = share}, appeal}
+  PublicJobs -> Action{policy, wishes = wishes{jobGuarantee = share}, appeal}
+  BankSupport -> Action{policy, wishes = wishes{bankSupport = level}, appeal}
   where
     range = rangeOf dial
     level = max range.lowest (min range.highest wanted)

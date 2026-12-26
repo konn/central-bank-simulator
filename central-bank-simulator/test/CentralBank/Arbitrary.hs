@@ -8,6 +8,7 @@ module CentralBank.Arbitrary
   , genScenario
   , genMoves
   , halfYearly
+  , appealing
   , check
   , near
   )
@@ -123,7 +124,8 @@ genScenario = do
   initialConfidence <- between (-0.5) 0.5
   priorYears <- Gen.inRange (Range.inclusive (0, 3))
   kind <- Gen.elem (minBound :| [succ minBound .. maxBound])
-  strikes <- between (-3) 10
+  -- As in a real game, no run on the banks under the predecessor.
+  strikes <- between (if kind == BankRumour then 0 else -3) 10
   severity <- between 0 1.5
   politicalTurnover <- between 0 5
   pure
@@ -149,11 +151,21 @@ genTemperament = do
 genMoves :: Gen [Inputs]
 genMoves = replicateM 41 genInputs
 
+-- | Ask the government for what a consolidated one would do.
+appealing :: FiscalInput -> Appeal
+appealing x =
+  Appeal (Just x.spendingShare) (Just x.taxRate) (Just x.bankSupport)
+
 -- | Move on to the next setting every half year, and keep the last one.
 halfYearly :: [Inputs] -> Strategy
 halfYearly moves cal now _ =
   case drop (floor (2 * now)) moves of
-    move : _ -> Action{policy = move.policy, wishes = move.fiscal}
+    move : _ ->
+      Action
+        { policy = move.policy
+        , wishes = move.fiscal
+        , appeal = appealing move.fiscal
+        }
     [] -> steady cal now Nothing
 
 -- | Fail with an explanation unless the condition holds.

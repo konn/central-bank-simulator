@@ -49,6 +49,7 @@ ruleOfThumb cal _ seen =
           , emergencyLending = if maybe False short seen then 1 else 0
           }
     , wishes = neutralFiscal cal
+    , appeal = silent
     }
   where
     short x = x.flow.emergencyLoans > 0

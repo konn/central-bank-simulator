@@ -147,6 +147,8 @@ data Message
     Start
   | Leave
   | Turn !Dial !Double
+  | -- | Ask the government for a level, or withdraw the request.
+    Ask !Dial !(Maybe Double)
   | Conclude
   | CallMeeting
   | -- | Whether to stay for another term.
@@ -209,6 +211,9 @@ respond message model = case message of
   Leave -> restarted model{screen = Choosing Nothing}
   Turn dial value -> playing \s -> case phase s.game of
     InMeeting _ -> s{draft = turn dial value s.draft}
+    _ -> s
+  Ask dial wanted -> playing \s -> case phase s.game of
+    InMeeting _ -> s{draft = ask dial wanted s.draft}
     _ -> s
   Conclude ->
     restarted $ playing \s ->

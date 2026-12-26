@@ -10,6 +10,10 @@ module CentralBank.Fiscal
   , Temperament (..)
   , moderate
   , fiscal
+
+    -- * Requests to the government
+  , Appeal (..)
+  , silent
   , persuasion
 
     -- * Changes of government
@@ -217,12 +221,18 @@ fiscal
   -- ^ Scales the probability of a change of government.
   -> Calibration
   -> Streams
-  -> MSF Identity (Maybe Snapshot, FiscalInput) (FiscalInput, Maybe Party)
-fiscal ConsolidatedGovernment _ _ _ = arr (\(_, wishes) -> (wishes, Nothing))
-fiscal (PersuadableGovernment mind) turnover cal gens = proc (seen, wishes) -> do
+  -> MSF
+       Identity
+       (Maybe Snapshot, FiscalInput, Appeal)
+       (FiscalInput, Maybe Party)
+fiscal ConsolidatedGovernment _ _ _ = arr (\(_, wishes, _) -> (wishes, Nothing))
+fiscal (PersuadableGovernment mind) turnover cal gens = proc
+  (seen, wishes, appeal) -> do
   (own, party) <-
-    fiscal (IndependentGovernment mind) turnover cal gens -< (seen, wishes)
-  shift <- lobby cal -< (seen, wishes)
+    fiscal (IndependentGovernment mind) turnover cal gens
+      -<
+        (seen, wishes, appeal)
+  shift <- lobby -< (seen, own, appeal)
   returnA
     -<
       ( own
@@ -247,8 +257,8 @@ fiscal (IndependentGovernment mind) turnover cal gens =
         }
     )
   where
-    step (Nothing, _) office = (enact office, office{tick = office.tick + 1})
-    step (Just seen, _) office = (enact updated, updated)
+    step (Nothing, _, _) office = (enact office, office{tick = office.tick + 1})
+    step (Just seen, _, _) office = (enact updated, updated)
       where
         updated = budgeted (elected (settled office))
         settled x =
@@ -288,7 +298,21 @@ fiscal (IndependentGovernment mind) turnover cal gens =
       where
         total k = sum [m.size | m <- office.measures, m.kind == k]
 
--- | How far the government has moved towards what the governor asks for.
+{- | The levels that the governor asks the government for. 'Nothing' leaves a matter to
+the government.
+-}
+data Appeal = Appeal
+  { askedSpending, askedTaxes :: !(Maybe Double)
+  , askedBankSupport :: !(Maybe Double)
+  }
+  deriving (Show, Eq, Generic)
+  deriving anyclass (NFData)
+
+-- | Ask for nothing.
+silent :: Appeal
+silent = Appeal Nothing Nothing Nothing
+
+-- | How far the government has moved from its own plans towards what is asked for.
 data Shift = Shift{onSpending, onTaxes, onBankSupport :: !Double}
 
 {- | How much of a request the government grants in the end, given the overall trust in
@@ -297,36 +321,34 @@ the governor (§5.6).
 persuasion :: Double -> Double
 persuasion trust = 0.6 * max 0 (min 1 ((trust - 0.4) / 0.4))
 
-{- | A request is the difference between the wishes and the neutral settings. The
-government comes round to it in about half a year.
+{- | The government gives way by a part of the gap between its own plans and the level asked
+for, in about half a year. An appeal that stands does not add up over time.
 -}
-lobby :: Calibration -> MSF Identity (Maybe Snapshot, FiscalInput) Shift
-lobby cal = mealy step (Shift 0 0 0)
+lobby :: MSF Identity (Maybe Snapshot, FiscalInput, Appeal) Shift
+lobby = mealy step (Shift 0 0 0)
   where
-    neutral = neutralFiscal cal
-    step (seen, wishes) old = (new, new)
+    step (seen, own, appeal) old = (new, new)
       where
         granted = maybe 0 (persuasion . (.flow.trust)) seen
-        towards limit before wanted usual =
-          before
-            + 2
-              * timeStep
-              * (granted * max (-limit) (min limit (wanted - usual)) - before)
+        towards limit before asked plan =
+          before + 2 * timeStep * (granted * gap - before)
+          where
+            gap = maybe 0 (max (-limit) . min limit . subtract plan) asked
         new =
           Shift
             { onSpending =
                 towards
                   0.05
                   old.onSpending
-                  wishes.spendingShare
-                  neutral.spendingShare
-            , onTaxes = towards 0.05 old.onTaxes wishes.taxRate neutral.taxRate
+                  appeal.askedSpending
+                  own.spendingShare
+            , onTaxes = towards 0.05 old.onTaxes appeal.askedTaxes own.taxRate
             , onBankSupport =
                 towards
                   4
                   old.onBankSupport
-                  wishes.bankSupport
-                  neutral.bankSupport
+                  appeal.askedBankSupport
+                  own.bankSupport
             }
 
 data Office = Office

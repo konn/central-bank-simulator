@@ -200,7 +200,7 @@ legend { font-weight: 600; margin-bottom: 0.6rem; padding: 0; }
 .setting { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: baseline; }
 .dial output { font-weight: 600; }
 .dial.changed output { color: var(--accent); }
-.dial input { width: 100%; margin: 0.25rem 0; }
+.dial input[type="range"] { width: 100%; margin: 0.25rem 0; }
 .dial small { display: block; line-height: 1.4; }
 .expected { font-size: 0.8rem; color: var(--accent); display: flex; flex-wrap: wrap; gap: 0 0.7em; }
 .dial .pending { color: var(--accent); }
@@ -223,6 +223,8 @@ legend { font-weight: 600; margin-bottom: 0.6rem; padding: 0; }
 .advice { border-top: 1px solid var(--hairline); padding-top: 0.7rem; }
 .urgent { color: var(--critical); font-weight: 600; }
 .special summary { cursor: pointer; color: var(--ink-2); font-size: 0.88rem; }
+.request .wish { color: var(--ink); font-size: 0.9rem; font-weight: 600; margin: 0; }
+.request.changed .wish { color: var(--accent); }
 .special .dial { margin-top: 0.9rem; }
 .hint { color: var(--ink-2); font-size: 0.85rem; }
 .caveat { color: var(--ink-2); font-size: 0.82rem; }
@@ -271,7 +273,7 @@ legend { font-weight: 600; margin-bottom: 0.6rem; padding: 0; }
 .chart h3 small { margin-left: 0.4em; font-weight: 400; }
 .legend { display: flex; flex-wrap: wrap; gap: 0 1rem; list-style: none; padding: 0; font-size: 0.82rem; color: var(--ink-2); }
 .legend li { white-space: nowrap; display: flex; align-items: center; gap: 0.35rem; }
-.legend b { color: var(--ink); min-width: 2.6em; text-align: right; }
+.legend b { color: var(--ink); min-width: 3em; text-align: right; font-variant-numeric: tabular-nums; }
 .key { width: 14px; height: 2px; border-radius: 1px; background: currentColor; }
 .key.s1 { color: var(--s1); }
 .key.s2 { color: var(--s2); }
@@ -279,9 +281,11 @@ legend { font-weight: 600; margin-bottom: 0.6rem; padding: 0; }
 .chart svg { display: block; width: 100%; height: auto; margin-top: 0.4rem; }
 .grid line { stroke: var(--grid); }
 .grid.zero line { stroke: var(--ink-2); stroke-opacity: 0.6; }
+.chart rect.moment { fill: var(--ink); }
 .chart text { font-size: 11px; fill: var(--ink-2); font-variant-numeric: tabular-nums; }
 text.row, text.reference { text-anchor: end; }
 text.column { text-anchor: middle; }
+.chart text.moment { fill: var(--surface); font-weight: 600; }
 line.reference { stroke: var(--ink-2); stroke-dasharray: 3 4; }
 line.inauguration { stroke: var(--ink-2); stroke-opacity: 0.6; }
 line.crosshair { stroke: var(--ink-2); }

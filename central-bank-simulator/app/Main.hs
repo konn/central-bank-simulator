@@ -146,6 +146,7 @@ assignments =
                   , bondShareTarget = normalBondShare
                   }
             , wishes = action.wishes
+            , appeal = silent
             }
 
 situations :: IO ()
@@ -204,6 +205,7 @@ situations = do
               , bondShareTarget = if now < 1 then normalBondShare else share
               }
         , wishes = neutralFiscal cal
+        , appeal = silent
         }
 
 -- | What each incident does to an ordinary economy when nobody reacts.
@@ -233,10 +235,10 @@ levers :: IO ()
 levers =
   mapM_
     (uncurry lever)
-    [ ("policy rate +1", \x -> Action{policy = x.policy{policyRate = 0.04}, wishes = x.wishes})
-    , ("bond share +20", \x -> Action{policy = x.policy{bondShareTarget = 0.45}, wishes = x.wishes})
-    , ("interest on reserves -50", \x -> Action{policy = x.policy{reserveRemuneration = 0.5}, wishes = x.wishes})
-    , ("capital requirement +2", \x -> Action{policy = x.policy{capitalRequirement = 0.12}, wishes = x.wishes})
+    [ ("policy rate +1", \x -> Action{policy = x.policy{policyRate = 0.04}, wishes = x.wishes, appeal = silent})
+    , ("bond share +20", \x -> Action{policy = x.policy{bondShareTarget = 0.45}, wishes = x.wishes, appeal = silent})
+    , ("interest on reserves -50", \x -> Action{policy = x.policy{reserveRemuneration = 0.5}, wishes = x.wishes, appeal = silent})
+    , ("capital requirement +2", \x -> Action{policy = x.policy{capitalRequirement = 0.12}, wishes = x.wishes, appeal = silent})
     , ("spending +1", \x -> x{wishes = x.wishes{spendingShare = x.wishes.spendingShare + 0.01}})
     , ("tax rate +1", \x -> x{wishes = x.wishes{taxRate = x.wishes.taxRate + 0.01}})
     , ("worker relief +1", \x -> x{wishes = x.wishes{workerRelief = 0.01}})
@@ -303,6 +305,7 @@ parties = mapM_ party [minBound .. maxBound]
                   , taxRate = wishes.taxRate + rule.taxShift
                   , investmentSupport = rule.investmentPolicy
                   }
+            , appeal = silent
             }
     row :: Double -> (Snapshot, Snapshot) -> IO ()
     row t (x, y) =
@@ -369,6 +372,7 @@ governance = do
                 }
             _ -> neutralPolicy
         , wishes = neutralFiscal cal
+        , appeal = silent
         }
     tally :: String -> [Run] -> IO ()
     tally name runs = do
@@ -476,6 +480,7 @@ survival = do
         { policy =
             neutralPolicy{policyRate = rate}
         , wishes = (neutralFiscal cal){bankSupport = support + extra}
+        , appeal = silent
         }
       where
         before = if now < 3 then 0.03 else hike

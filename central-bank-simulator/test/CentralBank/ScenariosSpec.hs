@@ -73,7 +73,7 @@ test_scenarios =
             -- Emergency lending keeps the credit boom going when reserves run out.
             lavish cal now seen =
               let action = raiseFrom 1 0 cal now seen
-               in Action{policy = lending action.policy, wishes = action.wishes}
+               in Action{policy = lending action.policy, wishes = action.wishes, appeal = silent}
         outcomes <- run patient lavish 200
         case [why | Collapsed why _ <- outcomes] of
           [BrokenDown _] -> pure ()
@@ -82,7 +82,7 @@ test_scenarios =
         let rumoured = conventional{incidents = [Incident{kind = BankRumour, begins = 1, severity = 1.4}]}
             holding share help cal now seen =
               let action = steady cal now seen
-               in Action{policy = help action.policy{bondShareTarget = share}, wishes = action.wishes}
+               in Action{policy = help action.policy{bondShareTarget = share}, wishes = action.wishes, appeal = silent}
         step "scarce reserves make it worse"
         ample <- surviving rumoured (holding 0.5 id) 5
         usual <- surviving rumoured (holding 0.25 id) 5
@@ -95,13 +95,13 @@ test_scenarios =
     , testCase "emergency lending does not replace lost capital" $ do
         let helpful cal now seen =
               let action = raise 0.07 cal now seen
-               in Action{policy = lending action.policy, wishes = action.wishes}
+               in Action{policy = lending action.policy, wishes = action.wishes, appeal = silent}
         endsWith (Overthrown Coup) fragile helpful 20
     , testCase "guaranteed jobs bring down unemployment and cost little more than benefits" $ do
         let slump cal now seen = rateSchedule (\t -> if t < 1 then 0.03 else 0.06) cal now seen
             guaranteed cal now seen =
               let action = slump cal now seen
-               in Action{policy = action.policy, wishes = action.wishes{jobGuarantee = 1}}
+               in Action{policy = action.policy, wishes = action.wishes{jobGuarantee = 1}, appeal = silent}
         without <- surviving conventional slump 4 >>= at 3
         with <- surviving conventional guaranteed 4 >>= at 3
         assertBool (show (unemployment without, unemployment with)) (unemployment with < 0.025 && unemployment without > 0.08)
@@ -110,7 +110,7 @@ test_scenarios =
         case simulate austere (Seed 0) of
           Left problem -> assertFailure (show problem)
           Right game -> do
-            let action = Action{policy = neutralPolicy{policyRate = 0}, wishes = FiscalInput 0 0 0 0 0 0 0}
+            let action = Action{policy = neutralPolicy{policyRate = 0}, wishes = FiscalInput 0 0 0 0 0 0 0, appeal = silent}
                 outcomes = dropWhile isRunning (map (.outcome) (runIdentity (embed game (replicate (60 * stepsPerYear) action))))
             assertBool "collapses" (length outcomes > 1)
             assertBool "frozen" (and (zipWith (==) outcomes (drop 1 outcomes)))

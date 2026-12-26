@@ -6,6 +6,8 @@ module CentralBank.Simulation
   ( Scenario (..)
   , baselineScenario
   , Action (..)
+  , Appeal (..)
+  , silent
   , Strategy
   , steady
   , rateSchedule
@@ -63,6 +65,8 @@ data Action = Action
   { policy :: !PolicyInput
   , wishes :: !FiscalInput
     -- ^ Only a 'ConsolidatedGovernment' listens to these.
+  , appeal :: !Appeal
+    -- ^ Only a 'PersuadableGovernment' listens to this.
   }
   deriving (Show, Eq, Generic)
   deriving anyclass (NFData)
@@ -84,15 +88,20 @@ simulate
   :: Scenario -> Seed -> Either CalibrationError (MSF Identity Action World)
 simulate scenario seed = game scenario seed <$> calibrate scenario.params
 
--- | Everything that will happen in a run, in chronological order. May be endless.
+{- | Everything that will happen in a run, in chronological order. May be endless.
+
+The predecessor would do nothing about a run on the banks, and could leave a ruined
+country behind. So there are no rumours about banks before the player takes office.
+-}
 incidentsOf :: Scenario -> Seed -> [Incident]
 incidentsOf scenario seed = merge scenario.incidents surprises
   where
     surprises =
-      randomIncidents
-        scenario.volatility.incidentsPerYear
-        (fromIntegral (-scenario.priorYears))
-        (streams seed).incidentStream
+      filter (\x -> x.kind /= BankRumour || x.begins >= 0) $
+        randomIncidents
+          scenario.volatility.incidentsPerYear
+          (fromIntegral (-scenario.priorYears))
+          (streams seed).incidentStream
     merge (x : xs) (y : ys)
       | x.begins <= y.begins = x : merge xs (y : ys)
       | otherwise = y : merge (x : xs) ys
@@ -104,7 +113,7 @@ game scenario seed cal = feedback Nothing $ proc (action, seen) -> do
   (decided, rulers) <-
     fiscal scenario.authority scenario.volatility.politicalTurnover cal gens
       -<
-        (seen, action.wishes)
+        (seen, action.wishes, action.appeal)
   disturbance <-
     disturbances
       timeStep
@@ -139,7 +148,8 @@ type Strategy = Calibration -> Double -> Maybe Snapshot -> Action
 
 -- | Keep every instrument at its neutral setting.
 steady :: Strategy
-steady cal _ _ = Action{policy = neutralPolicy, wishes = neutralFiscal cal}
+steady cal _ _ =
+  Action{policy = neutralPolicy, wishes = neutralFiscal cal, appeal = silent}
 
 -- | Run a strategy for some years from the first instant, or until the economy collapses.
 play
@@ -164,4 +174,5 @@ rateSchedule rate cal now _ =
     { policy =
         neutralPolicy{policyRate = rate now}
     , wishes = neutralFiscal cal
+    , appeal = silent
     }

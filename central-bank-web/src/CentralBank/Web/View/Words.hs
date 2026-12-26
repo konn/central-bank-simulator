@@ -31,6 +31,7 @@ module CentralBank.Web.View.Words
   , alarmName
   , dialName
   , dialHelp
+  , requestHelp
   , dialValue
   , dialStory
   , momentName
@@ -332,6 +333,12 @@ dialHelp = \case
   OwnerPayments -> "GDP比、年あたり"
   PublicJobs -> "失業者のうち、公的な仕事を保証する割合"
   BankSupport -> "資本不足を埋める速さ。0なら救済しない。増額は承認に2会合かかる"
+
+-- | What a request to the government is about.
+requestHelp :: Dial -> MisoString
+requestHelp = \case
+  BankSupport -> "資本不足を埋める速さ。平常は1.0倍、0なら救済しない"
+  dial -> dialHelp dial
 
 dialValue :: Dial -> Double -> MisoString
 dialValue dial x = case dial of

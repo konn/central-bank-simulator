@@ -277,7 +277,11 @@ begin chosen = do
   cal <- calibrate chosen.scenario.params
   start <- simulate chosen.scenario chosen.seed
   let neutral =
-        Action{policy = neutralPolicy, wishes = neutralFiscal cal}
+        Action
+          { policy = neutralPolicy
+          , wishes = neutralFiscal cal
+          , appeal = silent
+          }
       (World{outcome, rulers = governing}, machine) = step start neutral
       current = snapshotOf outcome
       (errors, office) = step (measurement (streams chosen.seed)) ()
