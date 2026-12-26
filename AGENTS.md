@@ -19,7 +19,7 @@ All four stages of `docs/DESIGN.md` §9 are implemented: the simulation core, a 
 - Format `.cabal` and `cabal.project*` files with `cabal-gild --io <file>`. Run it after adding or removing a module, so that the `-- cabal-gild: discover` lists stay correct.
 - Build with cabal, one package at a time: `cabal build central-bank-simulator`, `cabal test central-bank-simulator`. Do not use stack or call `ghc` directly.
 - `cabal.project` is for native GHC and HLS, `cabal-wasm.project` for the browser build. Both import `cabal-common.project`.
-- Build the game with `ci/scripts/build-web.sh` (`--fast` skips `wasm-opt`), then serve `_site/` with `node ci/scripts/serve-web.mjs` and open http://localhost:8000/. Miso draws on animation frames, so a hidden tab runs slowly; measure speed only in a visible one.
+- Build the game with `ci/scripts/build-web.sh` (`--fast` skips `wasm-opt`), then serve `_site/` with `node ci/scripts/serve-web.mjs` and open http://localhost:8000/. Every push to `main` publishes the game to GitHub Pages (`.github/workflows/pages.yml`). Miso draws on animation frames, so a hidden tab runs slowly; measure speed only in a visible one.
 - Prefer `(<>)` to `(++)`, including for lists and strings.
 
 ## Code map

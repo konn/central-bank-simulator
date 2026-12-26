@@ -1,0 +1,89 @@
+name: Publish the game
+on:
+  push: {branches: ["main"]}
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+concurrency:
+  group: pages
+  cancel-in-progress: false
+
+jobs:
+  build:
+    name: Build for the browser
+    runs-on: ubuntu-latest
+    env:
+      ghc: "9.12.4"
+      toolchain: ghc-wasm-9.12-v1
+    steps:
+      - uses: actions/checkout@v7
+
+      # The native compiler builds the program that checks the texts.
+      - uses: haskell-actions/setup@v2
+        with:
+          enable-stack: false
+          cabal-version: 3.14.2.0
+          ghc-version: ${{env.ghc}}
+
+      - name: Restore the Wasm toolchain
+        id: toolchain
+        uses: actions/cache/restore@v6
+        with:
+          path: ~/.ghc-wasm
+          key: ${{env.toolchain}}-${{runner.os}}
+      - name: Install the Wasm toolchain
+        if: steps.toolchain.outputs.cache-hit != 'true'
+        run: |
+          curl -fsSL https://gitlab.haskell.org/haskell-wasm/ghc-wasm-meta/-/raw/master/bootstrap.sh | FLAVOUR=9.12 sh
+          cd ~/.ghc-wasm/wasm32-wasi-ghc/bin
+          for tool in ghc ghc-pkg; do
+            [ -e "wasm32-wasi-$tool-9.12" ] || ln -s "wasm32-wasi-$tool" "wasm32-wasi-$tool-9.12"
+          done
+      - name: Save the Wasm toolchain
+        if: steps.toolchain.outputs.cache-hit != 'true'
+        uses: actions/cache/save@v6
+        with:
+          path: ~/.ghc-wasm
+          key: ${{env.toolchain}}-${{runner.os}}
+      - name: Put the Wasm toolchain on PATH
+        run: |
+          for tool in wasm32-wasi-ghc nodejs binaryen; do
+            echo "$HOME/.ghc-wasm/$tool/bin" >> "$GITHUB_PATH"
+          done
+
+      - name: Restore ~/.cabal/store
+        id: store
+        uses: actions/cache/restore@v6
+        with:
+          path: ~/.cabal/store
+          key: pages-store-${{runner.os}}-${{env.toolchain}}-${{hashFiles('cabal*.project', 'cabal.project.freeze', '*/*.cabal')}}
+          restore-keys: pages-store-${{runner.os}}-${{env.toolchain}}-
+      - run: cabal update
+      - name: Build the game
+        run: ci/scripts/build-web.sh
+      - name: Save ~/.cabal/store
+        if: always() && steps.store.outputs.cache-hit != 'true'
+        uses: actions/cache/save@v6
+        with:
+          path: ~/.cabal/store
+          key: ${{steps.store.outputs.cache-primary-key}}
+
+      - uses: actions/configure-pages@v6
+      - uses: actions/upload-pages-artifact@v5
+        with:
+          path: _site
+
+  deploy:
+    name: Deploy
+    needs: build
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{steps.deployment.outputs.page_url}}
+    steps:
+      - id: deployment
+        uses: actions/deploy-pages@v5
