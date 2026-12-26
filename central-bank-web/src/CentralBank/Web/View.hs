@@ -31,6 +31,7 @@ import CentralBank.Web.Influence
 import CentralBank.Web.Model
 import CentralBank.Web.Press
 import CentralBank.Web.Statistic
+import CentralBank.Web.Texts (Texts (..))
 import CentralBank.Web.View.Backstage
 import CentralBank.Web.View.Chart
 import CentralBank.Web.View.Glossary
@@ -38,20 +39,20 @@ import CentralBank.Web.View.Words
 
 type View context props = Miso.View context props Model Message
 
-view :: Model -> View context props
-view model
-  | model.readsGuide = guide model.choice.mandate
+view :: Texts -> Model -> View context props
+view texts model
+  | model.readsGuide = guide texts model.choice.mandate
   | otherwise = case model.screen of
-      Choosing problem -> choosing model.choice (isJust problem)
+      Choosing problem -> choosing texts model.choice (isJust problem)
       Playing s
         | Just hindsight <- s.backstage ->
-            backstage model.choice s.pointedAt hindsight
-        | otherwise -> playing model.audible model.choice s
+            backstage texts model.choice s.pointedAt hindsight
+        | otherwise -> playing texts model.audible model.choice s
 
 -- * Before the game
 
-choosing :: Choice -> Bool -> View context props
-choosing c failed =
+choosing :: Texts -> Choice -> Bool -> View context props
+choosing texts c failed =
   H.main_
     [HP.class_ "choosing"]
     $ [ H.header_
@@ -63,14 +64,14 @@ choosing c failed =
       , H.fieldset_
           []
           ( H.legend_ [] [text "遊び方"]
-              : [ card "venture" (ventureName v) (ventureStory v) (v == c.venture) (ChooseVenture v)
+              : [ card "venture" (ventureName texts v) (ventureStory texts v) (v == c.venture) (ChooseVenture v)
                 | v <- [minBound .. maxBound]
                 ]
           )
       , H.fieldset_
           [HP.class_ "countries"]
           ( H.legend_ [] [text "あなたの権限"]
-              : [ card "mandate" (mandateName m) (mandateStory m) (m == c.mandate) (ChooseMandate m)
+              : [ card "mandate" (mandateName texts m) (mandateStory texts m) (m == c.mandate) (ChooseMandate m)
                 | m <- [minBound .. maxBound]
                 ]
           )
@@ -79,7 +80,7 @@ choosing c failed =
           ( H.legend_ [] [text "治める国"]
               : case c.venture of
                 FreePlay ->
-                  [ card "country" (countryName x) (countryStory x) (x == c.country) (ChooseCountry x)
+                  [ card "country" (countryName texts x) (countryStory texts x) (x == c.country) (ChooseCountry x)
                   | x <- countriesFor c.mandate
                   ]
                 Assigned -> onOffer (not . inCrisis)
@@ -122,8 +123,8 @@ choosing c failed =
     onOffer wanted =
       [ card
           "assignment"
-          (assignmentName x)
-          (assignmentStory x)
+          (assignmentName texts x)
+          (assignmentStory texts x)
           (x == c.assignment)
           (ChooseAssignment x)
       | x <- assignmentsFor c.mandate
@@ -176,8 +177,8 @@ toggle on label message =
 
 -- * The guide
 
-guide :: Mandate -> View context props
-guide mandate =
+guide :: Texts -> Mandate -> View context props
+guide texts mandate =
   H.main_
     [HP.class_ "guide"]
     $ [ H.header_
@@ -256,7 +257,7 @@ guide mandate =
                 []
                 [ H.tbody_
                     []
-                    [ H.tr_ [] [H.th_ [] [text (partyName p)], H.td_ [] [text (partyStory p)]]
+                    [ H.tr_ [] [H.th_ [] [text (partyName texts p)], H.td_ [] [text (partyStory texts p)]]
                     | p <- [minBound .. maxBound]
                     ]
                 ]
@@ -297,8 +298,8 @@ arrow up = if up then "↑" else "↓"
 
 -- * During the game
 
-playing :: Bool -> Choice -> Session -> View context props
-playing audible c s =
+playing :: Texts -> Bool -> Choice -> Session -> View context props
+playing texts audible c s =
   H.main_
     [ HP.class_ "playing"
     , HP.data_ "moment" (momentKey (moment s))
@@ -307,13 +308,13 @@ playing audible c s =
     ]
     [ H.header_
         []
-        ( [ H.h1_ [] [text (nationName c)]
+        ( [ H.h1_ [] [text (nationName texts c)]
           , H.p_ [HP.class_ "date"] [text (date now.time)]
           , H.p_ [HP.class_ "tenure"] [text (tenureLeft s.game)]
           , H.p_ [HP.class_ "status"] [text (momentName (moment s))]
           , H.p_
               [HP.class_ "mandate"]
-              [text (mandateName c.mandate)]
+              [text (mandateName texts c.mandate)]
           , toggle audible "音" (SetAudible (not audible))
           , H.button_ [HE.onClick (ReadGuide True)] [text "手引き"]
           , H.button_ [HE.onClick Leave] [text "国を選び直す"]
@@ -322,10 +323,10 @@ playing audible c s =
         )
     , H.div_
         [HP.class_ "desk"]
-        [ H.section_ [HP.classList_ [("panel", True), ("long", c.mandate /= CentralBankOnly)]] (panel c s)
+        [ H.section_ [HP.classList_ [("panel", True), ("long", c.mandate /= CentralBankOnly)]] (panel texts c s)
         , H.section_
             [HP.class_ "board"]
-            [ press s
+            [ press texts s
             , briefing s
             , standingWithPublic (isJust (currentTerm s.game) && not (isOver s.game)) (reference s) now
             , stabilityMonitor ((setup s.game).scenario.regime) (reference s) reports
@@ -355,12 +356,13 @@ playing audible c s =
       Warning -> "warning"
       Emergency -> "emergency"
 
-panel :: Choice -> Session -> [View context props]
-panel c s = case phase s.game of
+panel :: Texts -> Choice -> Session -> [View context props]
+panel texts c s = case phase s.game of
   InMeeting occasion ->
-    [ H.h2_ [] [text (occasionTitle now.time occasion)]
-    , H.p_ [] [text (occasionStory (setup s.game).scenario occasion)]
-    ]
+    ( let (title, story) =
+            occasionWords texts (setup s.game).scenario now.time occasion
+       in [H.h2_ [] [text title], H.p_ [] [text story]]
+    )
       <> dials True
       <> [ H.button_
              [HP.class_ "primary", HE.onClick Conclude]
@@ -378,7 +380,7 @@ panel c s = case phase s.game of
       <> government
   Reappointed _ ->
     [ H.h2_ [] [text (maybe "任期満了" (\n -> "第" <> ms n <> "期の任期が満了") (currentTerm s.game))]
-    , H.p_ [] [text (offerStory c.mandate <> "この任期の成績は次のとおりです。")]
+    , H.p_ [] [text (offerStory texts c.mandate <> "この任期の成績は次のとおりです。")]
     , achievements (recordSince termStart (history s.game))
     , marks termStart
     , H.p_ [HP.class_ "question"] [text ("もう" <> ms yearsPerTerm <> "年、続投しますか?")]
@@ -389,8 +391,8 @@ panel c s = case phase s.game of
     [ H.article_
         [HP.classList_ [("downfall", True), ("farewell", why == Retired)]]
         [ H.p_ [HP.class_ "edition"] [text ("号外 " <> date now.time)]
-        , H.h2_ [] [text (endingTitle why)]
-        , H.p_ [] [text (endingStory c.mandate why)]
+        , H.h2_ [] [text (endingTitle texts c.mandate why)]
+        , H.p_ [] [text (endingStory texts c.mandate why)]
         ]
     , H.h3_ [] [text "在任中の成績"]
     , achievements (recordSince 0 (history s.game))
@@ -459,7 +461,7 @@ panel c s = case phase s.game of
       _ ->
         [ H.h3_ [] [text "政府が決めていること"]
         , facts
-            [ ("政権", maybe "" partyName governing)
+            [ ("政権", maybe "" (partyName texts) governing)
             , ("政府支出", "平時のGDPの" <> percent 1 now.spendingShare)
             , ("税率", percent 1 now.taxRate)
             , ("現金給付", if payments > 0 then "GDP比で年" <> percent 1 payments else "なし")
@@ -916,8 +918,8 @@ charts precision =
         (delayOf precision statistic)
 
 -- | The front page, and the other headlines beside it.
-press :: Session -> View context props
-press s =
+press :: Texts -> Session -> View context props
+press texts s =
   H.section_
     [HP.class_ "press"]
     ( H.h3_ [] [text "報道"]
@@ -926,7 +928,9 @@ press s =
           Pastime t issue ->
             H.p_
               [HP.class_ "lead"]
-              [H.time_ [] [text (date t)], text (pastime seed issue)]
+              [ H.time_ [] [text (date t)]
+              , text (pastime texts.pastimes seed issue)
+              ]
         : [ H.ol_
               [HP.tabindex_ "0"]
               [H.li_ (pointing n) (article n) | n <- recent, front /= Newsworthy n]
@@ -936,7 +940,7 @@ press s =
     recent = take 30 (news s.game)
     front = lead (latestReport s.game) recent
     Seed seed = (setup s.game).seed
-    article n = [H.time_ [] [text (date n.time)], text (headline n.event)]
+    article n = [H.time_ [] [text (date n.time)], text (headline texts n.event)]
     pointing n =
       [ HE.onPointerOver (const (PointAt (Just n.time)))
       , HE.onPointerLeave (const (PointAt Nothing))

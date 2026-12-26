@@ -24,18 +24,23 @@ import CentralBank.Simulation (Scenario (..))
 import CentralBank.Survey (Precision (..))
 import CentralBank.Web.Briefing (since)
 import CentralBank.Web.Model (Choice, Message (..))
+import CentralBank.Web.Texts (Texts)
 import CentralBank.Web.View.Chart
 import CentralBank.Web.View.Words
 
--- | The second argument is the time pointed at in the charts.
+-- | The third argument is the time pointed at in the charts.
 backstage
-  :: Choice -> Maybe Double -> Hindsight -> View context props model Message
-backstage c pointedAt h =
+  :: Texts
+  -> Choice
+  -> Maybe Double
+  -> Hindsight
+  -> View context props model Message
+backstage texts c pointedAt h =
   H.main_
     [HP.class_ "backstage"]
     $ [ H.header_
           []
-          [ H.h1_ [] [text ("経済の裏側: " <> nationName c)]
+          [ H.h1_ [] [text ("経済の裏側: " <> nationName texts c)]
           , H.button_ [HP.class_ "primary", HE.onClick (Peek False)] [text "閉じて戻る"]
           ]
       , H.p_ [] [text "ここには、総裁には知らされない数字も載っています。見ている間、時間は止まります。"]

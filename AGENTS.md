@@ -51,7 +51,8 @@ Package `central-bank-web`, the browser UI, under `src/CentralBank/Web`:
 - `App`: the Miso component, with the clock as its only effect
 - `View`, `View.Chart`, `View.Axis`: screens and charts
 - `View.Backstage`: spoiler mode, the only screen that may show hidden values
-- `View.Words`, `View.Glossary`: Japanese text and the explanations of terms
+- `Texts`: reads `texts/ja.yaml`, which holds the names, news and stories. Put such texts there, not into the program. `ci/scripts/build-texts.sh` checks the file and makes `_site/texts.json` of it, without a new Wasm build
+- `View.Words`, `View.Glossary`: labels of controls and figures, numbers in words, and the explanations of terms
 - `static/`: page, styles, the Wasm loader, and `sound.mjs`, which turns the `data-*` attributes of `<main>` into sounds
 
 `cabal run central-bank-simulator -- assignments|situations|incidents|levers|parties|governance|survival` reproduces the numbers in `docs/DESIGN.md` §6. After changing an equation or coefficient, run it and update the tables.

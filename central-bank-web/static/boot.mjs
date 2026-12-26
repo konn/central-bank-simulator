@@ -62,9 +62,14 @@ async function boot() {
     wasi_snapshot_preview1: wasi(() => exports.memory),
     ghc_wasm_jsffi: jsffi(exports),
   };
-  const response = await fetch(new URL("game.wasm", import.meta.url));
-  if (!response.ok) throw new Error(`game.wasm: HTTP ${response.status}`);
-  const module = await WebAssembly.compile(await response.arrayBuffer());
+  const load = async (name) => {
+    const response = await fetch(new URL(name, import.meta.url));
+    if (!response.ok) throw new Error(`${name}: HTTP ${response.status}`);
+    return response;
+  };
+  const [program, texts] = await Promise.all([load("game.wasm"), load("texts.json")]);
+  globalThis.centralBankTexts = await texts.text(); // Read by CentralBank.Web.
+  const module = await WebAssembly.compile(await program.arrayBuffer());
   // Whatever else the C library mentions concerns files, which do not exist here.
   for (const { module: from, name } of WebAssembly.Module.imports(module)) {
     if (from === "wasi_snapshot_preview1") provided[from][name] ??= () => NOSYS;

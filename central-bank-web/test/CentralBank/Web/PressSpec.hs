@@ -1,7 +1,5 @@
 module CentralBank.Web.PressSpec (test_press) where
 
-import Data.Foldable (for_)
-import Data.List (nub)
 import Test.Tasty (TestTree, testGroup)
 import Test.Tasty.HUnit (assertBool, assertFailure, testCase, (@?=))
 
@@ -13,7 +11,6 @@ import CentralBank.Random (Seed (..))
 import CentralBank.Report
 import CentralBank.Survey (Precision (..))
 import CentralBank.Web.Press
-import CentralBank.Web.View.Words (pastime)
 
 test_press :: TestTree
 test_press =
@@ -47,10 +44,6 @@ test_press =
         isPastime (lead (at 0) [])
         assertBool "a new issue" (lead (at 0) [] /= lead (at 0.2) [])
         lead (at 0.01) [] @?= lead (at 0.02) []
-    , testCase "no light story returns before all others have been told" $
-        for_ [0, 5, 29, 30, 999999999] $ \seed -> do
-          let stories = map (pastime seed) [-18 .. 12]
-          length (nub stories) @?= length stories
     ]
   where
     isPastime = \case

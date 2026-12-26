@@ -15,6 +15,7 @@ build-type: Simple
 tested-with:
   ghc ==9.12.4
 
+extra-source-files: texts/ja.yaml
 extra-doc-files:
   CHANGELOG.md
   README.md
@@ -65,6 +66,7 @@ library
     CentralBank.Web.Model
     CentralBank.Web.Press
     CentralBank.Web.Statistic
+    CentralBank.Web.Texts
     CentralBank.Web.View
     CentralBank.Web.View.Axis
     CentralBank.Web.View.Backstage
@@ -74,6 +76,7 @@ library
 
   build-depends:
     central-bank-simulator >=0.1 && <0.2,
+    containers >=0.6 && <0.9,
     miso >=1.15 && <1.16,
 
 executable central-bank-web
@@ -92,6 +95,21 @@ executable central-bank-web
 
   build-depends: central-bank-web
 
+-- Turns texts/ja.yaml into the texts.json of the page.
+executable central-bank-texts
+  import: defaults
+  hs-source-dirs: tools
+  main-is: Texts.hs
+
+  if arch(wasm32)
+    buildable: False
+  build-depends:
+    aeson >=2.1 && <2.3,
+    bytestring >=0.11 && <0.13,
+    central-bank-web,
+    miso,
+    yaml >=0.11 && <0.12,
+
 test-suite central-bank-web-test
   import: defaults
   type: exitcode-stdio-1.0
@@ -104,6 +122,7 @@ test-suite central-bank-web-test
     CentralBank.Web.InfluenceSpec
     CentralBank.Web.ModelSpec
     CentralBank.Web.PressSpec
+    CentralBank.Web.TextsSpec
     CentralBank.Web.View.AxisSpec
 
   ghc-options:
@@ -112,11 +131,16 @@ test-suite central-bank-web-test
     -with-rtsopts=-N
 
   build-depends:
+    aeson,
     central-bank-simulator,
     central-bank-web,
+    directory,
     falsify >=0.4 && <0.5,
+    miso,
     tasty,
     tasty-falsify >=0.1 && <0.2,
     tasty-hunit,
+    text,
+    yaml,
 
   build-tool-depends: tasty-discover:tasty-discover

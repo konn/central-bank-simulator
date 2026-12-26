@@ -8,11 +8,12 @@ import Miso.Random (newStdGen, next)
 import Miso.State (get, put)
 
 import CentralBank.Web.Model
+import CentralBank.Web.Texts (Texts)
 import CentralBank.Web.View (view)
 
-app :: App Model Message
-app =
-  (component initial update view)
+app :: Texts -> App Model Message
+app texts =
+  (component initial update (view texts))
     { mount = Just Mounted
     , mountPoint = Just "game"
     }

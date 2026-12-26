@@ -9,7 +9,7 @@ wasm_cabal=(cabal --project-file=cabal-wasm.project --builddir=dist-wasm)
 "${wasm_cabal[@]}" build -v1 -j5 exe:central-bank-web
 wasm=$("${wasm_cabal[@]}" list-bin -v0 exe:central-bank-web)
 
-mkdir -p _site
+ci/scripts/build-texts.sh
 cp central-bank-web/static/* _site/
 node "$(wasm32-wasi-ghc-9.12 --print-libdir)/post-link.mjs" -i "$wasm" -o _site/ghc_wasm_jsffi.js
 if [[ "${1:-}" == --fast ]]; then

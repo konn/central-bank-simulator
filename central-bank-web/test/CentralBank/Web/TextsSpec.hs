@@ -1,0 +1,120 @@
+module CentralBank.Web.TextsSpec (test_texts) where
+
+import Data.Aeson (Value (..), encode)
+import Data.Aeson.Key (Key)
+import Data.Aeson.KeyMap qualified as KeyMap
+import Data.Foldable (for_)
+import Data.List (isInfixOf, nub)
+import Data.List.NonEmpty (NonEmpty (..))
+import Data.List.NonEmpty qualified as NonEmpty
+import Data.Yaml (decodeFileThrow)
+import Miso.String (fromMisoString, ms)
+import System.Directory (doesFileExist)
+import Test.Falsify (Property, assert, gen)
+import Test.Falsify.Generator qualified as Gen
+import Test.Falsify.Predicate qualified as P
+import Test.Falsify.Range qualified as Range
+import Test.Tasty (TestTree, testGroup)
+import Test.Tasty.Falsify (testProperty)
+import Test.Tasty.HUnit (assertBool, assertFailure, testCase)
+
+import CentralBank.Assignments (assign)
+import CentralBank.Countries
+import CentralBank.Economy
+import CentralBank.Fiscal (ReliefKind (..))
+import CentralBank.Game
+import CentralBank.Random (Seed (..))
+import CentralBank.Report
+import CentralBank.Web.Texts (Texts (..), readTexts)
+import CentralBank.Web.View.Words
+
+test_texts :: TestTree
+test_texts =
+  testGroup
+    "CentralBank.Web.Texts"
+    [ testCase "every blank of the shipped texts gets a value" $ do
+        texts <- shipped >>= accepted
+        let events =
+              [ReliefEnacted kind 0.012 | kind <- reliefs]
+                <> map ReliefExpired reliefs
+                <> [ShortageBegan, ShortageEnded, BailoutBegan, BailoutRepaid]
+                <> [BanksFailed, ReservesRanShort, ReservesRestored]
+                <> map AlarmRaised [minBound ..]
+                <> map Happened [minBound ..]
+                <> map GovernmentFormed [minBound ..]
+            occasions =
+              [Inaugural, Regular, Extraordinary]
+                <> map Alarmed [minBound ..]
+                <> map Prompted [minBound ..]
+                <> map Reformed [minBound ..]
+            reliefs = [CashPayment, TaxCut]
+            scenarios =
+              [assign what CentralBankOnly (Seed 1) | what <- [minBound ..]]
+        for_ events (complete . headline texts)
+        for_ occasions $ \x -> for_ scenarios $ \y -> do
+          let (title, story) = occasionWords texts y 0.25 x
+          complete title
+          complete story
+        for_ [minBound ..] $ \mandate ->
+          for_ endings' (complete . endingStory texts mandate)
+    , testCase "an entry that is missing is reported"
+        $ rejected "parties lacks an entry: Builders"
+        $ within "parties" (KeyMap.delete "Builders")
+    , testCase "an entry that the game does not know is reported"
+        $ rejected "parties has an unknown entry: Bulders"
+        $ within "parties" (KeyMap.insert "Bulders" (String ""))
+    , testCase "a blank that the game does not fill is reported"
+        $ rejected "headlines.GovernmentFormed cannot use {name}"
+        $ within "headlines" (KeyMap.insert "GovernmentFormed" (String "{name}"))
+    , testCase "a blank that is not closed is reported"
+        $ rejected "headlines.BanksFailed has a { without a }"
+        $ within "headlines" (KeyMap.insert "BanksFailed" (String "a {b"))
+    , testProperty "no light story returns before all others have been told" lightNews
+    ]
+  where
+    endings' =
+      [Dismissed, Retired]
+        <> map (Defeated . Overthrown) [minBound ..]
+        <> map (Defeated . BrokenDown) [minBound ..]
+    complete text =
+      assertBool (show text) ('{' `notElem` (fromMisoString text :: String))
+    rejected problem change = do
+      file <- shipped
+      case readTexts (ms (encode (change file))) of
+        Left found ->
+          assertBool (show found) (problem `isInfixOf` fromMisoString found)
+        Right _ -> assertFailure "accepted"
+
+-- | However many stories the file has.
+lightNews :: Property ()
+lightNews = do
+  count <- gen (Gen.inRange (Range.inclusive (1, 60)))
+  seed <- gen (Gen.inRange (Range.inclusive (0, 999999999)))
+  start <- gen (Gen.inRange (Range.inclusive (0, 100)))
+  let stories = 1 :| [2 .. count] :: NonEmpty Int
+      told =
+        map
+          (pastime (NonEmpty.map ms stories) seed)
+          [start - 18 .. start - 19 + count]
+  assert (P.eq P..$ ("different", length (nub told)) P..$ ("told", count))
+
+within :: Key -> (KeyMap.KeyMap Value -> KeyMap.KeyMap Value) -> Value -> Value
+within title change = \case
+  Object file ->
+    Object (KeyMap.mapWithKey (\k -> if k == title then inside else id) file)
+  other -> other
+  where
+    inside = \case
+      Object entries -> Object (change entries)
+      other -> other
+
+accepted :: Value -> IO Texts
+accepted file =
+  either (assertFailure . fromMisoString) pure (readTexts (ms (encode file)))
+
+-- | The tests run in the folder of the package, or by hand in that of the project.
+shipped :: IO Value
+shipped = do
+  here <- doesFileExist "texts/ja.yaml"
+  decodeFileThrow
+    (if here then "texts/ja.yaml" else "central-bank-web/texts/ja.yaml")
