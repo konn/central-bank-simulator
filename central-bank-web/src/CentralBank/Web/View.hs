@@ -62,7 +62,14 @@ choosing :: Texts -> Choice -> Bool -> View context props
 choosing texts c failed =
   H.main_
     [HP.class_ "choosing"]
-    $ [ H.header_
+    $ [ H.a_
+          [ HP.class_ "ribbon"
+          , HP.href_ "https://github.com/konn/central-bank-simulator"
+          , HP.target_ "_blank"
+          , HP.rel_ "noopener"
+          ]
+          [H.span_ [] [text "Fork me on GitHub"]]
+      , H.header_
           []
           [ H.h1_ [] [text texts.title]
           , H.p_ [] [text "金利と国債を動かして、ひとつの国の経済を預かる。何度でも試せる箱庭です。"]
