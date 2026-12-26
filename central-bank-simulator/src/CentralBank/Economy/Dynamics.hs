@@ -10,6 +10,7 @@ module CentralBank.Economy.Dynamics
     Inputs (..)
   , PolicyInput (..)
   , neutralPolicy
+  , cripplingShortage
   , FiscalInput (..)
   , neutralFiscal
   , Disturbance (..)
@@ -53,6 +54,11 @@ data PolicyInput = PolicyInput
   }
   deriving (Show, Eq, Generic)
   deriving anyclass (NFData)
+
+-- | Without help, banks stop lending when they are short of reserves by this share of
+-- deposits.
+cripplingShortage :: Double
+cripplingShortage = 0.15
 
 neutralPolicy :: PolicyInput
 neutralPolicy =
@@ -363,7 +369,7 @@ flows q cal Inputs{policy, fiscal, disturbance} s = Flows{..}
     liquidity =
       1
         - (1 - policy.emergencyLending)
-          * clip (emergencyLoans / (0.15 * deposits))
+          * clip (emergencyLoans / (cripplingShortage * deposits))
     emergencyRate = r + 0.01 + 0.1 * (1 - policy.emergencyLending)
     panic = 0.2 * clip ((0.045 - s.bankEquity / s.firmDebt) / 0.025)
     cashWithdrawals =

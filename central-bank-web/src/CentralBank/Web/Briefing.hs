@@ -12,6 +12,9 @@ module CentralBank.Web.Briefing
   , Advice (..)
   , advise
   , shortOfReserves
+  , Strain (..)
+  , reserveStrain
+  , heldBack
   , stirring
   , Record (..)
   , recordSince
@@ -23,6 +26,7 @@ import Data.List.NonEmpty (NonEmpty (..))
 import Data.List.NonEmpty qualified as NonEmpty
 
 import CentralBank.Economy (stepsPerYear)
+import CentralBank.Economy.Dynamics (cripplingShortage)
 import CentralBank.Report (Alarm (..), Report (..), scarceReserves)
 import CentralBank.Survey (monthly)
 import CentralBank.Web.Statistic
@@ -116,6 +120,31 @@ recordSince start reports =
 -- | Whether banks need the central bank to meet their payments.
 shortOfReserves :: Report -> Bool
 shortOfReserves x = x.emergencyLoans > 1e-3
+
+-- | How much a shortage of reserves matters.
+data Strain
+  = -- | It hardly affects lending yet.
+    Slight
+  | -- | The central bank already lends readily enough to keep credit flowing.
+    Supported
+  | -- | Banks hold back loans because of it.
+    Severe
+  deriving (Show, Eq, Ord, Enum, Bounded)
+
+-- | The first argument is how readily the central bank lends in an emergency, from 0 to 1.
+reserveStrain :: Double -> Report -> Maybe Strain
+reserveStrain lending x
+  | not (shortOfReserves x) = Nothing
+  | heldBack lending x >= 0.1 = Just Severe
+  | lending >= 0.5 = Just Supported
+  | otherwise = Just Slight
+
+{- | The share of loans that banks withhold for want of reserves, whatever their capital.
+The first argument is the same as for 'reserveStrain'.
+-}
+heldBack :: Double -> Report -> Double
+heldBack lending x =
+  (1 - lending) * min 1 (x.emergencyLoans / cripplingShortage)
 
 {- | What has eroded stability within the past month, and the change of stability in
 points. Reports are newest first.

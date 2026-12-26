@@ -18,12 +18,17 @@ import CentralBank.Assessment
 import CentralBank.Assignments
 import CentralBank.Countries hiding (trading)
 import CentralBank.Economy (Regime (..), stepsPerYear)
-import CentralBank.Economy.Dynamics (financeWeight, jobWeight, priceWeight)
+import CentralBank.Economy.Dynamics
+  ( PolicyInput (..)
+  , financeWeight
+  , jobWeight
+  , priceWeight
+  )
 import CentralBank.Fiscal (Party, persuasion)
 import CentralBank.Game
 import CentralBank.Random (Seed (..))
 import CentralBank.Report
-import CentralBank.Simulation (Scenario (..))
+import CentralBank.Simulation (Action (..), Scenario (..))
 import CentralBank.Survey (Precision (..))
 import CentralBank.Web.Briefing
 import CentralBank.Web.Dial
@@ -692,9 +697,9 @@ briefing trading s =
       , H.p_ [HP.class_ "advice"] [text (advice (advise now (100 * now.policyRate)))]
       ]
       <> [ H.p_
-             [HP.class_ "urgent"]
-             [text "■ 銀行の準備預金が足りません。「銀行に対する手段」の緊急融資を考える場面です。"]
-         | shortOfReserves now
+             [HP.classList_ [("urgent", strain == Severe)]]
+             [text (icon (gravity strain) <> strainStory lending now strain)]
+         | Just strain <- [reserveStrain lending now]
          ]
       <> [ H.p_
              [HP.class_ "caveat"]
@@ -706,6 +711,11 @@ briefing trading s =
   where
     now = latestReport s.game
     old = reference s
+    lending = (standing s.game).policy.emergencyLending
+    gravity = \case
+      Slight -> Notable
+      Supported -> Normal
+      Severe -> Alarming
     origin = if s.lastDecision == Nothing then "1年前" else "前回の決定"
     finding f =
       H.div_

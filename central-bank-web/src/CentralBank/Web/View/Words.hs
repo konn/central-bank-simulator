@@ -46,6 +46,7 @@ module CentralBank.Web.View.Words
   , evidenceOf
   , guideline
   , remark
+  , strainStory
   , advice
   , delay
   )
@@ -445,6 +446,31 @@ remark f = case (f.statistic, f.verdict, f.side) of
   (ForeignReserves, Notable, _) -> "残りが少なく、投資家が不安を感じ始める水準です。"
   (ForeignReserves, Alarming, _) -> "ほぼ尽きています。買い戻すまで、通貨は売られやすくなります。"
   _ -> ""
+
+-- | A shortage of reserves, told apart from a shortage of capital. The first argument is
+-- how readily the central bank lends in an emergency, from 0 to 1.
+strainStory :: Double -> Report -> Strain -> MisoString
+strainStory lending x strain =
+  ( if soundCapital
+      then "銀行の自己資本は十分ですが、支払いに使うお金(準備預金)が足りません。"
+      else "銀行は自己資本が減っているうえに、支払いに使うお金(準備預金)も足りません。"
+  )
+    <> case strain of
+      Slight ->
+        "不足はわずかで、貸し出しへの影響もまだ小さいので、様子を見てもかまいません。不足が広がるようなら、緊急融資で支えます。"
+      Supported ->
+        "緊急融資で支えている最中なので、そのせいで貸し出しが滞る心配はほとんどありません。不足が解消したら閉じます。"
+      Severe ->
+        "そのせいで貸し出しが約"
+          <> percent 0 (heldBack lending x)
+          <> "絞られています。「銀行に対する手段」の緊急融資を"
+          <> (if lending > 0 then "さらに広げる" else "考える")
+          <> "場面です。"
+    <> (if soundCapital then "" else "緊急融資では、自己資本の不足は直せません。")
+  where
+    soundCapital =
+      and
+        [f.verdict == Normal | f <- findings x, f.statistic == CapitalAdequacy]
 
 advice :: Advice -> MisoString
 advice = \case

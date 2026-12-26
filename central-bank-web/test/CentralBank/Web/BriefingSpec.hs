@@ -2,14 +2,16 @@ module CentralBank.Web.BriefingSpec (test_briefing) where
 
 import Data.List.NonEmpty (NonEmpty (..))
 import Test.Tasty (TestTree, testGroup)
-import Test.Tasty.HUnit (assertFailure, testCase, (@?=))
+import Test.Tasty.HUnit (assertBool, assertFailure, testCase, (@?=))
 
 import CentralBank.Countries
-import CentralBank.Disturbance (still)
-import CentralBank.Economy (Regime (..))
+import CentralBank.Disturbance (Incident (..), IncidentKind (..), still)
+import CentralBank.Economy (Outcome (..), Regime (..))
 import CentralBank.Game
 import CentralBank.Random (Seed (..))
-import CentralBank.Report (Alarm (..), Report (..))
+import CentralBank.Report (Alarm (..), Report (..), publish)
+import CentralBank.Scenarios (conventional)
+import CentralBank.Simulation (Scenario (..), play, steady)
 import CentralBank.Survey (Precision (..))
 import CentralBank.Web.Briefing
 import CentralBank.Web.Statistic
@@ -39,6 +41,28 @@ test_briefing =
         advise x{unemployment = 0.1} 3 @?= Ease
         advise x{unemployment = 0.1} 0 @?= EaseWithBonds
         advise x{inflation = 0.04, unemployment = 0.1} 3 @?= Torn
+    , testCase "a shortage of reserves is as serious as the loans it holds back" $ do
+        x <- calmReport
+        let strain lending loans = reserveStrain lending x{emergencyLoans = loans}
+        strain 0 0 @?= Nothing
+        strain 0 0.01 @?= Just Slight
+        strain 0 0.03 @?= Just Severe
+        strain 0.3 0.1 @?= Just Severe
+        map (strain 1) [0.01, 0.1, 0.5] @?= replicate 3 (Just Supported)
+    , testCase "the loans held back are those of the simulation while capital is sound" $ do
+        let rumour = Incident{kind = BankRumour, begins = 0.5, severity = 1.4}
+        outcomes <-
+          either (assertFailure . show) pure $
+            play conventional{incidents = [rumour]} (Seed 0) steady 1.5
+        let run = [publish x | Running x <- outcomes]
+            strained = filter ((== Just Severe) . reserveStrain 0) run
+        assertBool "nothing was held back" (not (null strained))
+        sequence_
+          [ assertBool (show (x.time, heldBack 0 x, x.creditSupply)) $
+              abs (1 - x.creditSupply - heldBack 0 x) < 1e-6
+          | x <- strained
+          , x.capitalAdequacy > 0.08
+          ]
     , testCase "what erodes stability shows within a month" $ do
         x <- calmReport
         let run f = map f [4, 3 .. 1] <> [x]
