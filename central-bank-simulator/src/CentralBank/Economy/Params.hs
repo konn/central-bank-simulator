@@ -56,13 +56,16 @@ data Doctrine = Doctrine
     -- debt stable.
   , composure :: !Double
     -- ^ \(\omega_{\mathrm{calm}}\): how little moods and speculation amplify the cycle.
+  , foresight :: !Double
+    -- ^ \(\omega_{\mathrm{ahead}}\): the share of people who act on forecasts instead of
+    -- experience.
   }
   deriving (Show, Eq, Generic)
   deriving anyclass (NFData)
 
 -- | The same degree for every item.
 leaning :: Double -> Doctrine
-leaning x = Doctrine x x x x
+leaning x = Doctrine x x x x x
 
 data Params = Params
   { investmentRateSensitivity :: !Double

@@ -63,6 +63,7 @@ library
     CentralBank.Economy.Params
     CentralBank.Economy.State
     CentralBank.Fiscal
+    CentralBank.Foresight
     CentralBank.Game
     CentralBank.Hindsight
     CentralBank.Random
@@ -111,6 +112,7 @@ test-suite central-bank-simulator-test
     CentralBank.Economy.ParamsSpec
     CentralBank.Economy.StateSpec
     CentralBank.FiscalSpec
+    CentralBank.ForesightSpec
     CentralBank.GameSpec
     CentralBank.HindsightSpec
     CentralBank.RandomSpec

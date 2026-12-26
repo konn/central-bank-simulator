@@ -30,6 +30,7 @@ Package `central-bank-simulator`, the pure core, under `src/CentralBank`:
 - `Economy`: the economy as an `MSF`, and the defeat conditions
 - `Fiscal`: who decides fiscal policy. Independent governments grant relief at random and can lose elections to other parties; a consolidated government obeys the player
 - `Bubble`: manias that grow in quiet times and burst at an unknown moment. Unlike other incidents they depend on the player
+- `Foresight`: three forecasters with different beliefs, and how people divide their attention among them. They must never see future events
 - `Disturbance`, `Random`: supply shocks, fluctuations, incidents, and seeded random streams
 - `Simulation`: closes the loop between all of the above and the player's actions
 - `Scenarios`: the focal situations of §6 as controlled experiments

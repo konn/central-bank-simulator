@@ -15,7 +15,7 @@ import CentralBank.Arbitrary
 import CentralBank.Assignments
 import CentralBank.Countries (Mandate (..))
 import CentralBank.Disturbance (SupplyShock (..))
-import CentralBank.Economy (Outcome (..), Snapshot (..))
+import CentralBank.Economy (Outcome (..), Snapshot (..), unemployment, unrest)
 import CentralBank.Economy.Dynamics
 import CentralBank.Economy.Params
 import CentralBank.Economy.State (State (..))
@@ -54,6 +54,16 @@ test_assignments =
                 Right g -> do
                   phase g @?= InMeeting Inaugural
                   (latestReport g).alarm @?= Warning
+    , testCase "hardly any seed begins a crisis scenario without a crisis" $
+        for_ (filter inCrisis [minBound .. maxBound]) $ \what -> do
+          let unrestAtHandover n = do
+                let world = assign what CentralBankOnly (Seed n)
+                outcomes <- either (const Nothing) Just (play world (Seed n) (predecessor world) (fromIntegral world.priorYears))
+                case reverse outcomes of
+                  Running x : _ -> Just (unrest x)
+                  _ -> Nothing
+              levels = map unrestAtHandover [1 .. 40]
+          assertBool (show (what, levels)) (length (filter (maybe False (>= 0.3)) levels) >= 36)
     , testCase "in a crisis, everything depends on a change of course" $ do
         let survivors strategy what = length (filter (survives strategy what) [1 .. 24])
         survivors predecessor CurrencyCrisis @?= 0
@@ -70,14 +80,15 @@ wayOut = \case
   RunawayInflation -> restoring
   _ -> ruleOfThumb
 
--- | Fight inflation at once, and buy back the foreign reserves that were wasted.
+-- | Fight expected inflation at once, but not at any price, and buy back the foreign
+-- reserves that were wasted.
 restoring :: Strategy
 restoring cal _ seen =
   Action
     { policy =
         neutralPolicy
           { policyRate = maybe neutralRate rate seen
-          , emergencyLending = 0
+          , emergencyLending = 1
           , intervention = if maybe False scarce seen then 0.03 else 0
           }
     , wishes = neutralFiscal cal
@@ -85,7 +96,10 @@ restoring cal _ seen =
     }
   where
     rate x =
-      max 0 (min 0.15 (neutralRate + 2 * (x.flow.inflation - inflationTarget)))
+      max (-0.01) . min 0.2 $
+        neutralRate
+          + 2.5 * (x.state.expectedInflation - inflationTarget)
+          - max 0 (unemployment x - 0.06)
     scarce x = x.state.foreignReserves < 0.15 * x.flow.nominalOutput
 
 -- | Whether the regime outlives ten years under the given successor.

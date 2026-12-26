@@ -175,7 +175,7 @@ economics c =
   H.fieldset_
     [HP.class_ "options economics"]
     [ H.legend_ [] [text "この世界の経済学"]
-    , H.p_ [HP.class_ "hint"] [text "お金の出入りの帳尻は、どちらの世界でも必ず合います。変わるのは人々の行動です。左では、利上げで増えた利子や政府の給付が、そのまま買い物に回ります。右へ動かすほど、人々は将来の増税に備え、投資家は国債の増えすぎを嫌い、利上げは素直に物価を下げます。"]
+    , H.p_ [HP.class_ "hint"] [text "お金の出入りの帳尻は、どちらの世界でも必ず合います。変わるのは人々の行動です。左では、利上げで増えた利子や政府の給付が、そのまま買い物に回ります。右へ動かすほど、人々は先を読んで将来の増税に備え、投資家は国債の増えすぎを嫌い、利上げは素直に物価を下げます。"]
     , slider "経済学の傾き" (sum degrees / fromIntegral (length degrees)) (ChooseDoctrine . leaning)
     , H.div_ [HP.class_ "ends"] [H.small_ [] [text "MMT寄り"], H.small_ [] [text "標準的な経済学寄り"]]
     , H.details_

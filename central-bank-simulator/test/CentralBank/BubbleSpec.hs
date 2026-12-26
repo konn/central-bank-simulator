@@ -49,8 +49,16 @@ test_bubble =
     ]
   where
     at policyRate x =
-      let Inputs{policy, fiscal, disturbance} = x.inputs
-       in x{inputs = Inputs{policy = policy{policyRate}, fiscal, disturbance}}
+      let Inputs{policy, fiscal, disturbance, outlook} = x.inputs
+       in x
+            { inputs =
+                Inputs
+                  { policy = policy{policyRate}
+                  , fiscal
+                  , disturbance
+                  , outlook
+                  }
+            }
             :: Snapshot
     demanding capitalRequirement cal now seen =
       let usual = steady cal now seen

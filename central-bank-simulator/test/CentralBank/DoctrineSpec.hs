@@ -23,15 +23,17 @@ test_doctrine =
         assertBool (show effects) (last effects < -0.005)
         assertBool ("gradual: " <> show effects) (falling effects)
     , testCase "payments to households matter less, the more they expect to pay for them" $ do
-        effects <- mapM (effectOn conventional relief) degrees
+        -- Everything but the forecasts, which at first add to the boom.
+        effects <- mapM (effectOn conventional relief) [Doctrine x x x x 0 | x <- [0, 0.25, 0.5, 0.75, 1]]
         assertBool (show effects) (falling effects)
         assertBool (show effects) (last effects < 0.2 * first effects)
     , testCase "every item changes something on its own once public debt grows" $ do
         let alone =
-              [ Doctrine 1 0 0 0
-              , Doctrine 0 1 0 0
-              , Doctrine 0 0 1 0
-              , Doctrine 0 0 0 1
+              [ Doctrine 1 0 0 0 0
+              , Doctrine 0 1 0 0 0
+              , Doctrine 0 0 1 0 0
+              , Doctrine 0 0 0 1 0
+              , Doctrine 0 0 0 0 1
               ]
             course d =
               case play (following d conventional{authority = IndependentGovernment moderate{generosity = 0}, initialConfidence = 0.2}) (Seed 0) (rate 0.05) 6 of

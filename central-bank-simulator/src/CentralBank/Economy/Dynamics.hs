@@ -16,6 +16,10 @@ module CentralBank.Economy.Dynamics
   , Disturbance (..)
   , calm
   , together
+  , Opinion (..)
+  , Outlook (..)
+  , usualOutlook
+  , consensus
 
     -- * Equations
   , Flows (..)
@@ -145,10 +149,46 @@ together a b =
     , exuberance = a.exuberance + b.exuberance
     }
 
+-- | What a forecaster expects of the coming years.
+data Opinion = Opinion
+  { audience :: !Double
+    -- ^ The share of those who look ahead that listens to it.
+  , inflationAhead :: !Double
+    -- ^ On average over two years.
+  , rateAhead :: !Double
+    -- ^ The policy rate, on average over three years.
+  , gapAhead :: !Double
+    -- ^ The output gap, on average over two years.
+  }
+  deriving (Show, Eq, Generic)
+  deriving anyclass (NFData)
+
+-- | The forecasters, by what they go by (§5.16). Their audiences add up to one.
+data Outlook = Outlook{record, promise, debt :: !Opinion}
+  deriving (Show, Eq, Generic)
+  deriving anyclass (NFData)
+
+-- | Everything stays as it always was.
+usualOutlook :: Outlook
+usualOutlook = Outlook{record = usual, promise = usual, debt = usual}
+  where
+    usual =
+      Opinion
+        { audience = 1 / 3
+        , inflationAhead = inflationTarget
+        , rateAhead = neutralRate
+        , gapAhead = 0
+        }
+
+-- | What people expect on average.
+consensus :: (Opinion -> Double) -> Outlook -> Double
+consensus f x = sum [y.audience * f y | y <- [x.record, x.promise, x.debt]]
+
 data Inputs = Inputs
   { policy :: !PolicyInput
   , fiscal :: !FiscalInput
   , disturbance :: !Disturbance
+  , outlook :: !Outlook
   }
   deriving (Show, Eq, Generic)
   deriving anyclass (NFData)
@@ -243,7 +283,7 @@ solveDemand d
     upperRoot = (b + sqrt discriminant) / (2 * a)
 
 flows :: Params -> Calibration -> Inputs -> State Double -> Flows
-flows q cal Inputs{policy, fiscal, disturbance} s = Flows{..}
+flows q cal Inputs{policy, fiscal, disturbance, outlook} s = Flows{..}
   where
     p = s.priceLevel
     r = policy.policyRate
@@ -259,6 +299,8 @@ flows q cal Inputs{policy, fiscal, disturbance} s = Flows{..}
         * max (-0.01) (min 0.1 (0.04 * excessDebt / (p * normalOutput)))
     excessDebt = s.publicDebt - q.initialPublicDebt * p * normalOutput
     animalSpirits = 1 - 0.8 * q.doctrine.composure
+    -- What people who look ahead make of the coming demand (§5.16).
+    prospect = q.doctrine.foresight * consensus (.gapAhead) outlook
     loanRate =
       0.5 * r
         + 0.5 * (longRate - 0.005)
@@ -288,7 +330,7 @@ flows q cal Inputs{policy, fiscal, disturbance} s = Flows{..}
     desiredBy propensity income spending wealth =
       max (0.3 * usual) (usual - prudence) / p * thrift
       where
-        usual = propensity * income + spending * wealth
+        usual = propensity * income * (1 + 0.15 * prospect) + spending * wealth
         prudence =
           q.doctrine.taxForesight
             * (income / (s.workerExpectedIncome + s.ownerExpectedIncome))
@@ -328,6 +370,7 @@ flows q cal Inputs{policy, fiscal, disturbance} s = Flows{..}
                 + animalSpirits
                   * q.investmentConfidenceSensitivity
                   * s.confidence
+                + 0.05 * prospect
                 -- Firms spend the support on top of what they would invest anyway.
                 + fiscal.investmentSupport * (realGrowth + depreciation)
                 + disturbance.investmentNoise
@@ -585,7 +628,9 @@ derivative q cal inputs s =
     , averageBondRate =
         (1 / 6 + max 0 (f.debtIssue / s.publicDebt))
           * (f.longRate - s.averageBondRate)
-    , expectedPolicyRate = inputs.policy.policyRate - s.expectedPolicyRate
+    , expectedPolicyRate =
+        divided inputs.policy.policyRate (consensus (.rateAhead) inputs.outlook)
+          - s.expectedPolicyRate
     , workerExpectedIncome = expecting f.workerNetIncome s.workerExpectedIncome
     , ownerExpectedIncome = expecting f.ownerNetIncome s.ownerExpectedIncome
     , foreseenTaxes =
@@ -593,8 +638,9 @@ derivative q cal inputs s =
         expecting (f.deficit - nominalGrowth * s.publicDebt) s.foreseenTaxes
     , expectedInflation =
         0.5
-          * ( anchor * inflationTarget
-                + (1 - anchor) * f.inflation
+          * ( divided
+                (anchor * inflationTarget + (1 - anchor) * f.inflation)
+                (consensus (.inflationAhead) inputs.outlook)
                 - s.expectedInflation
             )
     , confidence = (mood - s.confidence) / q.confidenceLag
@@ -616,6 +662,9 @@ derivative q cal inputs s =
     expecting actual expected =
       2 * (actual - expected) + (realGrowth + s.expectedInflation) * expected
     anchor = 0.3 + 0.3 * s.priceTrust
+    -- Some go by experience, the others by forecasts.
+    divided experience forecast =
+      experience + q.doctrine.foresight * (forecast - experience)
     mood =
       tanh
         ( q.confidenceProfitWeight

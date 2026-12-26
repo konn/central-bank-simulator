@@ -59,7 +59,12 @@ genParams = do
     if openness > 0 then between 0.02 0.3 else pure 0
   currencyFragility <- between 0.5 1.5
   doctrine <-
-    Doctrine <$> between 0 1 <*> between 0 1 <*> between 0 1 <*> between 0 1
+    Doctrine
+      <$> between 0 1
+      <*> between 0 1
+      <*> between 0 1
+      <*> between 0 1
+      <*> between 0 1
   pure Params{..}
 
 -- | Coefficients that admit a steady state, together with that steady state.
@@ -123,7 +128,15 @@ genInputs = do
       <*> between (-0.3) 0.3
       <*> between (-0.02) 0.04
       <*> between (-2) 1.5
+  outlook <- Outlook <$> genOpinion <*> genOpinion <*> genOpinion
   pure Inputs{..}
+
+genOpinion :: Gen Opinion
+genOpinion =
+  Opinion (1 / 3)
+    <$> between (-0.1) 0.4
+    <*> between (-0.02) 0.2
+    <*> between (-0.15) 0.15
 
 -- | Any country under any kind of government, possibly hit by a severe shortage.
 genScenario :: Gen Scenario

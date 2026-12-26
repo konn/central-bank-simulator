@@ -34,6 +34,7 @@ import CentralBank.Economy.Dynamics
 import CentralBank.Economy.Params
 import CentralBank.Economy.State (State (..))
 import CentralBank.Fiscal
+import CentralBank.Foresight (foresee)
 import CentralBank.Random
 
 data Scenario = Scenario
@@ -144,6 +145,7 @@ game scenario seed cal = feedback Nothing $ proc (action, seen) -> do
       -<
         (seen, action.wishes, action.appeal)
   bubbly <- bubble timeStep scenario.volatility gens.bubbleStream -< (now, seen)
+  outlook <- foresee scenario.params gens.beliefStream -< seen
   usual <-
     disturbances
       timeStep
@@ -160,6 +162,7 @@ game scenario seed cal = feedback Nothing $ proc (action, seen) -> do
           { policy = action.policy
           , fiscal = decided
           , disturbance = together usual bubbly.effect
+          , outlook
           }
   returnA
     -<

@@ -446,6 +446,12 @@ doctrineItems =
     , \composure d -> d{composure}
     , True
     )
+  , ( "先を読む人"
+    , "経験ではなく、2〜3年先の見通しをもとに動く人の割合。見通しを出すのは、最近の実績、中央銀行の約束、国債の量をそれぞれ重んじる3人の予測者で、よく当てた人に耳を傾ける人が増える。大きいほど、物価や金利を放っておいたときに予想が一気に動く。"
+    , (.foresight)
+    , \foresight d -> d{foresight}
+    , True
+    )
   ]
 
 tabName :: Tab -> MisoString

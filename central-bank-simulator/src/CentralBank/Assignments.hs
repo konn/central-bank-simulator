@@ -15,7 +15,8 @@ where
 
 import Control.DeepSeq (NFData)
 import Data.Either (isRight)
-import Data.List (unfoldr)
+import Data.List (minimumBy, unfoldr)
+import Data.Ord (comparing)
 import GHC.Generics (Generic)
 import System.Random.SplitMix (SMGen, nextDouble, splitSMGen)
 
@@ -27,8 +28,8 @@ import CentralBank.Disturbance
   , ordinary
   )
 import CentralBank.Economy (Outcome (..), Regime (..), Snapshot (..), unrest)
-import CentralBank.Economy.Dynamics (Flows (..))
 import CentralBank.Economy.Params
+import CentralBank.Economy.State (State (..))
 import CentralBank.Fiscal
 import CentralBank.Random (Seed, Streams (..), streams)
 import CentralBank.Simulation
@@ -74,16 +75,31 @@ inCrisis = \case
 serious, but never so far gone that nobody could turn it around.
 -}
 assign :: Assignment -> Mandate -> Seed -> Scenario
-assign assignment mandate seed =
-  case filter viable (take 200 candidates) of
-    found : _ -> found
-    [] -> empowered mandate plain
+assign assignment mandate seed
+  | inCrisis assignment = first (hopeful <> grave <> closest)
+  | otherwise = first [x | x <- candidates, isRight (calibrate x.params)]
   where
-    viable x
-      | inCrisis assignment = maybe False serious (handedOver x)
-      | otherwise = isRight (calibrate x.params)
-    serious x =
-      unrest x >= 0.3 && unrest x < 0.5 && x.flow.inflation < 0.2
+    first = foldr const (empowered mandate plain)
+    -- Every candidate of a seed goes through the same events, so there are seeds under
+    -- which none is as wanted. Then a worse crisis is better than no crisis.
+    closest = case handovers of
+      [] -> []
+      _ ->
+        [ fst
+            ( minimumBy
+                (comparing (\(_, now) -> abs (unrest now - 0.4)))
+                handovers
+            )
+        ]
+    grave = [x | (x, now) <- handovers, serious now]
+    hopeful =
+      [ x
+      | (x, now) <- handovers
+      , serious now
+      , now.state.expectedInflation < 0.09
+      ]
+    serious now = unrest now >= 0.3 && unrest now < 0.5
+    handovers = [(x, now) | x <- candidates, Just now <- [handedOver x]]
     -- The state on the day when the player takes office.
     handedOver x =
       case play x seed (predecessor x) (fromIntegral x.priorYears) of
@@ -92,7 +108,7 @@ assign assignment mandate seed =
     candidates =
       map
         (empowered mandate . draw assignment)
-        (generators (streams seed).countryStream)
+        (take 200 (generators (streams seed).countryStream))
     generators = unfoldr (Just . splitSMGen)
 
 plain :: Scenario
@@ -211,13 +227,13 @@ draw assignment gen = case assignment of
               { begins = -2
               , ends = 3 `from` (0.2, 1)
               , capacityLoss = 0.05
-              , costPush = 4 `from` (0.08, 0.13)
+              , costPush = 4 `from` (0.08, 0.2)
               }
           ]
       , blunder =
           Just
             Blunder
-              { since = -5
+              { since = 5 `from` (-5, -2.5)
               , rate = 0
               , spending = normalSpendingShare
               , intervention = 0
@@ -291,6 +307,7 @@ draw assignment gen = case assignment of
         , riskPremium = about 42
         , budgetRule = about 43
         , composure = about 44
+        , foresight = about 45
         }
     about n = max 0 (min 1 (40 `from` (0, 1) + n `from` (-0.2, 0.2)))
     overstretched = common{initialFirmDebt = 4 `from` (1.3, 1.6)}

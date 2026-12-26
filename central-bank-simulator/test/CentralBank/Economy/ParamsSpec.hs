@@ -16,7 +16,7 @@ test_params =
     [ testProperty "the calibrated state grows at its balanced rate in every component" $ do
         (params, cal) <- genCalibrated
         let start = cal.initialState
-            inputs = Inputs{policy = neutralPolicy, fiscal = neutralFiscal cal, disturbance = calm}
+            inputs = Inputs{policy = neutralPolicy, fiscal = neutralFiscal cal, disturbance = calm, outlook = usualOutlook}
             slope = derivative params cal inputs start
             -- Trust starts below its steady state on purpose.
             settled x = x{priceTrust = 0, jobTrust = 0, financeTrust = 0}

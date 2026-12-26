@@ -13,8 +13,13 @@ import Miso.String (MisoString)
 import CentralBank.Assessment
 import CentralBank.Disturbance (SupplyShock (..))
 import CentralBank.Economy
-import CentralBank.Economy.Dynamics (Flows (..))
-import CentralBank.Economy.Params (Params (..), baseline, opened)
+import CentralBank.Economy.Dynamics
+  ( Flows (..)
+  , Inputs (..)
+  , Opinion (..)
+  , Outlook (..)
+  )
+import CentralBank.Economy.Params (Doctrine (..), Params (..), baseline, opened)
 import CentralBank.Fiscal (Authority (..), Temperament (..), moderate)
 import CentralBank.Game (setup)
 import CentralBank.Game qualified as Game
@@ -73,7 +78,38 @@ backstage texts c pointedAt h =
                  , atLeast = (-1, 3)
                  }
              ]
-         , section
+         ]
+      <> [ section
+             "3人の予測者"
+             "先を読む人たちが耳を傾ける予測者です。「実績」は最近の動きが続くと考え、「約束」は信頼される中央銀行が物価を目標に戻すと考え、「国債」は国債の増えすぎが物価高を招くと考えます。3人とも、これから起きる出来事は知りません。1年前の予測がよく当たった人に、聴き手が集まります。"
+             (drawing (.time) actual)
+             [ Chart
+                 { title = "これから2年のインフレ率の予測"
+                 , unit = "%"
+                 , series =
+                     [ line "実績" (Just . (.inputs.outlook.record.inflationAhead))
+                     , line "約束" (Just . (.inputs.outlook.promise.inflationAhead))
+                     , line "国債" (Just . (.inputs.outlook.debt.inflationAhead))
+                     , line "実際の値" (Just . (.flow.inflation))
+                     ]
+                 , reference = Nothing
+                 , atLeast = (0, 4)
+                 }
+             , Chart
+                 { title = "聴き手の割合"
+                 , unit = "%"
+                 , series =
+                     [ line "実績" (Just . (.inputs.outlook.record.audience))
+                     , line "約束" (Just . (.inputs.outlook.promise.audience))
+                     , line "国債" (Just . (.inputs.outlook.debt.audience))
+                     ]
+                 , reference = Nothing
+                 , atLeast = (0, 100)
+                 }
+             ]
+         | world.params.doctrine.foresight > 0
+         ]
+      <> [ section
              "誰が借りて、誰が貯めたか"
              "誰かの赤字は、必ず誰かの黒字です。政府の赤字は、いつでも家計・企業・銀行・外国の貯蓄の合計と一致します。経常収支が赤字の国では、外国の貯蓄がプラスになります。"
              (drawing (.time) actual)
