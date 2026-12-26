@@ -30,6 +30,7 @@ data State a = State
   , centralBankBonds :: !a
   , workerDeposits :: !a
   , ownerDeposits :: !a
+  , ownerCash :: !a
   , publicStake :: !a
     -- ^ Public money put into the banks and not yet repaid.
   , averageBondRate :: !a

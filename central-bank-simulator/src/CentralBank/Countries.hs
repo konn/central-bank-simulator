@@ -34,10 +34,12 @@ data Country
   deriving (Show, Eq, Ord, Enum, Bounded, Generic)
   deriving anyclass (NFData)
 
--- | The powers of the player (docs/DESIGN.md §5.6). Mode B is not available yet.
+-- | The powers of the player (docs/DESIGN.md §5.6).
 data Mandate
   = -- | Mode A.
     CentralBankOnly
+  | -- | Mode B.
+    CentralBankWithInfluence
   | -- | Mode C.
     WholeGovernment
   deriving (Show, Eq, Ord, Enum, Bounded, Generic)
@@ -47,6 +49,7 @@ data Mandate
 countriesFor :: Mandate -> [Country]
 countriesFor = \case
   CentralBankOnly -> [minBound .. maxBound]
+  CentralBankWithInfluence -> [minBound .. maxBound]
   WholeGovernment -> filter (/= Austere) [minBound .. maxBound]
 
 {- | Before the player takes office, a predecessor leaves everything unchanged for
@@ -66,8 +69,11 @@ sandbox country mandate volatility regime =
       Overborrowed -> fragile
       Undersupplied -> supplyCrunch
       Austere -> austere
-    authority = case (mandate, situation.authority) of
-      (WholeGovernment, _) -> ConsolidatedGovernment
-      (CentralBankOnly, ConsolidatedGovernment) ->
-        IndependentGovernment moderate
-      (CentralBankOnly, stubborn) -> stubborn
+    authority = case mandate of
+      WholeGovernment -> ConsolidatedGovernment
+      CentralBankOnly -> IndependentGovernment temperament
+      CentralBankWithInfluence -> PersuadableGovernment temperament
+    temperament = case situation.authority of
+      ConsolidatedGovernment -> moderate
+      IndependentGovernment mind -> mind
+      PersuadableGovernment mind -> mind

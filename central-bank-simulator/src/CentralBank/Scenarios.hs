@@ -38,18 +38,20 @@ controlled params =
     , volatility = still
     }
 
--- | Ordinary, sensible governance: lean against expected inflation and past unemployment.
+-- | Ordinary, sensible governance: lean against expected inflation and past unemployment,
+-- and help banks that run out of reserves.
 ruleOfThumb :: Strategy
 ruleOfThumb cal _ seen =
   Action
     { policy =
-        PolicyInput
+        neutralPolicy
           { policyRate = maybe neutralRate rate seen
-          , bondShareTarget = normalBondShare
+          , emergencyLending = if maybe False short seen then 1 else 0
           }
     , wishes = neutralFiscal cal
     }
   where
+    short x = x.flow.emergencyLoans > 0
     rate x =
       max 0 . min 0.12 $
         neutralRate

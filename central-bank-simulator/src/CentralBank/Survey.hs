@@ -97,6 +97,8 @@ known Surveyed observations =
         , publicInterest = quarter.publicInterest
         , firmDebt = quarter.firmDebt
         , publicStake = quarter.publicStake
+        , workerIncomeShare = quarter.workerIncomeShare
+        , workerWealthShare = quarter.workerWealthShare
         }
 
 -- | The figures for an instant of the given age, as revised by now.

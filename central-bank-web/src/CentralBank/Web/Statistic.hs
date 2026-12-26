@@ -22,6 +22,9 @@ data Statistic
   | CapitalAdequacy
   | BondShare
   | PublicStake
+  | ReserveCover
+  | WorkerIncome
+  | WorkerWealth
   | Trust
   | TrustInPrices
   | TrustInJobs
@@ -43,6 +46,9 @@ measure statistic x =
     CapitalAdequacy -> x.capitalAdequacy
     BondShare -> x.centralBankBondShare
     PublicStake -> x.publicStake
+    ReserveCover -> x.reserveCover
+    WorkerIncome -> x.workerIncomeShare
+    WorkerWealth -> x.workerWealthShare
     Trust -> x.trust
     TrustInPrices -> x.trustInPrices
     TrustInJobs -> x.trustInJobs
@@ -60,4 +66,6 @@ delayOf Surveyed statistic = case statistic of
   PublicDebt -> quarterly
   FirmDebt -> quarterly
   PublicStake -> quarterly
+  WorkerIncome -> quarterly
+  WorkerWealth -> quarterly
   _ -> 0

@@ -41,13 +41,25 @@ data PolicyInput = PolicyInput
   { policyRate :: !Double
   , bondShareTarget :: !Double
     -- ^ Share of public debt that the central bank aims to hold.
+  , reserveRemuneration :: !Double
+    -- ^ \(\varrho_{\mathrm{res}}\): the rate paid on reserves, relative to the policy rate.
+  , capitalRequirement :: !Double
+    -- ^ \(\kappa_{\mathrm{cap}}\): the capital that banks have to aim for, relative to loans.
+  , emergencyLending :: !Double
+    -- ^ \(\ell\): how readily banks that run out of reserves get them, from 0 to 1.
   }
   deriving (Show, Eq, Generic)
   deriving anyclass (NFData)
 
 neutralPolicy :: PolicyInput
 neutralPolicy =
-  PolicyInput{policyRate = neutralRate, bondShareTarget = normalBondShare}
+  PolicyInput
+    { policyRate = neutralRate
+    , bondShareTarget = normalBondShare
+    , reserveRemuneration = 1
+    , capitalRequirement = normalCapitalAdequacy
+    , emergencyLending = 0
+    }
 
 -- | What the government decides, whoever that is.
 data FiscalInput = FiscalInput
@@ -62,6 +74,8 @@ data FiscalInput = FiscalInput
   , investmentSupport :: !Double
     -- ^ \(\varsigma\): the share of the cost of investment that the government
     -- pays. Negative if it taxes investment instead.
+  , jobGuarantee :: !Double
+    -- ^ \(\theta_{\mathrm{jg}}\): the share of the unemployed who are offered public work.
   }
   deriving (Show, Eq, Generic)
   deriving anyclass (NFData)
@@ -76,6 +90,7 @@ neutralFiscal cal =
     , ownerRelief = 0
     , bankSupport = 1
     , investmentSupport = 0
+    , jobGuarantee = 0
     }
 
 -- | Everything that nobody decides.
@@ -85,12 +100,14 @@ data Disturbance = Disturbance
   , consumptionNoise :: !Double
   , investmentNoise :: !Double
   , pricingNoise :: !Double
+  , flight :: !Double
+    -- ^ Share of the owners' deposits that they would rather hold in cash.
   }
   deriving (Show, Eq, Generic)
   deriving anyclass (NFData)
 
 calm :: Disturbance
-calm = Disturbance 0 0 0 0 0
+calm = Disturbance 0 0 0 0 0 0
 
 data Inputs = Inputs
   { policy :: !PolicyInput
@@ -111,10 +128,19 @@ data Flows = Flows
   , realInvestment, realPurchases :: !Double
   , nominalOutput :: !Double
   , employmentRate, wageShare, profitShare, debtServiceRatio :: !Double
+  , guaranteedShare :: !Double
+    -- ^ Labour force in guaranteed public jobs. Not part of 'employmentRate'.
   , inflation, wageGrowth :: !Double
   , creditSupply :: !Double
     -- ^ \(s_{\mathrm{credit}}\), from 0 (no lending) to 1.
-  , wageBill, benefits, firmProfit, firmDividend, speculativePayout :: !Double
+  , liquidity :: !Double
+    -- ^ How far banks can lend with the reserves that they have, from 0 to 1.
+  , wageBill
+    , benefits
+    , guaranteeWages
+    , firmProfit
+    , firmDividend
+    , speculativePayout :: !Double
   , defaults, bankProfit, bankDividend :: !Double
   , capitalInjection, stakeRepayment :: !Double
   , workerIncome, ownerIncome :: !Double
@@ -129,8 +155,11 @@ data Flows = Flows
   , debtIssue :: !Double
     -- ^ The deficit plus net bank recapitalisation.
   , centralBankPurchases, workerBondPurchases, ownerBondPurchases :: !Double
-  , bankBonds, reserves :: !Double
-    -- ^ Stocks held by banks, determined as residuals.
+  , bankBonds, reserves, emergencyLoans :: !Double
+    -- ^ Stocks held by banks, and owed to the central bank, determined as residuals.
+  , reserveCover :: !Double
+    -- ^ Reserves without emergency loans, relative to deposits.
+  , cashWithdrawals :: !Double
   , trust :: !Double
   }
   deriving (Show, Eq, Generic)
@@ -173,12 +202,17 @@ flows q cal Inputs{policy, fiscal, disturbance} s = Flows{..}
       s.expectedPolicyRate
         + 0.005
         - 0.03 * (s.centralBankBonds / s.publicDebt - normalBondShare)
-    loanRate = 0.5 * r + 0.5 * (longRate - 0.005) + 0.02
+    loanRate =
+      0.5 * r
+        + 0.5 * (longRate - 0.005)
+        + 0.02
+        + 0.15 * (policy.capitalRequirement - normalCapitalAdequacy)
     depositRate = max 0 (0.7 * r - 0.011)
     -- Demand and output (§5.2).
-    creditSupply = clip ((s.bankEquity / s.firmDebt - resolutionRatio) / 0.05)
+    creditSupply =
+      liquidity * clip ((s.bankEquity / s.firmDebt - resolutionRatio) / 0.05)
     workerWealth = s.workerDeposits + s.workerBonds
-    ownerWealth = s.ownerDeposits + s.ownerBonds
+    ownerWealth = s.ownerDeposits + s.ownerBonds + s.ownerCash
     thrift =
       max 0.3 (1 - q.consumptionRateSensitivity * realRateGap)
         * exp disturbance.consumptionNoise
@@ -247,8 +281,12 @@ flows q cal Inputs{policy, fiscal, disturbance} s = Flows{..}
     wageGrowth =
       productivityGrowth
         + s.expectedInflation
-        + 0.0015 * (1 / (1.01 - employmentRate) - 1 / (1.01 - normalEmployment))
+        + 0.0015 * (1 / (1.01 - tightness) - 1 / (1.01 - normalEmployment))
         + 0.3 * log (normalWageShare / wageShare)
+    -- Public jobs are left for better paid ones, but less readily than unemployment.
+    tightness = employmentRate + 0.3 * guaranteedShare
+    guaranteedShare =
+      fiscal.jobGuarantee * max 0 (1 - employmentRate - frictionalUnemployment)
     -- Firms and banks (§5.4, §5.9).
     wageBill = s.wage * jobs
     loanInterest = loanRate * s.firmDebt
@@ -267,31 +305,62 @@ flows q cal Inputs{policy, fiscal, disturbance} s = Flows{..}
           )
     firmDividend = cal.firmPayout * max 0 firmProfit
     speculativePayout =
-      q.speculation * max 0 s.confidence * nominalOutput * creditSupply
-    reserves = s.centralBankBonds
+      q.speculation
+        * max 0 (1 - (policy.capitalRequirement - normalCapitalAdequacy) / 0.06)
+        -- Banks that are sure to be helped take more risks.
+        * (1 + policy.emergencyLending)
+        * max 0 s.confidence
+        * nominalOutput
+        * creditSupply
+    -- Reserves and cash (§5.13).
+    deposits = s.workerDeposits + s.ownerDeposits
+    ownReserves = s.centralBankBonds - s.ownerCash
+    reserveCover = ownReserves / deposits
+    emergencyLoans = max 0 (cal.reserveNeed * deposits - ownReserves)
+    reserves = ownReserves + emergencyLoans
+    liquidity =
+      1
+        - (1 - policy.emergencyLending)
+          * clip (emergencyLoans / (0.15 * deposits))
+    emergencyRate = r + 0.01 + 0.1 * (1 - policy.emergencyLending)
+    panic = 0.2 * clip ((0.045 - s.bankEquity / s.firmDebt) / 0.025)
+    cashWithdrawals =
+      4
+        * ( min 0.8 (disturbance.flight + panic)
+              * (s.ownerDeposits + s.ownerCash)
+              - s.ownerCash
+          )
     bankBonds = s.publicDebt - s.workerBonds - s.ownerBonds - s.centralBankBonds
     bankProfit =
       loanInterest
         + s.averageBondRate * bankBonds
-        + r * reserves
-        - depositRate * (s.workerDeposits + s.ownerDeposits)
+        + reserveRate * reserves
+        - emergencyRate * emergencyLoans
+        - depositRate * deposits
         - defaults
     bankDividend =
       max
         0
         ( bankProfit
             - nominalGrowth * s.bankEquity
-            - (0.1 * s.firmDebt - s.bankEquity) / 2
+            - (policy.capitalRequirement * s.firmDebt - s.bankEquity) / 2
         )
     capitalInjection =
       fiscal.bankSupport * max 0 (rescueRatio * s.firmDebt - s.bankEquity)
     stakeRepayment = bankDividend * min 1 (s.publicStake / (0.005 * s.firmDebt))
     -- Incomes and the budget (§5.5).
-    benefits = benefitRatio * s.wage * max 0 (s.labourForce - jobs)
-    interestTo deposits bonds =
-      depositRate * deposits + s.averageBondRate * bonds
+    reserveRate = policy.reserveRemuneration * r
+    guaranteedJobs = guaranteedShare * s.labourForce
+    guaranteeWages = guaranteedWage * s.wage * guaranteedJobs
+    benefits =
+      benefitRatio * s.wage * max 0 (s.labourForce - jobs - guaranteedJobs)
+    interestTo savings bonds =
+      depositRate * savings + s.averageBondRate * bonds
     workerIncome =
-      wageBill + benefits + interestTo s.workerDeposits s.workerBonds
+      wageBill
+        + benefits
+        + guaranteeWages
+        + interestTo s.workerDeposits s.workerBonds
     ownerIncome =
       firmDividend
         + bankDividend
@@ -301,13 +370,17 @@ flows q cal Inputs{policy, fiscal, disturbance} s = Flows{..}
       (1 - fiscal.taxRate) * workerIncome + fiscal.workerRelief * nominalOutput
     ownerNetIncome =
       (1 - fiscal.taxRate) * ownerIncome + fiscal.ownerRelief * nominalOutput
-    remittance = s.averageBondRate * s.centralBankBonds - r * reserves
+    remittance =
+      s.averageBondRate * s.centralBankBonds
+        + emergencyRate * emergencyLoans
+        - reserveRate * reserves
     publicInterest = s.averageBondRate * s.publicDebt - remittance
     investmentGrants = fiscal.investmentSupport * p * realInvestment
     deficit =
       p * realPurchases
         + investmentGrants
         + benefits
+        + guaranteeWages
         + (fiscal.workerRelief + fiscal.ownerRelief) * nominalOutput
         + publicInterest
         - fiscal.taxRate * (workerIncome + ownerIncome)
@@ -372,6 +445,8 @@ derivative q cal inputs s =
           - s.priceLevel * f.ownerConsumption
           + f.speculativePayout
           - f.ownerBondPurchases
+          - f.cashWithdrawals
+    , ownerCash = f.cashWithdrawals
     , publicStake = f.capitalInjection - f.stakeRepayment
     , averageBondRate =
         (1 / 6 + max 0 (f.debtIssue / s.publicDebt))
@@ -390,7 +465,7 @@ derivative q cal inputs s =
         0.5 * (bell ((f.inflation - inflationTarget) / 0.02) - s.priceTrust)
     , jobTrust =
         0.5
-          * ( bell (max 0 (normalEmployment - f.employmentRate) / 0.04)
+          * ( bell (max 0 (normalEmployment - employed) / 0.04)
                 - s.jobTrust
             )
     , financeTrust = 0.5 * (f.creditSupply - s.financeTrust)
@@ -400,6 +475,7 @@ derivative q cal inputs s =
     }
   where
     f = flows q cal inputs s
+    employed = f.employmentRate + f.guaranteedShare
     expecting actual expected =
       2 * (actual - expected) + (realGrowth + s.expectedInflation) * expected
     anchor = 0.3 + 0.3 * s.priceTrust
@@ -419,11 +495,17 @@ derivative q cal inputs s =
     -- Social unrest (§5.11).
     financeDistress = 1 - f.creditSupply
     priceDistress = clip ((abs f.inflation - 0.10) / 0.30)
-    jobDistress = clip ((1 - f.employmentRate - 0.15) / 0.15)
+    jobDistress = clip ((1 - employed - 0.15) / 0.15)
     recovery =
       0.25 * (1 - min 1 (financeDistress + priceDistress + jobDistress))
     unrest distress level =
       q.socialFragility * distress * (1.5 - f.trust) - recovery * level
+
+-- | The wage in guaranteed jobs, relative to the usual one, and the unemployment that
+-- comes from changing jobs, which no guarantee removes.
+guaranteedWage, frictionalUnemployment :: Double
+guaranteedWage = 0.6
+frictionalUnemployment = 0.02
 
 clip :: Double -> Double
 clip = max 0 . min 1

@@ -99,7 +99,7 @@ test_game =
               let calmly = inForce g
                   harsh =
                     Action
-                      { policy = PolicyInput{policyRate = 0.07, bondShareTarget = 0.25}
+                      { policy = neutralPolicy{policyRate = 0.07, bondShareTarget = 0.25}
                       , wishes = calmly.wishes
                       }
               pure (playThrough (replicate 160 harsh) g)
@@ -124,7 +124,7 @@ test_game =
         g <- start (Setup (sandbox Ordinary CentralBankOnly still Overthrowable) (Seed 0) Endless Exact)
         [() | x <- playThrough (replicate 60 (inForce g)) g, Reappointed _ <- [phase x]] @?= []
     , testCase "the less the governor is trusted, the more often the term is the last" $ do
-        let harsh g = Action{policy = PolicyInput{policyRate = 0.08, bondShareTarget = 0.25}, wishes = (inForce g).wishes}
+        let harsh g = Action{policy = neutralPolicy{policyRate = 0.08, bondShareTarget = 0.25}, wishes = (inForce g).wishes}
             result action seed = do
               g <- start (Setup (sandbox Ordinary CentralBankOnly ordinary Unshakeable) (Seed seed) Terms Exact)
               pure (last (takeUntil termIsOver (playThrough (repeat (action g)) g)))

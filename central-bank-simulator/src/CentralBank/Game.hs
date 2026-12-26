@@ -25,6 +25,7 @@ module CentralBank.Game
   , phase
   , inForce
   , standing
+  , customary
   , awaitingApproval
   , Approval (..)
   , latestReport
@@ -147,6 +148,7 @@ data Game = Game
     -- ^ Time in steps since the player took office. Negative before that.
   , phase :: !Phase
   , inForce :: !Action
+  , customary :: !Action
   , awaitingApproval :: !(Maybe Approval)
   , alerted :: !Alarm
     -- ^ The level of unrest that has already caused a meeting.
@@ -188,6 +190,10 @@ still waiting for approval.
 standing :: Game -> Action
 standing g =
   maybe id (\request -> withSupport request.level) g.awaitingApproval g.inForce
+
+-- | The neutral settings that the predecessor left everything at.
+customary :: Game -> Action
+customary g = g.customary
 
 awaitingApproval :: Game -> Maybe Approval
 awaitingApproval g = g.awaitingApproval
@@ -284,6 +290,7 @@ begin chosen = do
               Running _ -> Underway
               Collapsed why _ -> Over (Defeated why)
           , inForce = neutral
+          , customary = neutral
           , awaitingApproval = Nothing
           , alerted = Quiet
           , ahead =

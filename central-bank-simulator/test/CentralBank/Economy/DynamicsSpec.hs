@@ -29,7 +29,8 @@ test_dynamics =
         s <- gen (genNearbyState cal)
         inputs <- gen genInputs
         let d = derivative params cal inputs s
-            assets = d.firmDebt + (d.publicDebt - d.workerBonds - d.ownerBonds)
+            assets = d.firmDebt + (d.publicDebt - d.workerBonds - d.ownerBonds) - d.ownerCash
+            -- Emergency loans add as much to the reserves as to the liabilities.
             liabilities = d.workerDeposits + d.ownerDeposits + d.bankEquity
         check (show (assets, liabilities)) (near 1e-12 assets liabilities)
     , testProperty "public borrowing equals private net lending, in any state" $ do

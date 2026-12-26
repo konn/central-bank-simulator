@@ -114,12 +114,15 @@ countryStory = \case
 mandateName :: Mandate -> MisoString
 mandateName = \case
   CentralBankOnly -> "中央銀行だけ"
+  CentralBankWithInfluence -> "政府に要望できる"
   WholeGovernment -> "統合政府"
 
 mandateStory :: Mandate -> MisoString
 mandateStory = \case
   CentralBankOnly -> "金利と国債売買を決める。財政は政府が自分で決め、給付や減税がいつ行われるかは分からない。政権が代わることもある。"
-  WholeGovernment -> "金利と国債売買に加え、支出・税・給付・公的資金もすべて自分で決める。"
+  CentralBankWithInfluence ->
+    "「中央銀行だけ」に加え、支出・税・公的資金について政府に要望を出せる。信頼が厚いほど聞き入れられるが、全部は通らない。"
+  WholeGovernment -> "金利と国債売買に加え、支出・税・給付・公的資金・公的雇用もすべて自分で決める。"
 
 occasionTitle :: Double -> Occasion -> MisoString
 occasionTitle t = \case
@@ -156,6 +159,8 @@ headline = \case
   BailoutBegan -> "政府、銀行に公的資金を注入"
   BailoutRepaid -> "銀行、公的資金を返し終える"
   BanksFailed -> "大手銀行が破綻処理に、預金者も損失を負担"
+  ReservesRanShort -> "銀行の資金繰りが悪化、中央銀行からの借り入れに頼る"
+  ReservesRestored -> "銀行の資金繰りが落ち着く"
   AlarmRaised Emergency -> "政府、非常事態を宣言"
   AlarmRaised _ -> "各地で抗議のデモ、社会不安が広がる"
   Happened kind -> incidentName kind
@@ -174,6 +179,7 @@ incidentName = \case
   Festivity -> "国際的な祭典に国じゅうが沸く"
   Epidemic -> "感染症が流行"
   Disaster -> "大規模な災害が発生"
+  BankRumour -> "「銀行が危ない」との噂、預金の引き出しに列"
 
 incidentStory :: IncidentKind -> MisoString
 incidentStory = \case
@@ -188,6 +194,7 @@ incidentStory = \case
   Festivity -> "消費が一時的に盛り上がり、雇用も増えそうです。"
   Epidemic -> "外出が減って消費が落ち込み、失業が増えそうです。"
   Disaster -> "生産設備が損なわれ、物価が上がりやすくなりそうです。復興のための投資は増える見込みです。"
+  BankRumour -> "預金が現金に替えられ、銀行の準備預金が減っています。足りなくなると貸し出しが滞ります。緊急融資で支えられます。"
 
 partyName :: Party -> MisoString
 partyName = \case
@@ -212,8 +219,8 @@ partyStory = \case
 
 offerStory :: Mandate -> MisoString
 offerStory = \case
-  CentralBankOnly -> "政府から、もう1期続けてほしいと打診がありました。"
   WholeGovernment -> "国民の多くが、あなたの続投を望んでいます。"
+  _ -> "政府から、もう1期続けてほしいと打診がありました。"
 
 endingTitle :: Ending -> MisoString
 endingTitle = \case
@@ -225,8 +232,8 @@ endingStory :: Mandate -> Ending -> MisoString
 endingStory mandate = \case
   Defeated why -> downfallStory why
   Dismissed -> case mandate of
-    CentralBankOnly -> "政府は任期満了にあたり、後任の総裁を指名した。十分な信頼を得られなかったとみられる。"
     WholeGovernment -> "任期満了にあたり、国民は別の指導者を選んだ。十分な信頼を得られなかったとみられる。"
+    _ -> "政府は任期満了にあたり、後任の総裁を指名した。十分な信頼を得られなかったとみられる。"
   Retired -> "続投の求めを辞退し、任期満了で職を退いた。経済は次の総裁に引き継がれる。"
 
 downfallTitle :: Collapse -> MisoString
@@ -255,30 +262,42 @@ dialName :: Dial -> MisoString
 dialName = \case
   PolicyRate -> "政策金利"
   BondHoldings -> "国債の保有目標"
+  EmergencyLoans -> "銀行への緊急融資"
+  ReserveInterest -> "準備預金への付利"
+  CapitalRule -> "銀行の自己資本の基準"
   Spending -> "政府支出"
   Tax -> "税率"
   WorkerPayments -> "労働者への給付"
   OwnerPayments -> "資産家への給付"
+  PublicJobs -> "公的雇用の保証"
   BankSupport -> "銀行への公的資金"
 
 dialHelp :: Dial -> MisoString
 dialHelp = \case
   PolicyRate -> "銀行間の短期金利"
   BondHoldings -> "発行済みの国債のうち、中央銀行が持つ割合"
+  EmergencyLoans -> "資金繰りに困った銀行に、進んで貸す度合い"
+  ReserveInterest -> "政策金利に対する割合"
+  CapitalRule -> "貸出に対して、銀行に備えさせる自己資本"
   Spending -> "平時のGDPに対する割合"
   Tax -> "所得に対する割合"
   WorkerPayments -> "GDP比、年あたり"
   OwnerPayments -> "GDP比、年あたり"
+  PublicJobs -> "失業者のうち、公的な仕事を保証する割合"
   BankSupport -> "資本不足を埋める速さ。0なら救済しない。増額は承認に2会合かかる"
 
 dialValue :: Dial -> Double -> MisoString
 dialValue dial x = case dial of
   PolicyRate -> fixed 2 x <> "%"
   BondHoldings -> fixed 0 x <> "%"
+  EmergencyLoans -> fixed 0 x <> "%"
+  ReserveInterest -> fixed 0 x <> "%"
+  CapitalRule -> fixed 1 x <> "%"
   Spending -> fixed 1 x <> "%"
   Tax -> fixed 1 x <> "%"
   WorkerPayments -> fixed 2 x <> "%"
   OwnerPayments -> fixed 2 x <> "%"
+  PublicJobs -> fixed 0 x <> "%"
   BankSupport -> fixed 1 x <> "倍"
 
 speedName :: Speed -> MisoString
@@ -323,10 +342,18 @@ dialStory = \case
   PolicyRate ->
     "お金を借りる費用が増え、企業の投資や家計の買い物が減る。仕事が減って失業が増え、時間をかけて物価の上昇も鈍る。その間、国債の利払いは増える。"
   BondHoldings -> "中央銀行が国債を買うと、長期の金利が少し下がり、景気をわずかに支える。政策金利に比べると、効果はずっと小さい。"
+  EmergencyLoans ->
+    "預金が一斉に引き出されて準備預金が足りなくなった銀行に、中央銀行が貸す。貸し渋りを防げるが、自己資本の不足は直せない。平時から開けておくと、銀行が大胆になって好況期の借金が膨らむ。"
+  ReserveInterest ->
+    "銀行が中央銀行に預けているお金への利子を減らすと、国債の利払いの負担は軽くなる。その分だけ銀行の配当が減り、資産家の消費が少し冷える。"
+  CapitalRule ->
+    "銀行は利益をためて備えを厚くし、貸出金利も上がる。危機に強くなるが、景気は冷える。基準を高くするほど、好況期の過剰な借金も抑えられる。"
   Spending -> "政府が買う分だけ仕事が増え、失業が減る。人手が足りなくなると、物価が上がる。"
   Tax -> "家計の手取りが減って買い物が減る。失業が増え、時間をかけて物価の上昇も鈍る。"
   WorkerPayments -> "受け取った人がよく使うので、消費が増えて失業が減る。やがて物価も上がる。"
   OwnerPayments -> "貯蓄に回る分が多いので、同じ額でも労働者への給付より効果が小さい。"
+  PublicJobs ->
+    "仕事のない人を、政府がふつうの6割の賃金で雇う。失業はすぐに減り、費用は失業給付が減る分だけ軽くなる。景気が良くなれば自然に縮む。"
   BankSupport -> "銀行の自己資本が足りないときだけ、不足を埋める。貸し渋りや破綻を防ぐ手段で、平時には何も起きない。"
 
 statisticName :: Statistic -> MisoString
@@ -343,6 +370,9 @@ statisticName = \case
   CapitalAdequacy -> "銀行の自己資本比率"
   BondShare -> "中央銀行の国債保有"
   PublicStake -> "銀行に残る公的資金"
+  ReserveCover -> "銀行の準備預金"
+  WorkerIncome -> "労働者の所得の割合"
+  WorkerWealth -> "労働者の資産の割合"
   Trust -> "総裁への信頼"
   TrustInPrices -> "物価"
   TrustInJobs -> "雇用"

@@ -1,3 +1,4 @@
+{-# LANGUAGE Arrows #-}
 {-# LANGUAGE DeriveAnyClass #-}
 
 {- | Who decides fiscal policy, and how (docs/DESIGN.md §5.6, §5.10).
@@ -9,6 +10,7 @@ module CentralBank.Fiscal
   , Temperament (..)
   , moderate
   , fiscal
+  , persuasion
 
     -- * Changes of government
   , Party (..)
@@ -26,7 +28,7 @@ where
 
 import Control.DeepSeq (NFData)
 import Data.Functor.Identity (Identity)
-import Data.MonadicStreamFunction (MSF, arr, mealy)
+import Data.MonadicStreamFunction (MSF, arr, mealy, returnA)
 import GHC.Generics (Generic)
 import System.Random.SplitMix (SMGen, nextDouble)
 
@@ -38,6 +40,8 @@ import CentralBank.Random (Streams (..))
 data Authority
   = -- | The government makes up its own mind; the player's fiscal wishes are ignored.
     IndependentGovernment !Temperament
+  | -- | It listens to the requests of a trusted governor, but keeps its own mind.
+    PersuadableGovernment !Temperament
   | -- | The player runs the central bank and the government as one.
     ConsolidatedGovernment
   deriving (Show, Eq, Generic)
@@ -215,6 +219,19 @@ fiscal
   -> Streams
   -> MSF Identity (Maybe Snapshot, FiscalInput) (FiscalInput, Maybe Party)
 fiscal ConsolidatedGovernment _ _ _ = arr (\(_, wishes) -> (wishes, Nothing))
+fiscal (PersuadableGovernment mind) turnover cal gens = proc (seen, wishes) -> do
+  (own, party) <-
+    fiscal (IndependentGovernment mind) turnover cal gens -< (seen, wishes)
+  shift <- lobby cal -< (seen, wishes)
+  returnA
+    -<
+      ( own
+          { spendingShare = own.spendingShare + shift.onSpending
+          , taxRate = max 0 (own.taxRate + shift.onTaxes)
+          , bankSupport = max 0 (own.bankSupport + shift.onBankSupport)
+          }
+      , party
+      )
 fiscal (IndependentGovernment mind) turnover cal gens =
   mealy
     step
@@ -264,11 +281,53 @@ fiscal (IndependentGovernment mind) turnover cal gens =
           , ownerRelief = 0.2 * total CashPayment
           , bankSupport = office.platform.temperament.rescueZeal
           , investmentSupport = office.platform.investmentPolicy
+          , jobGuarantee = 0
           }
       , Just office.party
       )
       where
         total k = sum [m.size | m <- office.measures, m.kind == k]
+
+-- | How far the government has moved towards what the governor asks for.
+data Shift = Shift{onSpending, onTaxes, onBankSupport :: !Double}
+
+{- | How much of a request the government grants in the end, given the overall trust in
+the governor (§5.6).
+-}
+persuasion :: Double -> Double
+persuasion trust = 0.6 * max 0 (min 1 ((trust - 0.4) / 0.4))
+
+{- | A request is the difference between the wishes and the neutral settings. The
+government comes round to it in about half a year.
+-}
+lobby :: Calibration -> MSF Identity (Maybe Snapshot, FiscalInput) Shift
+lobby cal = mealy step (Shift 0 0 0)
+  where
+    neutral = neutralFiscal cal
+    step (seen, wishes) old = (new, new)
+      where
+        granted = maybe 0 (persuasion . (.flow.trust)) seen
+        towards limit before wanted usual =
+          before
+            + 2
+              * timeStep
+              * (granted * max (-limit) (min limit (wanted - usual)) - before)
+        new =
+          Shift
+            { onSpending =
+                towards
+                  0.05
+                  old.onSpending
+                  wishes.spendingShare
+                  neutral.spendingShare
+            , onTaxes = towards 0.05 old.onTaxes wishes.taxRate neutral.taxRate
+            , onBankSupport =
+                towards
+                  4
+                  old.onBankSupport
+                  wishes.bankSupport
+                  neutral.bankSupport
+            }
 
 data Office = Office
   { party :: !Party

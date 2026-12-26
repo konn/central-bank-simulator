@@ -7,6 +7,7 @@ module CentralBank.Web.Influence
   ( Influence (..)
   , influences
   , unitOf
+  , goesUp
   )
 where
 
@@ -18,18 +19,26 @@ data Influence = Influence
   , after :: !Double
     -- ^ In years.
   , change :: !Double
-    -- ^ In percentage points, when the dial is raised by 'unitOf' for good.
+    -- ^ In percentage points, when the dial is moved by 'unitOf' for good.
   }
   deriving (Show, Eq)
 
--- | In the units of 'reading'.
+-- | In the units of 'reading'. Negative for dials that are usually at the top.
 unitOf :: Dial -> Double
 unitOf = \case
   BondHoldings -> 10
+  ReserveInterest -> -50
+  CapitalRule -> 2
+  PublicJobs -> 50
   _ -> 1
 
-{- | In the order in which they become visible. Support for the banks has none in
-normal times, because it only fills gaps in their capital.
+-- | Whether the statistic rises when the dial is moved from one value to another.
+goesUp :: Dial -> Double -> Double -> Influence -> Bool
+goesUp dial before after i =
+  (i.change > 0) == ((after > before) == (unitOf dial > 0))
+
+{- | In the order in which they become visible. Support for the banks and emergency
+loans have none in normal times, because they only fill gaps.
 -}
 influences :: Dial -> [Influence]
 influences = \case
@@ -46,6 +55,18 @@ influences = \case
     , Influence Unemployment 2 (-0.23)
     , Influence Inflation 5 0.14
     , Influence PublicInterest 5 (-0.15)
+    ]
+  EmergencyLoans -> []
+  ReserveInterest ->
+    [ Influence PublicInterest 0 (-0.3)
+    , Influence Unemployment 2 0.31
+    , Influence Inflation 5 (-0.17)
+    ]
+  CapitalRule ->
+    [ Influence LoanRate 0 0.3
+    , Influence Unemployment 2 1.3
+    , Influence CapitalAdequacy 5 2
+    , Influence Inflation 5 (-0.47)
     ]
   Spending ->
     [ Influence Unemployment 1 (-2)
@@ -66,5 +87,10 @@ influences = \case
     [ Influence Deficit 0.25 0.9
     , Influence Unemployment 2 (-1.3)
     , Influence Inflation 2 0.4
+    ]
+  PublicJobs ->
+    [ Influence Unemployment 0 (-1.5)
+    , Influence Deficit 0 0.16
+    , Influence Inflation 5 0.38
     ]
   BankSupport -> []

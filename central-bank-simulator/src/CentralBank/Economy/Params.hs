@@ -28,6 +28,7 @@ module CentralBank.Economy.Params
   , neutralRate
   , normalBondShare
   , normalSpendingShare
+  , normalCapitalAdequacy
   )
 where
 
@@ -121,11 +122,17 @@ normalWageShare = 0.65
 benefitRatio :: Double
 benefitRatio = 0.4
 
-normalDefaultRate, neutralRate, normalBondShare, normalSpendingShare :: Double
+normalDefaultRate
+  , neutralRate
+  , normalBondShare
+  , normalSpendingShare
+  , normalCapitalAdequacy
+    :: Double
 normalDefaultRate = 0.005
 neutralRate = 0.03
 normalBondShare = 0.25
 normalSpendingShare = 0.2
+normalCapitalAdequacy = 0.1
 
 -- | Values derived from 'Params' so that the initial state is a steady state.
 data Calibration = Calibration
@@ -142,6 +149,8 @@ data Calibration = Calibration
   , normalLoanRate :: !Double
   , workerBondPreference :: !Double
   , ownerBondPreference :: !Double
+  , reserveNeed :: !Double
+    -- ^ The reserves that banks need for their payments, relative to deposits.
   , initialState :: !(State Double)
   }
   deriving (Show, Eq, Generic)
@@ -176,7 +185,7 @@ calibrate q = do
     centralBankHeld = normalBondShare * bonds
     householdHeld = 0.375 * bonds
     bankHeld = bonds - householdHeld - centralBankHeld
-    equity = 0.1 * loans
+    equity = normalCapitalAdequacy * loans
     deposits = loans + bonds - householdHeld - equity
     workerBonds = q.workerBondShare * householdHeld
     ownerBonds = householdHeld - workerBonds
@@ -231,6 +240,7 @@ calibrate q = do
         / ownerNet
     workerBondPreference = workerBonds / workerWealth
     ownerBondPreference = ownerBonds / ownerWealth
+    reserveNeed = min 0.05 (0.5 * centralBankHeld / deposits)
     initialState =
       State
         { capital = capitalRatio
@@ -243,6 +253,7 @@ calibrate q = do
         , publicDebt = bonds
         , centralBankBonds = centralBankHeld
         , publicStake = 0
+        , ownerCash = 0
         , averageBondRate = bondRate
         , expectedPolicyRate = neutralRate
         , workerExpectedIncome = workerNet

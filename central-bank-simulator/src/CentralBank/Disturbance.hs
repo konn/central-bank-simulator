@@ -111,6 +111,7 @@ data IncidentKind
   | Festivity
   | Epidemic
   | Disaster
+  | BankRumour
   deriving (Show, Eq, Ord, Enum, Bounded, Generic)
   deriving anyclass (NFData)
 
@@ -141,6 +142,7 @@ impactOf = \case
     Impact
       calm{capacityLoss = 0.08, costPush = 0.01, investmentNoise = 0.003}
       0.75
+  BankRumour -> Impact calm{flight = 0.35} 0.5
 
 {- | An endless series of incidents after the given time, in chronological order.
 Empty if they never happen.
@@ -173,6 +175,7 @@ aftermath incidents now =
         , consumptionNoise = sumOf (.consumptionNoise)
         , investmentNoise = sumOf (.investmentNoise)
         , pricingNoise = sumOf (.pricingNoise)
+        , flight = sumOf (.flight)
         }
       where
         impact = impactOf x.kind
@@ -205,6 +208,7 @@ disturbances dt volatility shocks incidents gens = proc now -> do
         , consumptionNoise = consumptionNoise + after.consumptionNoise
         , investmentNoise = investmentNoise + after.investmentNoise
         , pricingNoise = pricingNoise + after.pricingNoise
+        , flight = after.flight
         }
   where
     signal x = ornsteinUhlenbeck dt x.persistence x.deviation

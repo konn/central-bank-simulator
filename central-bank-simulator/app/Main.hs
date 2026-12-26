@@ -138,7 +138,7 @@ situations = do
     easing share cal now _ =
       Action
         { policy =
-            PolicyInput
+            neutralPolicy
               { policyRate = if now < 6 then 0.03 else 0.05
               , bondShareTarget = if now < 1 then normalBondShare else share
               }
@@ -174,10 +174,13 @@ levers =
     (uncurry lever)
     [ ("policy rate +1", \x -> Action{policy = x.policy{policyRate = 0.04}, wishes = x.wishes})
     , ("bond share +20", \x -> Action{policy = x.policy{bondShareTarget = 0.45}, wishes = x.wishes})
+    , ("interest on reserves -50", \x -> Action{policy = x.policy{reserveRemuneration = 0.5}, wishes = x.wishes})
+    , ("capital requirement +2", \x -> Action{policy = x.policy{capitalRequirement = 0.12}, wishes = x.wishes})
     , ("spending +1", \x -> x{wishes = x.wishes{spendingShare = x.wishes.spendingShare + 0.01}})
     , ("tax rate +1", \x -> x{wishes = x.wishes{taxRate = x.wishes.taxRate + 0.01}})
     , ("worker relief +1", \x -> x{wishes = x.wishes{workerRelief = 0.01}})
     , ("owner relief +1", \x -> x{wishes = x.wishes{ownerRelief = 0.01}})
+    , ("job guarantee +50", \x -> x{wishes = x.wishes{jobGuarantee = 0.5}})
     ]
   where
     lever :: String -> (Action -> Action) -> IO ()
@@ -299,7 +302,7 @@ governance = do
       Action
         { policy = case drop (20 + 2 * floor (2 * now)) (uniforms i) of
             a : b : _ ->
-              PolicyInput
+              neutralPolicy
                 { policyRate = between 0 0.12 a
                 , bondShareTarget = between 0.05 0.9 b
                 }
@@ -410,7 +413,7 @@ survival = do
     respond hike support reaction cal now _ =
       Action
         { policy =
-            PolicyInput{policyRate = rate, bondShareTarget = normalBondShare}
+            neutralPolicy{policyRate = rate}
         , wishes = (neutralFiscal cal){bankSupport = support + extra}
         }
       where

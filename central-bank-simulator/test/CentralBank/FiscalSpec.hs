@@ -35,6 +35,18 @@ test_fiscal =
         b <- gen genInputs
         let independent = decisions (IndependentGovernment moderate) 1
         check "same decisions" (independent a.fiscal == independent b.fiscal)
+    , testProperty "without a request, a persuadable government acts like an independent one" $ do
+        let settled authority = map (.spendingShare) (decisions authority 1 usual)
+        check "same" (settled (PersuadableGovernment moderate) == settled (IndependentGovernment moderate))
+    , testCase "it meets a request partly, slowly, and not at all without trust" $ do
+        let asking = usual{spendingShare = 0.23, taxRate = usual.taxRate - 0.02} :: FiscalInput
+            course level = map fst (govern 0 (PersuadableGovernment moderate{generosity = 0}) 1 [x{flow = x.flow{trust = level}} :: Snapshot | x <- calmYears] asking)
+            trusted = course 0.8
+            granted = [(x.spendingShare - 0.2) / 0.03 | x <- trusted]
+        assertBool "partly" (abs (last granted - persuasion 0.8) < 1e-6 && persuasion 0.8 < 1)
+        assertBool "slowly" (and (zipWith (<=) granted (drop 1 granted)) && granted !! 24 < 0.8 * persuasion 0.8)
+        assertBool "taxes, too" ((last trusted).taxRate < usual.taxRate - 0.01)
+        assertBool "not without trust" (all ((< 1e-12) . abs . subtract 0.2 . (.spendingShare)) (course 0.3))
     , testProperty "relief is never certain" $ do
         generosity <- gen (between 0 100)
         check "at most 90%" $
@@ -76,7 +88,8 @@ test_fiscal =
         check "chances" (all ((> 0) . snd) (successors current x))
     ]
   where
-    anything = FiscalInput 0 0 0 0 0 0
+    usual = either (error . show) neutralFiscal (calibrate baseline)
+    anything = FiscalInput 0 0 0 0 0 0 0
     decisions authority seed wanted =
       map fst (govern 0 authority seed calmYears wanted)
     govern turnover authority seed years wanted =

@@ -64,8 +64,9 @@ outputGap x =
     / (x.state.productivity * x.state.labourForce * normalEmployment)
     - 1
 
+-- | Includes neither private nor guaranteed public jobs.
 unemployment :: Snapshot -> Double
-unemployment x = 1 - x.flow.employmentRate
+unemployment x = 1 - x.flow.employmentRate - x.flow.guaranteedShare
 
 publicDebtRatio, firmDebtRatio, capitalAdequacy, unrest :: Snapshot -> Double
 publicDebtRatio x = x.state.publicDebt / x.flow.nominalOutput
@@ -77,7 +78,7 @@ unrest x = x.state.financeUnrest + x.state.priceUnrest + x.state.jobUnrest
 balanceSheetError :: Snapshot -> Double
 balanceSheetError Snapshot{state = s, flow = f} =
   ( (f.reserves + s.firmDebt + f.bankBonds)
-      - (s.workerDeposits + s.ownerDeposits + s.bankEquity)
+      - (s.workerDeposits + s.ownerDeposits + s.bankEquity + f.emergencyLoans)
   )
     / f.nominalOutput
 

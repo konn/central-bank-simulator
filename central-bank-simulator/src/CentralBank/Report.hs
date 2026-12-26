@@ -51,6 +51,11 @@ data Report = Report
     -- ^ Share of the cost of investment. Negative if investment is taxed.
   , publicStake :: !Double
     -- ^ Public money that the banks have not paid back yet.
+  , reserveCover, emergencyLoans :: !Double
+    -- ^ Relative to deposits.
+  , jobGuarantee :: !Double
+  , workerIncomeShare, workerWealthShare :: !Double
+    -- ^ What workers have of the net income and the wealth of all households.
   }
   deriving (Show, Eq, Generic)
   deriving anyclass (NFData)
@@ -84,7 +89,18 @@ publish x =
     , ownerRelief = x.inputs.fiscal.ownerRelief
     , investmentSupport = x.inputs.fiscal.investmentSupport
     , publicStake = x.state.publicStake / x.flow.nominalOutput
+    , reserveCover = x.flow.reserveCover
+    , emergencyLoans = x.flow.emergencyLoans / deposits
+    , jobGuarantee = x.inputs.fiscal.jobGuarantee
+    , workerIncomeShare =
+        x.flow.workerNetIncome
+          / (x.flow.workerNetIncome + x.flow.ownerNetIncome)
+    , workerWealthShare = workerWealth / (workerWealth + ownerWealth)
     }
+  where
+    deposits = x.state.workerDeposits + x.state.ownerDeposits
+    workerWealth = x.state.workerDeposits + x.state.workerBonds
+    ownerWealth = x.state.ownerDeposits + x.state.ownerBonds + x.state.ownerCash
 
 -- | How visible social unrest has become (§5.11). The exact level stays hidden.
 data Alarm = Quiet | Warning | Emergency
@@ -106,6 +122,9 @@ data Event
   | BailoutBegan
   | BailoutRepaid
   | BanksFailed
+  | -- | Banks have to borrow from the central bank.
+    ReservesRanShort
+  | ReservesRestored
   | AlarmRaised !Alarm
   | Happened !IncidentKind
   | GovernmentFormed !Party
@@ -120,6 +139,7 @@ happenings authority shocks old new =
   concat
     [ case authority of
         IndependentGovernment _ -> cash <> taxes
+        PersuadableGovernment _ -> cash <> taxes
         -- Nobody has to tell the player about the player's own decisions.
         ConsolidatedGovernment -> []
     , [ShortageBegan | not (short old), short new]
@@ -127,15 +147,20 @@ happenings authority shocks old new =
     , [BailoutBegan | not (bailedOut old), bailedOut new]
     , [BailoutRepaid | bailedOut old, not (bailedOut new), not new.banksResolved]
     , [BanksFailed | new.banksResolved]
+    , [ReservesRanShort | not (illiquid old), illiquid new]
+    , [ReservesRestored | illiquid old, not (illiquid new)]
     ]
   where
     short x = shortageAt shocks x.time
+    illiquid x = x.flow.emergencyLoans > 1e-3 * x.flow.nominalOutput
     bailedOut x = x.state.publicStake > 1e-4 * x.state.firmDebt
+    -- Below the smallest relief, and above what persuasion achieves in one step.
+    noticeable = 0.003
     cash = changes CashPayment (relief new - relief old)
     taxes =
       changes TaxCut (old.inputs.fiscal.taxRate - new.inputs.fiscal.taxRate)
     relief x = x.inputs.fiscal.workerRelief + x.inputs.fiscal.ownerRelief
     changes kind size
-      | size > 1e-9 = [ReliefEnacted kind size]
-      | size < -1e-9 = [ReliefExpired kind]
+      | size > noticeable = [ReliefEnacted kind size]
+      | size < -noticeable = [ReliefExpired kind]
       | otherwise = []

@@ -69,14 +69,22 @@ genNearbyState cal = do
   s <- traverse (\x -> (x *) <$> between 0.7 1.3) cal.initialState
   confidence <- between (-0.9) 0.9
   publicStake <- between 0 0.05
+  ownerCash <- between 0 0.3
   financeUnrest <- between 0 0.3
   priceUnrest <- between 0 0.3
   jobUnrest <- between 0 0.3
-  pure s{confidence, publicStake, financeUnrest, priceUnrest, jobUnrest}
+  pure
+    s{confidence, publicStake, ownerCash, financeUnrest, priceUnrest, jobUnrest}
 
 genInputs :: Gen Inputs
 genInputs = do
-  policy <- PolicyInput <$> between 0 0.15 <*> between 0 1
+  policy <-
+    PolicyInput
+      <$> between 0 0.15
+      <*> between 0 1
+      <*> between 0 1
+      <*> between 0.08 0.16
+      <*> between 0 1
   fiscal <-
     FiscalInput
       <$> between 0.1 0.3
@@ -85,6 +93,7 @@ genInputs = do
       <*> between 0 0.03
       <*> between 0 4
       <*> between (-0.1) 0.15
+      <*> between 0 1
   disturbance <-
     Disturbance
       <$> between 0 0.2
@@ -92,6 +101,7 @@ genInputs = do
       <*> between (-0.03) 0.03
       <*> between (-0.01) 0.01
       <*> between (-0.02) 0.02
+      <*> between 0 0.4
   pure Inputs{..}
 
 -- | Any country under any kind of government, possibly hit by a severe shortage.
@@ -102,7 +112,9 @@ genScenario = do
   authority <-
     Gen.oneof
       ( pure ConsolidatedGovernment
-          :| [IndependentGovernment <$> genTemperament]
+          :| [ IndependentGovernment <$> genTemperament
+             , PersuadableGovernment <$> genTemperament
+             ]
       )
   begins <- between 0 10
   lasts <- between 0 4

@@ -10,6 +10,7 @@ module CentralBank.Web.Briefing
   , findings
   , Advice (..)
   , advise
+  , shortOfReserves
   , Record (..)
   , recordSince
   )
@@ -85,6 +86,10 @@ recordSince start (latest :| earlier) =
     period = latest :| takeWhile ((>= start - 1e-9) . (.time)) earlier
     mean statistic =
       sum (fmap (measure statistic) period) / fromIntegral (length period)
+
+-- | Whether banks need the central bank to meet their payments.
+shortOfReserves :: Report -> Bool
+shortOfReserves x = x.emergencyLoans > 1e-3
 
 data Advice
   = Tighten

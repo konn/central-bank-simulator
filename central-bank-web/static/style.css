@@ -186,7 +186,7 @@ legend { font-weight: 600; margin-bottom: 0.6rem; padding: 0; }
 
 @media (min-width: 62.01rem) {
   .legend .tip,
-  .conditions > :nth-child(4n) .tip, .conditions > :nth-child(4n+3) .tip,
+  .conditions > :nth-child(5n) .tip, .conditions > :nth-child(5n+4) .tip,
   .findings > :nth-child(4n) .tip, 
   .trust .fields > :nth-child(n+2) .tip, .findings > :nth-child(4n+3) .tip { left: auto; right: 0; }
 }
@@ -219,6 +219,10 @@ legend { font-weight: 600; margin-bottom: 0.6rem; padding: 0; }
 .findings .notable > p:last-child::first-letter { color: var(--warning); }
 .findings .alarming > p:last-child::first-letter { color: var(--critical); }
 .advice { border-top: 1px solid var(--hairline); padding-top: 0.7rem; }
+.urgent { color: var(--critical); font-weight: 600; }
+.special summary { cursor: pointer; color: var(--ink-2); font-size: 0.88rem; }
+.special .dial { margin-top: 0.9rem; }
+.hint { color: var(--ink-2); font-size: 0.85rem; }
 .caveat { color: var(--ink-2); font-size: 0.82rem; }
 
 /* Every field is as wide as it counts, so that the filled parts add up to the total. */
@@ -234,7 +238,7 @@ legend { font-weight: 600; margin-bottom: 0.6rem; padding: 0; }
 .track { height: 0.6rem; border-radius: 3px; background: var(--sunken); overflow: hidden; }
 .track div { height: 100%; background: var(--accent); border-radius: 3px; }
 
-.conditions { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 0.8rem 1rem; }
+.conditions { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 0.8rem 1rem; }
 .conditions dt { font-size: 0.8rem; color: var(--ink-2); }
 .conditions dd { font-size: 1.05rem; font-weight: 600; }
 .conditions .warning dd::first-letter { color: var(--warning); }
@@ -272,8 +276,8 @@ circle.s2 { fill: var(--s2); }
 .press p { color: var(--ink-2); }
 .press .lead { grid-column: 1; color: var(--ink); font: 600 1.3rem/1.45 var(--serif); }
 .press ol { grid-column: 2; grid-row: 1 / 3; list-style: none; margin: 0; padding: 0 0 0 1.5rem; border-left: 1px solid var(--hairline); font-family: var(--serif); font-size: 0.92rem; overflow-y: auto; }
-.press li { padding: 0.15rem 0; }
-.press time { font: 0.8rem var(--sans); color: var(--ink-2); display: inline-block; min-width: 9em; }
+.press li { padding: 0.15rem 0; display: grid; grid-template-columns: 7.2rem minmax(0, 1fr); align-items: baseline; }
+.press time { font: 0.8rem var(--sans); color: var(--ink-2); }
 .press .lead time { display: block; }
 .table { overflow-x: auto; }
 .table summary { cursor: pointer; color: var(--ink-2); font-size: 0.88rem; }

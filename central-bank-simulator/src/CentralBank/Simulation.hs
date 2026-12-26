@@ -162,6 +162,6 @@ rateSchedule :: (Double -> Double) -> Strategy
 rateSchedule rate cal now _ =
   Action
     { policy =
-        PolicyInput{policyRate = rate now, bondShareTarget = normalBondShare}
+        neutralPolicy{policyRate = rate now}
     , wishes = neutralFiscal cal
     }

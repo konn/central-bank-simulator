@@ -15,7 +15,7 @@ import Text.Read (readMaybe)
 import CentralBank.Countries
 import CentralBank.Economy (Regime (..), stepsPerYear)
 import CentralBank.Economy.Dynamics (financeWeight, jobWeight, priceWeight)
-import CentralBank.Fiscal (Party)
+import CentralBank.Fiscal (Party, persuasion)
 import CentralBank.Game
 import CentralBank.Report
 import CentralBank.Survey (Precision (..))
@@ -50,7 +50,7 @@ choosing c failed =
         , H.button_ [HE.onClick (ReadGuide True)] [text "はじめての方へ: 手引きを読む"]
         ]
     , H.fieldset_
-        []
+        [HP.class_ "countries"]
         ( H.legend_ [] [text "あなたの権限"]
             : [ card "mandate" (mandateName m) (mandateStory m) (m == c.mandate) (ChooseMandate m)
               | m <- [minBound .. maxBound]
@@ -69,8 +69,8 @@ choosing c failed =
         , toggle
             c.fluctuating
             ( case c.mandate of
-                CentralBankOnly -> "景気の揺らぎ、突然の出来事、政権交代を入れる"
                 WholeGovernment -> "景気の揺らぎと、突然の出来事を入れる"
+                _ -> "景気の揺らぎ、突然の出来事、政権交代を入れる"
             )
             (ChooseFluctuating (not c.fluctuating))
         , toggle
@@ -177,7 +177,7 @@ guide mandate =
              ( [ H.h2_ [] [text "操作すると何が起きるか"]
                , H.p_ [] [text "ほかに何も起きない「ふつうの国」で、つまみを上げたままにしたときの目安です。下げると、おおむね逆になります。"]
                ]
-                 <> map lever (dialsFor mandate)
+                 <> map lever (dialsFor mandate <> requestsFor mandate)
              )
          , H.section_
              []
@@ -201,7 +201,7 @@ guide mandate =
   where
     politics = case mandate of
       WholeGovernment -> []
-      CentralBankOnly ->
+      _ ->
         [ H.section_
             []
             [ H.h2_ [] [text "政権交代"]
@@ -220,6 +220,7 @@ guide mandate =
       [ ("物価が高く、失業が少ない", "景気が熱くなりすぎています。利上げで冷まします。")
       , ("物価が低く、失業が多い", "景気が冷えています。利下げで支えます。金利が0%に近ければ、国債の買い増しも使います。")
       , ("物価が高く、失業も多い", "資源高などでよく起きます。原因が一時的なら、待つのも選択肢です。")
+      , ("預金の引き出しが広がった", "銀行の準備預金が足りなくなったら、緊急融資で支えます。落ち着いたら閉じます。")
       , ("企業の債務が多い", "急な利上げは倒産と銀行の危機を招きます。動かすなら少しずつにします。")
       ]
     lever dial =
@@ -240,7 +241,10 @@ guide mandate =
         ]
     raised = \case
       BankSupport -> "を増やすと"
-      dial -> "を" <> fixed 0 (unitOf dial) <> "ポイント上げると"
+      EmergencyLoans -> "を開くと"
+      dial
+        | unitOf dial < 0 -> "を" <> fixed 0 (-(unitOf dial)) <> "ポイント下げると"
+        | otherwise -> "を" <> fixed 0 (unitOf dial) <> "ポイント上げると"
 
 arrow :: Bool -> MisoString
 arrow up = if up then "↑" else "↓"
@@ -270,7 +274,7 @@ playing audible c s =
         ]
     , H.div_
         [HP.class_ "desk"]
-        [ H.section_ [HP.classList_ [("panel", True), ("long", c.mandate == WholeGovernment)]] (panel c s)
+        [ H.section_ [HP.classList_ [("panel", True), ("long", c.mandate /= CentralBankOnly)]] (panel c s)
         , H.section_
             [HP.class_ "board"]
             [ press s
@@ -372,12 +376,35 @@ panel c s = case phase s.game of
       , toggle s.heedsIncidents "大きな出来事が起きたら止まる" (HeedIncidents (not s.heedsIncidents))
       ]
     dials open =
-      [ knob open (standing s.game) s.draft (awaitingApproval s.game) d
-      | d <- dialsFor c.mandate
-      ]
+      [setting d | d <- dialsFor c.mandate, not (isSpecial d)]
+        <> [ H.details_
+               (HP.class_ "special" : [HP.open_ True | shortOfReserves now || any touched specials])
+               (H.summary_ [] [text "銀行に対する手段"] : map setting specials)
+           ]
+        <> ( if null requests
+               then []
+               else
+                 [ H.h3_ [] [text "政府への要望"]
+                 , H.p_ [HP.class_ "hint"] [text ("平常の水準からの変化で伝えます。いまの信頼なら、半年ほどかけて要望の" <> percent 0 (persuasion now.trust) <> "まで聞き入れられます。")]
+                 ]
+                   <> map request requests
+           )
+      where
+        specials = filter isSpecial (dialsFor c.mandate)
+        requests = requestsFor c.mandate
+        setting d = knob open (rangeOf d) (dialValue d) d
+        touched d = reading d (inForce s.game) /= reading d (customary s.game)
+        request d = knob open (range d) (difference' d) d
+        usual d = reading d (customary s.game)
+        range d = case d of
+          BankSupport -> rangeOf d
+          _ -> Range (usual d - 5) (usual d + 5) 0.5
+        difference' d x = case d of
+          BankSupport -> dialValue d x
+          _ -> signed 1 (x - usual d) <> "ポイント"
     government = case c.mandate of
       WholeGovernment -> []
-      CentralBankOnly ->
+      _ ->
         [ H.h3_ [] [text "政府が決めていること"]
         , facts
             [ ("政権", maybe "" partyName governing)
@@ -396,7 +423,7 @@ panel c s = case phase s.game of
         support = now.investmentSupport
     governing = rulers s.game :: Maybe Party
 
-    knob open old new pending dial =
+    knob open range shownAs dial =
       H.div_
         [HP.classList_ [("dial", True), ("changed", before /= after)]]
         ( [ H.div_
@@ -406,8 +433,8 @@ panel c s = case phase s.game of
                   []
                   [ text $
                       if before == after
-                        then dialValue dial after
-                        else dialValue dial before <> " → " <> dialValue dial after
+                        then shownAs after
+                        else shownAs before <> " → " <> shownAs after
                   ]
               , H.input_ $
                   [ HP.type_ "range"
@@ -429,8 +456,7 @@ panel c s = case phase s.game of
                              []
                              [ text
                                  ( statisticName i.on
-                                     <> arrow
-                                       ((i.change > 0) == (after > before))
+                                     <> arrow (goesUp dial before after i)
                                  )
                              ]
                          | i <- influences dial
@@ -449,13 +475,12 @@ panel c s = case phase s.game of
                        )
                    ]
                | dial == BankSupport
-               , Just p <- [pending]
+               , Just p <- [awaitingApproval s.game]
                ]
         )
       where
-        range = rangeOf dial
-        before = reading dial old
-        after = reading dial new
+        before = reading dial (standing s.game)
+        after = reading dial s.draft
 
 -- | How a period in office went.
 achievements :: Record -> View context props
@@ -527,6 +552,11 @@ briefing s =
       , H.div_ [HP.class_ "findings"] (map finding (findings now))
       , H.p_ [HP.class_ "advice"] [text (advice (advise now (100 * now.policyRate)))]
       ]
+      <> [ H.p_
+             [HP.class_ "urgent"]
+             [text "■ 銀行の準備預金が足りません。「銀行に対する手段」の緊急融資を考える場面です。"]
+         | shortOfReserves now
+         ]
       <> [ H.p_
              [HP.class_ "caveat"]
              [ text
@@ -616,6 +646,7 @@ conditions old now =
     , figure Deficit 1 "%"
     , figure PublicInterest 1 "%"
     , figure BondShare 0 "%"
+    , figure ReserveCover 1 "%"
     , entry [] LendingMood lending ""
     ]
   where
