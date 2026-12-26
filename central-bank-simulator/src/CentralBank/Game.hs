@@ -20,6 +20,7 @@ module CentralBank.Game
     -- * What the player can see
   , phase
   , inForce
+  , standing
   , awaitingApproval
   , Approval (..)
   , latestReport
@@ -131,6 +132,13 @@ phase g = g.phase
 -- | The settings that currently apply.
 inForce :: Game -> Action
 inForce g = g.inForce
+
+{- | The decision that changes nothing: the settings in force, and a request that is
+still waiting for approval.
+-}
+standing :: Game -> Action
+standing g =
+  maybe id (\request -> withSupport request.level) g.awaitingApproval g.inForce
 
 awaitingApproval :: Game -> Maybe Approval
 awaitingApproval g = g.awaitingApproval

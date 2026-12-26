@@ -1,3 +1,4 @@
+import: ./cabal-common.project
 packages: */*.cabal
 tests: True
 benchmarks: True

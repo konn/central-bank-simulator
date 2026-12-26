@@ -178,3 +178,6 @@ Temporary Items
 .nfs*
 
 workspace
+
+# Browser build
+_site/

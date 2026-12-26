@@ -1,0 +1,112 @@
+cabal-version: 3.4
+name: central-bank-web
+version: 0.1.0.0
+synopsis: Browser interface of central-bank-simulator
+description: Please see the README on GitHub at <https://github.com/konn/central-bank-simulator#readme>
+homepage: https://github.com/konn/central-bank-simulator#readme
+bug-reports: https://github.com/konn/central-bank-simulator/issues
+author: Hiromi ISHII
+maintainer: konn.jinro_at_gmail.com
+copyright: (c) Hiromi ISHII 2026- present
+license: BSD-3-Clause
+license-file: LICENSE
+build-type: Simple
+tested-with:
+  ghc ==9.12.4
+
+extra-doc-files:
+  CHANGELOG.md
+  README.md
+
+source-repository head
+  type: git
+  location: https://github.com/konn/central-bank-simulator
+  subdir: central-bank-web
+
+common defaults
+  ghc-options:
+    -Wall
+    -Wcompat
+    -Widentities
+    -Wincomplete-record-updates
+    -Wincomplete-uni-patterns
+    -Wmissing-export-lists
+    -Wmissing-home-modules
+    -Wpartial-fields
+    -Wredundant-constraints
+    -Wunused-packages
+
+  default-language: GHC2021
+  default-extensions:
+    BlockArguments
+    DerivingStrategies
+    DisambiguateRecordFields
+    DuplicateRecordFields
+    LambdaCase
+    NamedFieldPuns
+    NoFieldSelectors
+    OverloadedRecordDot
+    OverloadedStrings
+    RecordWildCards
+
+  build-depends: base >=4.18 && <5
+
+library
+  import: defaults
+  hs-source-dirs: src
+  -- cabal-gild: discover src
+  exposed-modules:
+    CentralBank.Web
+    CentralBank.Web.App
+    CentralBank.Web.Dial
+    CentralBank.Web.Model
+    CentralBank.Web.View
+    CentralBank.Web.View.Axis
+    CentralBank.Web.View.Chart
+    CentralBank.Web.View.Words
+
+  build-depends:
+    central-bank-simulator >=0.1 && <0.2,
+    miso >=1.15 && <1.16,
+
+executable central-bank-web
+  import: defaults
+  hs-source-dirs: app
+  main-is: Main.hs
+
+  if arch(wasm32)
+    ghc-options:
+      -no-hs-main
+      -optl-mexec-model=reactor
+      "-optl-Wl,--export=hs_start"
+  else
+    ghc-options: -fplugin=GHC.Wasm.FFI.Plugin
+    build-depends: ghc-wasm-compat >=0.1 && <0.2
+
+  build-depends: central-bank-web
+
+test-suite central-bank-web-test
+  import: defaults
+  type: exitcode-stdio-1.0
+  main-is: Test.hs
+  hs-source-dirs: test
+  -- cabal-gild: discover test --exclude=test/Test.hs
+  other-modules:
+    CentralBank.Web.DialSpec
+    CentralBank.Web.ModelSpec
+    CentralBank.Web.View.AxisSpec
+
+  ghc-options:
+    -threaded
+    -rtsopts
+    -with-rtsopts=-N
+
+  build-depends:
+    central-bank-simulator,
+    central-bank-web,
+    falsify >=0.4 && <0.5,
+    tasty,
+    tasty-falsify >=0.1 && <0.2,
+    tasty-hunit,
+
+  build-tool-depends: tasty-discover:tasty-discover
