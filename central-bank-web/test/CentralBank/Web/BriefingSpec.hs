@@ -10,6 +10,7 @@ import CentralBank.Economy (Regime (..))
 import CentralBank.Game
 import CentralBank.Random (Seed (..))
 import CentralBank.Report (Alarm (..), Report (..))
+import CentralBank.Survey (Precision (..))
 import CentralBank.Web.Briefing
 
 test_briefing :: TestTree
@@ -42,4 +43,5 @@ calmReport =
           (sandbox Ordinary CentralBankOnly still Unshakeable)
           (Seed 0)
           Endless
+          Exact
       )

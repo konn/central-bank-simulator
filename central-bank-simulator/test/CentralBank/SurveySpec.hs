@@ -1,0 +1,70 @@
+module CentralBank.SurveySpec (test_survey) where
+
+import Data.Foldable (toList)
+import Data.Functor.Identity (runIdentity)
+import Data.List.NonEmpty (NonEmpty (..))
+import Data.List.NonEmpty qualified as NonEmpty
+import Data.MonadicStreamFunction (embed)
+import Test.Falsify (Property, discard, gen)
+import Test.Falsify.Generator qualified as Gen
+import Test.Falsify.Range qualified as Range
+import Test.Tasty (TestTree, testGroup)
+import Test.Tasty.Falsify (testProperty)
+
+import CentralBank.Arbitrary
+import CentralBank.Economy
+import CentralBank.Random (Seed (..), streams)
+import CentralBank.Report
+import CentralBank.Simulation
+import CentralBank.Survey
+
+test_survey :: TestTree
+test_survey =
+  testGroup
+    "CentralBank.Survey"
+    [ testProperty "exact statistics are the published state itself" $ do
+        xs <- observations
+        check "same" (known Exact xs == fmap (publish . (.snapshot)) xs)
+    , testProperty "figures that need no survey are always exact" $ do
+        xs <- observations
+        let prompt x =
+              ([x.time, x.policyRate, x.longRate, x.loanRate, x.capitalAdequacy, x.creditSupply, x.trust], x.alarm)
+        check "same" (fmap prompt (known Surveyed xs) == fmap prompt (known Exact xs))
+    , testProperty "nothing hints at figures that are not published yet" $ do
+        xs <- observations
+        let seen = NonEmpty.head (known Surveyed xs)
+            close f x y = abs (f x - f y) <= 1e-12
+        case NonEmpty.nonEmpty (NonEmpty.drop monthly xs) of
+          Nothing -> discard
+          Just past -> do
+            let first = NonEmpty.head past
+            check "prices" $
+              close (.inflation) seen (publish first.snapshot){inflation = (publish first.snapshot).inflation + first.errors.inflationError}
+    , testProperty "every revision halves the error" $ do
+        xs <- observations
+        let gap = zip (toList (known Surveyed xs)) (toList (known Exact xs))
+            off = [x.inflation - y.inflation | (x, y) <- gap]
+            initial = [x.errors.inflationError | x <- toList xs]
+            expected = [e * 0.5 ^ ((age - monthly) `div` quarterly) | (age, e) <- drop monthly (zip [0 ..] initial)]
+        check "halved" (and (zipWith (near 1e-9) (drop monthly off) expected))
+    ]
+
+-- | Up to three years of an arbitrary game, newest first.
+observations :: Property (NonEmpty Observation)
+observations = do
+  scenario <- gen genScenario
+  seed <-
+    Seed . fromIntegral
+      <$> gen (Gen.inRange (Range.inclusive (0, 1000000 :: Int)))
+  ticks <- gen (Gen.inRange (Range.inclusive (1, 144)))
+  let errors =
+        runIdentity (embed (measurement (streams seed)) (replicate ticks ()))
+  case play
+    scenario
+    seed
+    steady
+    (fromIntegral ticks / fromIntegral stepsPerYear) of
+    Left _ -> discard
+    Right outcomes ->
+      maybe discard pure . NonEmpty.nonEmpty . reverse $
+        zipWith Observation [x | Running x <- outcomes] errors

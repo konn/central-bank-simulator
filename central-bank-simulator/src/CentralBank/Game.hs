@@ -67,11 +67,13 @@ import CentralBank.Random (Seed, Streams (..), streams)
 import CentralBank.Report
 import CentralBank.Simulation
 import CentralBank.Stepping (step)
+import CentralBank.Survey
 
 data Setup = Setup
   { scenario :: !Scenario
   , seed :: !Seed
   , tenure :: !Tenure
+  , precision :: !Precision
   }
   deriving (Show, Eq, Generic)
 
@@ -139,6 +141,8 @@ data News = News
 data Game = Game
   { setup :: !Setup
   , machine :: !(MSF Identity Action World)
+  , office :: !(MSF Identity () Errors)
+    -- ^ The statistics office.
   , tick :: !Int
     -- ^ Time in steps since the player took office. Negative before that.
   , phase :: !Phase
@@ -150,7 +154,7 @@ data Game = Game
     -- ^ What is going to happen. Lazy, because it may be endless.
   , current :: !Snapshot
   , rulers :: !(Maybe Party)
-  , reports :: !(NonEmpty Report)
+  , observations :: !(NonEmpty Observation)
     -- ^ Newest first.
   , news :: ![News]
   , decisions :: ![(Int, Action)]
@@ -193,11 +197,13 @@ rulers :: Game -> Maybe Party
 rulers g = g.rulers
 
 latestReport :: Game -> Report
-latestReport g = NonEmpty.head g.reports
+latestReport g = NonEmpty.head (history g)
 
--- | All reports so far, newest first.
+{- | What is known by now about every instant so far, newest first. Later revisions
+change the older reports, too.
+-}
 history :: Game -> NonEmpty Report
-history g = g.reports
+history g = known g.setup.precision g.observations
 
 -- | Newest first.
 news :: Game -> [News]
@@ -261,6 +267,7 @@ begin chosen = do
         Action{policy = neutralPolicy, wishes = neutralFiscal cal}
       (World{outcome, rulers = governing}, machine) = step start neutral
       current = snapshotOf outcome
+      (errors, office) = step (measurement (streams chosen.seed)) ()
       -- The predecessor passes every meeting without changes.
       idle g = case g.phase of
         InMeeting _ -> g{phase = Underway}
@@ -271,6 +278,7 @@ begin chosen = do
         Game
           { setup = chosen
           , machine
+          , office
           , tick = -lead
           , phase = case outcome of
               Running _ -> Underway
@@ -284,7 +292,7 @@ begin chosen = do
                 (incidentsOf chosen.scenario chosen.seed)
           , current
           , rulers = governing
-          , reports = publish current :| []
+          , observations = Observation{snapshot = current, errors} :| []
           , news = []
           , decisions = []
           }
@@ -316,7 +324,9 @@ advance g = case g.phase of
               | fortunate -> Reappointed why
               | otherwise -> Over Dismissed
         , alerted = if alarm > g.alerted then alarm else relaxed
-        , reports = NonEmpty.cons (publish now) g.reports
+        , office
+        , observations =
+            NonEmpty.cons Observation{snapshot = now, errors} g.observations
         }
     -- The last sound snapshot is already on record.
     Collapsed why _ -> g{machine, tick, phase = Over (Defeated why)}
@@ -329,6 +339,7 @@ advance g = case g.phase of
     applied =
       maybe g.inForce (\request -> withSupport request.level g.inForce) approved
     (World{outcome, rulers = governing}, machine) = step g.machine applied
+    (errors, office) = step g.office ()
     now = snapshotOf outcome
     reform = if governing == g.rulers then Nothing else governing
     -- Terms end on the day of a regular meeting.

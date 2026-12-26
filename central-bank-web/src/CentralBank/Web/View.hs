@@ -18,6 +18,7 @@ import CentralBank.Economy.Dynamics (financeWeight, jobWeight, priceWeight)
 import CentralBank.Fiscal (Party)
 import CentralBank.Game
 import CentralBank.Report
+import CentralBank.Survey (Precision (..))
 import CentralBank.Web.Briefing
 import CentralBank.Web.Dial
 import CentralBank.Web.Influence
@@ -76,6 +77,10 @@ choosing c failed =
             (c.tenured == Terms)
             ("任期を" <> ms yearsPerTerm <> "年とし、信頼が低いと再任されない")
             (ChooseTenure (if c.tenured == Terms then Endless else Terms))
+        , toggle
+            (c.surveying == Surveyed)
+            "統計は遅れて公表され、誤差があり、後から改定される"
+            (ChoosePrecision (if c.surveying == Surveyed then Exact else Surveyed))
         , toggle
             (c.regime == Overthrowable)
             "社会不安が限界に達したら、体制が崩壊して終わる"
@@ -152,6 +157,7 @@ guide mandate =
           , H.ol_
               []
               [ H.li_ [] [text "「事務局の報告」で、目安から外れている指標を探します。"]
+              , H.li_ [] [text "統計は少し前のもので、誤差もあります。1回の数字の小さな動きに、振り回されないようにします。"]
               , H.li_ [] [text "つまみを動かします。迷ったら、現状維持でも構いません。"]
               , H.li_ [] [text "決定すると時間が進みます。次の会合や大きな出来事で、自動的に止まります。"]
               , H.li_ [] [text "効果が出そろうまで数年かかります。すぐに変わらなくても、慌てて動かしすぎないのがこつです。"]
@@ -273,14 +279,15 @@ playing audible c s =
             , conditions (reference s) now
             , H.div_
                 [HP.class_ "charts", HE.onPointerLeave (const (PointAt Nothing))]
-                (map (chart reports s.pointedAt) charts)
-            , table (toList reports)
+                (map (chart reports s.pointedAt) (charts precision))
+            , table precision (toList reports)
             ]
         ]
     ]
   where
     now = latestReport s.game
     reports = history s.game
+    precision = (setup s.game).precision
     -- These keys are read by static/sound.mjs and static/style.css.
     momentKey = \case
       Passing -> "running"
@@ -512,14 +519,21 @@ briefing :: Session -> View context props
 briefing s =
   H.section_
     [HP.class_ "briefing"]
-    [ H.h3_
-        []
-        [ text "事務局の報告"
-        , H.small_ [] [text ("( )内は" <> since <> "からの変化")]
-        ]
-    , H.div_ [HP.class_ "findings"] (map finding (findings now))
-    , H.p_ [HP.class_ "advice"] [text (advice (advise now (100 * now.policyRate)))]
-    ]
+    $ [ H.h3_
+          []
+          [ text "事務局の報告"
+          , H.small_ [] [text ("( )内は" <> since <> "からの変化")]
+          ]
+      , H.div_ [HP.class_ "findings"] (map finding (findings now))
+      , H.p_ [HP.class_ "advice"] [text (advice (advise now (100 * now.policyRate)))]
+      ]
+      <> [ H.p_
+             [HP.class_ "caveat"]
+             [ text
+                 "インフレ率と失業率は1か月前、GDPとそれに対する比率は3か月前までの速報です。3か月ごとに改定され、数字が変わることがあります。"
+             ]
+         | (setup s.game).precision == Surveyed
+         ]
   where
     now = latestReport s.game
     old = reference s
@@ -637,13 +651,13 @@ facts :: [(MisoString, MisoString)] -> View context props
 facts rows =
   H.dl_ [HP.class_ "facts"] [item [] label content | (label, content) <- rows]
 
-charts :: [Chart]
-charts =
+charts :: Precision -> [Chart]
+charts precision =
   [ Chart
       { title = "物価と金利"
       , series =
           [ figure Inflation
-          , Series (Instrument PolicyRate) ((100 *) . (.policyRate))
+          , Series (Instrument PolicyRate) ((100 *) . (.policyRate)) 0
           ]
       , reference = Just (2, "物価目標 2%")
       , atLeast = (0, 6)
@@ -674,7 +688,11 @@ charts =
       }
   ]
   where
-    figure statistic = Series (Figure statistic) (measure statistic)
+    figure statistic =
+      Series
+        (Figure statistic)
+        (measure statistic)
+        (delayOf precision statistic)
 
 -- | The latest headline in large print, and the earlier ones beside it.
 press :: Session -> View context props
@@ -697,8 +715,8 @@ press s =
       ]
 
 -- | The numbers behind the charts, one row per quarter.
-table :: [Report] -> View context props
-table reports =
+table :: Precision -> [Report] -> View context props
+table precision reports =
   H.details_
     [HP.class_ "table"]
     [ H.summary_ [] [text "数値を表で見る(四半期ごと)"]
@@ -707,13 +725,18 @@ table reports =
         [ H.thead_ [] [H.tr_ [] (H.th_ [] [text "時期"] : [H.th_ [] [text (termName s.subject)] | s <- columns])]
         , H.tbody_
             []
-            [ H.tr_ [] (H.th_ [] [text (date x.time)] : [H.td_ [] [text (fixed 1 (s.value x))] | s <- columns])
+            [ H.tr_ [] (H.th_ [] [text (date x.time)] : [H.td_ [] [text (entry s x)] | s <- columns])
             | x <- take 40 (filter quarterly reports)
             ]
         ]
     ]
   where
-    columns = concatMap (.series) charts
+    columns = concatMap (.series) (charts precision)
+    now = maximum (map (.time) (take 1 reports))
+    entry s x
+      | x.time > now - fromIntegral s.delay / fromIntegral stepsPerYear + 1e-9 =
+          "未公表"
+      | otherwise = fixed 1 (s.value x)
     quarterly x =
       round (x.time * fromIntegral stepsPerYear) `mod` (stepsPerYear `div` 4)
         == 0

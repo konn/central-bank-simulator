@@ -66,6 +66,7 @@ library
     CentralBank.Scenarios
     CentralBank.Simulation
     CentralBank.Stepping
+    CentralBank.Survey
 
   -- cabal-gild: discover src --include=src/**/Internal.hs --include=src/**/Internal/**/*.hs
   other-modules:
@@ -106,6 +107,7 @@ test-suite central-bank-simulator-test
     CentralBank.RandomSpec
     CentralBank.ScenariosSpec
     CentralBank.SimulationSpec
+    CentralBank.SurveySpec
 
   ghc-options:
     -threaded

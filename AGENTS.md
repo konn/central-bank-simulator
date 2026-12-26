@@ -34,6 +34,7 @@ Package `central-bank-simulator`, the pure core, under `src/CentralBank`:
 - `Scenarios`: the focal situations of §6 as controlled experiments
 - `Countries`: the same situations as countries to govern in the sandbox
 - `Report`: the published statistics and the news, which are all that the UI may show
+- `Survey`: how late and how wrongly the statistics are published, and their revisions
 - `Game`: meetings, approvals, terms of office and the passage of time, including the years before the player takes office
 - `Stepping`: the only module that may import dunai's `InternalCore`
 

@@ -3,8 +3,7 @@
 {- | What the public knows about the economy.
 
 This is the only view of the economy that the user interface may show outside
-spoiler mode. For now reports are immediate and exact; the delays, errors and
-revisions of docs/DESIGN.md §8.1 will be added here.
+spoiler mode. "CentralBank.Survey" adds delays, errors and revisions.
 -}
 module CentralBank.Report
   ( Report (..)
@@ -56,6 +55,7 @@ data Report = Report
   deriving (Show, Eq, Generic)
   deriving anyclass (NFData)
 
+-- | Exact figures for an instant.
 publish :: Snapshot -> Report
 publish x =
   Report

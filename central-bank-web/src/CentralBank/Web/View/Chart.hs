@@ -22,6 +22,7 @@ import Miso.String qualified as MS
 import Miso.Svg.Element qualified as S
 import Miso.Svg.Property qualified as SP
 
+import CentralBank.Economy (stepsPerYear)
 import CentralBank.Report (Report (..))
 import CentralBank.Web.Model (Message (..))
 import CentralBank.Web.View.Axis (gridLines)
@@ -41,6 +42,8 @@ data Chart = Chart
 data Series = Series
   { subject :: !Term
   , value :: !(Report -> Double)
+  , delay :: !Int
+    -- ^ Time steps until a value is published. Nothing is drawn before that.
   }
 
 windowYears :: Double
@@ -88,16 +91,17 @@ chart reports pointedAt c =
             <> foldMap referenceLine c.reference
             <> [line "inauguration" (across 0) top (across 0) bottom | begins < 0]
             <> [ S.path_
-                   [HP.class_ ("line s" <> ms n), SP.d_ (path s.value)]
+                   [HP.class_ ("line s" <> ms n), SP.d_ (path s)]
                | (n, s) <- numbered
                ]
             <> [ S.circle_
                    [ HP.class_ ("dot s" <> ms n)
-                   , SP.cx_ (number (across shown.time))
-                   , SP.cy_ (number (up (s.value shown)))
+                   , SP.cx_ (number (across marked.time))
+                   , SP.cy_ (number (up (s.value marked)))
                    , SP.r_ "4"
                    ]
                | (n, s) <- numbered
+               , let marked = latest shown.time s
                ]
             <> [ line "crosshair" (across shown.time) top (across shown.time) bottom
                | Just _ <- [pointedAt]
@@ -116,6 +120,15 @@ chart reports pointedAt c =
         x : _ -> x
         [] -> NonEmpty.head reports
 
+    published s =
+      [ x
+      | x <- visible
+      , x.time <= now - fromIntegral s.delay / fromIntegral stepsPerYear + 1e-9
+      ]
+    latest t s = case dropWhile ((> t) . (.time)) (published s) of
+      x : _ -> x
+      [] -> shown
+
     -- Scales.
     values = [s.value x | s <- c.series, x <- visible]
     rows =
@@ -126,11 +139,13 @@ chart reports pointedAt c =
     across t = left + (t - begins) / windowYears * (right - left)
     up v = bottom - (v - lowest) / (highest - lowest) * (bottom - top)
 
-    path f =
+    path s =
       "M"
         <> MS.intercalate
           "L"
-          [number (across x.time) <> " " <> number (up (f x)) | x <- visible]
+          [ number (across x.time) <> " " <> number (up (s.value x))
+          | x <- published s
+          ]
 
     -- Decoration.
     horizontal v =

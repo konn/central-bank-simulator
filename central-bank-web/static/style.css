@@ -219,6 +219,7 @@ legend { font-weight: 600; margin-bottom: 0.6rem; padding: 0; }
 .findings .notable > p:last-child::first-letter { color: var(--warning); }
 .findings .alarming > p:last-child::first-letter { color: var(--critical); }
 .advice { border-top: 1px solid var(--hairline); padding-top: 0.7rem; }
+.caveat { color: var(--ink-2); font-size: 0.82rem; }
 
 /* Every field is as wide as it counts, so that the filled parts add up to the total. */
 .trust { background: var(--surface); border: 1px solid var(--hairline); border-radius: 8px; padding: 0.8rem 1.1rem 0.9rem; display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 0.6rem 2rem; align-items: center; }

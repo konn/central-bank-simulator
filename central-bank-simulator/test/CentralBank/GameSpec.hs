@@ -23,6 +23,7 @@ import CentralBank.Game
 import CentralBank.Random (Seed (..))
 import CentralBank.Report
 import CentralBank.Simulation
+import CentralBank.Survey (Precision (..))
 
 test_game :: TestTree
 test_game =
@@ -37,7 +38,7 @@ test_game =
         action <- anyAction
         check "unchanged" (decide action g == g)
     , testProperty "the reports are those of the simulation under the settings in force" $ do
-        g <- anyGame
+        g <- gameMeasured Exact
         actions <- mapM (const anyAction) [1 .. 8 :: Int]
         let course = playThrough actions g
             -- The settings that applied during each step, starting with the first instant.
@@ -50,11 +51,11 @@ test_game =
           Left _ -> discard
           Right machine -> check "same reports" (survived == expected machine)
     , testCase "regular meetings are held eight times a year" $ do
-        g <- start (Setup (sandbox Ordinary CentralBankOnly still Overthrowable) (Seed 0) Endless)
+        g <- start (Setup (sandbox Ordinary CentralBankOnly still Overthrowable) (Seed 0) Endless Exact)
         let stops = [latestReport x | x <- playThrough (replicate 16 (inForce g)) g, isMeeting x]
         map (.time) stops @?= [fromIntegral n / 8 | n <- [1 .. 16 :: Int]]
     , testCase "the player inherits the years of a predecessor" $ do
-        g <- start (Setup (sandbox Ordinary CentralBankOnly ordinary Overthrowable) (Seed 3) Endless)
+        g <- start (Setup (sandbox Ordinary CentralBankOnly ordinary Overthrowable) (Seed 3) Endless Exact)
         let times = map (.time) (toList (history g))
         (take 1 times, minimum times) @?= ([0], fromIntegral (-predecessorYears))
         phase g @?= InMeeting Inaugural
@@ -94,7 +95,7 @@ test_game =
           _ -> discard
     , testCase "rising unrest interrupts the game before it is lost" $ do
         let reckless regime = do
-              g <- start (Setup (sandbox Overborrowed WholeGovernment still regime) (Seed 0) Endless)
+              g <- start (Setup (sandbox Overborrowed WholeGovernment still regime) (Seed 0) Endless Exact)
               let calmly = inForce g
                   harsh =
                     Action
@@ -110,7 +111,7 @@ test_game =
         assertBool "goes on" (null [() | x <- patient, Over (Defeated _) <- [phase x]])
         assertBool "for longer" (length patient > length doomed)
     , testCase "after every term, a trusted governor may stay or go" $ do
-        g <- start (Setup (sandbox Ordinary CentralBankOnly still Overthrowable) (Seed 0) Terms)
+        g <- start (Setup (sandbox Ordinary CentralBankOnly still Overthrowable) (Seed 0) Terms Exact)
         let course = playThrough (replicate 120 (inForce g)) g
             offers = [x | x <- course, Reappointed _ <- [phase x]]
         map (\x -> ((latestReport x).time, currentTerm x)) offers @?= [(5, Just 1), (10, Just 2), (15, Just 3)]
@@ -120,12 +121,12 @@ test_game =
           (phase (stay x), currentTerm (stay x)) @?= (InMeeting Regular, (+ 1) <$> currentTerm x)
           phase (retire x) @?= Over Retired
     , testCase "without terms, nobody asks" $ do
-        g <- start (Setup (sandbox Ordinary CentralBankOnly still Overthrowable) (Seed 0) Endless)
+        g <- start (Setup (sandbox Ordinary CentralBankOnly still Overthrowable) (Seed 0) Endless Exact)
         [() | x <- playThrough (replicate 60 (inForce g)) g, Reappointed _ <- [phase x]] @?= []
     , testCase "the less the governor is trusted, the more often the term is the last" $ do
         let harsh g = Action{policy = PolicyInput{policyRate = 0.08, bondShareTarget = 0.25}, wishes = (inForce g).wishes}
             result action seed = do
-              g <- start (Setup (sandbox Ordinary CentralBankOnly ordinary Unshakeable) (Seed seed) Terms)
+              g <- start (Setup (sandbox Ordinary CentralBankOnly ordinary Unshakeable) (Seed seed) Terms Exact)
               pure (last (takeUntil termIsOver (playThrough (repeat (action g)) g)))
             termIsOver x = phase x == Over Dismissed || (latestReport x).time >= 5
         gentle <- traverse (result inForce) [1 .. 40]
@@ -147,7 +148,7 @@ test_game =
     , testCase "every country on offer survives a year of doing nothing" $
         for_ [minBound .. maxBound] $ \mandate ->
           for_ (countriesFor mandate) $ \country -> do
-            g <- start (Setup (sandbox country mandate ordinary Overthrowable) (Seed 1) Endless)
+            g <- start (Setup (sandbox country mandate ordinary Overthrowable) (Seed 1) Endless Exact)
             assertBool (show (mandate, country)) $
               not (any isOver (playThrough (replicate 8 (inForce g)) g))
     ]
@@ -172,11 +173,17 @@ start = either (assertFailure . show) pure . begin
 
 -- | A new game under arbitrary circumstances, in its first meeting.
 anyGame :: Property Game
-anyGame = do
+anyGame = gen (Gen.elem (Exact :| [Surveyed])) >>= gameMeasured
+
+gameMeasured :: Precision -> Property Game
+gameMeasured precision = do
   scenario <- gen genScenario
   seed <- gen (Gen.inRange (Range.inclusive (0, 1000000)))
   tenure <- gen (Gen.elem (Endless :| [Terms]))
-  either (const discard) pure (begin (Setup scenario (Seed seed) tenure))
+  either
+    (const discard)
+    pure
+    (begin (Setup scenario (Seed seed) tenure precision))
 
 anyAction :: Property Action
 anyAction = do

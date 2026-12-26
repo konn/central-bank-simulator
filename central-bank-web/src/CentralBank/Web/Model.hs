@@ -33,6 +33,7 @@ import CentralBank.Game
 import CentralBank.Random (Seed (..))
 import CentralBank.Report (Report (..))
 import CentralBank.Simulation (Action)
+import CentralBank.Survey (Precision (..))
 import CentralBank.Web.Dial
 
 data Model = Model
@@ -53,6 +54,7 @@ data Choice = Choice
   , fluctuating :: !Bool
   , regime :: !Regime
   , tenured :: !Tenure
+  , surveying :: !Precision
   , seedNumber :: !Word64
   }
   deriving (Show, Eq)
@@ -70,8 +72,8 @@ data Session = Session
   , cadence :: !Cadence
   , heedsIncidents :: !Bool
     -- ^ Hold a meeting whenever something happens.
-  , lastDecision :: !(Maybe Double)
-    -- ^ When the player last concluded a meeting.
+  , lastDecision :: !(Maybe Report)
+    -- ^ What was known when the player last concluded a meeting.
   , pointedAt :: !(Maybe Double)
     -- ^ The time that the pointer is showing in the charts.
   }
@@ -102,6 +104,7 @@ initial =
           , fluctuating = True
           , regime = Unshakeable
           , tenured = Terms
+          , surveying = Surveyed
           , seedNumber = 1
           }
     , screen = Choosing Nothing
@@ -117,6 +120,7 @@ data Message
   | ChooseFluctuating !Bool
   | ChooseRegime !Regime
   | ChooseTenure !Tenure
+  | ChoosePrecision !Precision
   | ChooseSeed !Word64
   | -- | Also starts the same game over again.
     Start
@@ -151,6 +155,7 @@ respond message model = case message of
   ChooseFluctuating fluctuating -> choosing \c -> c{fluctuating}
   ChooseRegime regime -> choosing \c -> c{regime}
   ChooseTenure tenured -> choosing \c -> c{tenured}
+  ChoosePrecision surveying -> choosing \c -> c{surveying}
   ChooseSeed seedNumber -> choosing \c -> c{seedNumber}
   Start -> restarted case begin (setupOf model.choice) of
     Left problem -> model{screen = Choosing (Just problem)}
@@ -177,7 +182,7 @@ respond message model = case message of
       settle
         s
           { game = decide s.draft s.game
-          , lastDecision = Just (latestReport s.game).time
+          , lastDecision = Just (latestReport s.game)
           }
   CallMeeting -> playing \s -> settle s{game = callMeeting s.game}
   Answer yes ->
@@ -220,15 +225,17 @@ nextBeat model = case model.screen of
           )
   _ -> Nothing
 
-{- | The report to compare the latest one with: that of the last decision, or, before
-the first one, that of a year ago.
+{- | The report to compare the latest one with: what was known at the last decision,
+or, before the first one, what is known about a year ago.
 -}
 reference :: Session -> Report
 reference s =
-  fromMaybe (NonEmpty.last reports) (find ((<= since + 1e-9) . (.time)) reports)
+  fromMaybe
+    (fromMaybe (NonEmpty.last reports) (find aYearOld reports))
+    s.lastDecision
   where
     reports = history s.game
-    since = fromMaybe ((latestReport s.game).time - 1) s.lastDecision
+    aYearOld x = x.time <= (NonEmpty.head reports).time - 1 + 1e-9
 
 {- | What the game is waiting for. The page turns every change into a sound and shows
 it in the colours.
@@ -289,4 +296,5 @@ setupOf c =
           c.regime
     , seed = Seed c.seedNumber
     , tenure = c.tenured
+    , precision = c.surveying
     }
