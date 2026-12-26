@@ -57,6 +57,18 @@ test_model =
         tabOf (untilStopped (after [Conclude] chosen)) @?= Just Abroad
         tabOf (after [Start] chosen) @?= Just Abroad
         tabOf (after [Start] chosen{choice = (chosen.choice){trading = False}}) @?= Just Activity
+    , testCase "a small screen turns to the meeting when a decision is due, and back" $ do
+        let paneOf m = case m.screen of
+              Playing s -> Just s.pane
+              Choosing _ -> Nothing
+            opened = after [quiet, Start, ShowTab Money] initial
+            charting = after [ShowPane Charting, ShowPane Deciding, Conclude] opened
+        paneOf opened @?= Just Deciding
+        paneOf (after [Conclude] opened) @?= Just Reading
+        paneOf charting @?= Just Charting
+        paneOf (untilStopped charting) @?= Just Deciding
+        paneOf (after [Conclude] (untilStopped charting)) @?= Just Charting
+        paneOf (after [ShowPane Reading, CallMeeting] charting) @?= Just Deciding
     , testCase "events escalate only if the player wants them to" $ do
         let escalates choices = case (after (choices <> [Start]) initial).screen of
               Playing s -> Just ((setup s.game).scenario.volatility.escalation > 0)

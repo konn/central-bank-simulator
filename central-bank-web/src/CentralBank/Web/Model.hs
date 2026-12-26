@@ -9,6 +9,7 @@ module CentralBank.Web.Model
   , Venture (..)
   , Screen (..)
   , Session (..)
+  , Pane (..)
   , Speed (..)
   , secondsPerYear
   , Cadence (..)
@@ -96,6 +97,10 @@ data Session = Session
     -- ^ Hold a meeting whenever something happens.
   , lastDecision :: !(Maybe Report)
     -- ^ What was known when the player last concluded a meeting.
+  , pane :: !Pane
+    -- ^ What a small screen shows. Large ones show everything.
+  , watched :: !Pane
+    -- ^ What it returns to when the time runs again.
   , tab :: !Tab
     -- ^ Which charts are on the screen.
   , pointedAt :: !(Maybe Double)
@@ -106,6 +111,16 @@ data Session = Session
     -- ^ While the player looks behind the scenes, time stands still.
   }
   deriving (Eq)
+
+-- | The parts of the game that do not fit on a small screen together.
+data Pane
+  = -- | The meeting, or how the time in office ended.
+    Deciding
+  | -- | The report of the staff.
+    Reading
+  | -- | The charts and the detailed figures.
+    Charting
+  deriving (Show, Eq, Ord, Enum, Bounded)
 
 data Speed = Slow | Brisk | Fast
   deriving (Show, Eq, Ord, Enum, Bounded)
@@ -180,6 +195,7 @@ data Message
   | -- | Return to the meeting in which the warning was given.
     Rewind
   | ShowTab !Tab
+  | ShowPane !Pane
   | PointAt !(Maybe Double)
   | Beat !Int
   deriving (Show, Eq)
@@ -224,6 +240,8 @@ respond message model = case message of
                 , cadence = kept (.cadence) HalfYearly
                 , heedsIncidents = kept (.heedsIncidents) True
                 , lastDecision = Nothing
+                , pane = Deciding
+                , watched = kept (.watched) Reading
                 , tab =
                     if kept (.tab) Activity `elem` tabsFor (trades model.choice)
                       then kept (.tab) Activity
@@ -268,6 +286,8 @@ respond message model = case message of
     Just g -> settle s{game = g, lastDecision = Nothing, pointedAt = Nothing}
     Nothing -> s
   ShowTab tab -> playing \s -> s{tab, pointedAt = Nothing}
+  ShowPane pane -> playing \s ->
+    s{pane, watched = if pane == Deciding then s.watched else pane}
   PointAt pointedAt -> playing \s -> s{pointedAt}
   Beat n
     | n == model.beat ->
@@ -278,7 +298,7 @@ respond message model = case message of
       Choosing _ -> model{choice = f model.choice}
       Playing _ -> model
     playing f = case model.screen of
-      Playing s -> model{screen = Playing (f s)}
+      Playing s -> model{screen = Playing (facing s (f s))}
       Choosing _ -> model
     restarted m = m{beat = model.beat + 1}
     kept :: (Session -> a) -> a -> a
@@ -351,6 +371,16 @@ moment s = case phase s.game of
   Reappointed _ -> Asked
   Over Retired -> Honoured
   Over _ -> Lost
+
+{- | Turn a small screen to the meeting when a decision is due, and back when the time
+runs again. The first argument is the session before.
+-}
+facing :: Session -> Session -> Session
+facing old new = case (moment old, moment new) of
+  (Passing, Passing) -> new
+  (_, Passing) -> new{pane = new.watched}
+  (Passing, _) -> new{pane = Deciding}
+  _ -> new
 
 -- | Pass a meeting that the player does not want, and prepare the next draft.
 settle :: Session -> Session

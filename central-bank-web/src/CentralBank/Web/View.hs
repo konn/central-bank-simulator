@@ -379,6 +379,7 @@ playing texts audible c s =
     [ HP.class_ "playing"
     , HP.data_ "moment" (momentKey (moment s))
     , HP.data_ "alarm" (alarmKey (max now.alarm now.debtAlarm))
+    , HP.data_ "pane" (paneKey s.pane)
     , HP.data_ "sound" (if audible then "on" else "off")
     ]
     [ H.header_
@@ -398,11 +399,11 @@ playing texts audible c s =
         )
     , H.div_
         [HP.class_ "desk"]
-        [ H.section_ [HP.classList_ [("panel", True), ("long", c.mandate /= CentralBankOnly)]] (panel texts c s)
+        [ H.div_ [HP.class_ "front"] [press texts c.mandate s, panes (trades c) s]
+        , H.section_ [HP.classList_ [("panel", True), ("long", c.mandate /= CentralBankOnly)]] (panel texts c s)
         , H.section_
             [HP.class_ "board"]
-            [ press texts c.mandate s
-            , briefing (trades c) c.mandate s
+            [ briefing (trades c) c.mandate s
             , H.div_
                 [HP.class_ "public"]
                 [ standingWithPublic (isJust (currentTerm s.game) && not (isOver s.game)) (reference s) now
@@ -415,7 +416,11 @@ playing texts audible c s =
   where
     now = latestReport s.game
     reports = history s.game
-    -- These keys are read by static/sound.mjs and static/style.css.
+    -- These keys are read by static/sound.mjs, static/scroll.mjs and static/style.css.
+    paneKey = \case
+      Deciding -> "deciding"
+      Reading -> "reading"
+      Charting -> "charting"
     momentKey = \case
       Passing -> "running"
       Meeting -> "meeting"
@@ -429,6 +434,55 @@ playing texts audible c s =
       Quiet -> "quiet"
       Warning -> "warning"
       Emergency -> "emergency"
+
+-- | What to look at on a small screen. Large ones do not show these buttons.
+panes :: Bool -> Session -> View context props
+panes trading s =
+  H.div_
+    [HP.class_ "panes tabs", HP.role_ "group", HP.aria_ "label" "画面"]
+    [ H.button_
+        [ HP.aria_ "pressed" (if pane == s.pane then "true" else "false")
+        , HE.onClick (ShowPane pane)
+        ]
+        (text (name pane) : mark (worst (contents pane)))
+    | pane <- [minBound .. maxBound]
+    ]
+  where
+    name = \case
+      Deciding -> case phase s.game of
+        Reappointed _ -> "任期"
+        Over _ -> "結果"
+        _ -> "会合"
+      Reading -> "報告"
+      Charting -> "グラフ"
+    contents = \case
+      Deciding -> []
+      Reading -> [Activity, Money, Abroad, People]
+      Charting -> [Assets, Details]
+    worst tabs =
+      maximum
+        ( Normal
+            : [ concern
+                  (standing s.game).policy.emergencyLending
+                  (latestReport s.game)
+                  tab
+              | tab <- tabsFor trading
+              , tab `elem` tabs
+              ]
+        )
+
+-- | Points out that something alarming is out of sight.
+mark :: Verdict -> [View context props]
+mark = \case
+  Normal -> []
+  verdict ->
+    [ H.span_
+        [ HP.class_ (if verdict == Alarming then "alarming" else "notable")
+        , HP.role_ "img"
+        , HP.aria_ "label" (if verdict == Alarming then "警戒" else "注意")
+        ]
+        [text (if verdict == Alarming then "■" else "▲")]
+    ]
 
 panel :: Texts -> Choice -> Session -> [View context props]
 panel texts c s = case phase s.game of
@@ -1017,16 +1071,6 @@ evidence trading s =
     lending = (standing s.game).policy.emergencyLending
     shown =
       [c | (tab, c) <- charts trading precision, s.tab `elem` [tab, Everything]]
-    mark = \case
-      Normal -> []
-      verdict ->
-        [ H.span_
-            [ HP.class_ (if verdict == Alarming then "alarming" else "notable")
-            , HP.role_ "img"
-            , HP.aria_ "label" (if verdict == Alarming then "警戒" else "注意")
-            ]
-            [text (if verdict == Alarming then "■" else "▲")]
-        ]
 
 charts :: Bool -> Precision -> [(Tab, Chart Report)]
 charts trading precision =
@@ -1137,22 +1181,18 @@ press texts mandate s =
           Final t why ->
             H.p_
               [HP.class_ "lead", HP.title_ (finalHeadline texts mandate why)]
-              [ H.time_ [] [text (date t)]
-              , text (finalHeadline texts mandate why)
-              ]
+              (arriving t (finalHeadline texts mandate why))
           Newsworthy n ->
             H.p_
               ( HP.class_ "lead"
                   : HP.title_ (headline texts (setup s.game).seed n.event)
                   : pointing n
               )
-              (article n)
+              (arriving n.time (headline texts (setup s.game).seed n.event))
           Pastime t issue ->
             H.p_
               [HP.class_ "lead"]
-              [ H.time_ [] [text (date t)]
-              , text (pastime texts.pastimes seed issue)
-              ]
+              (arriving t (pastime texts.pastimes seed issue))
         : [ H.details_
               []
               [ H.summary_ [] [text "過去の報道"]
@@ -1171,6 +1211,11 @@ press texts mandate s =
       Over why -> Just why
       _ -> Nothing
     Seed seed = (setup s.game).seed
+    -- With a new key the page makes a new element, whose animation starts afresh.
+    arriving t words' =
+      [ H.time_ [] [text (date t)]
+      , H.span_ [Miso.key_ (date t <> words')] [text words']
+      ]
     article n =
       [ H.time_ [] [text (date n.time)]
       , text (headline texts (setup s.game).seed n.event)
