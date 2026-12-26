@@ -251,6 +251,18 @@ endings:
     name: 経済が破綻、国際機関の管理下へ
     story: もはや誰にも、経済の状態を測ることができない。
 
+# 終わったときの、報道の1面の見出し。号外(上の endings)と並んで出る
+finales:
+  DismissedByPeople: 総裁の続投ならず、後任選びが始まる
+  DismissedByGovernment: 政府、総裁の再任を見送り、後任を指名
+  Retired: 総裁が退任、職員が花束で見送る
+  Coup: 未明の首都に戦車、軍が中央銀行を占拠
+  Assassination: 総裁、登庁中に撃たれ死亡、犯人は逃走
+  Revolution: 群衆が官邸になだれ込む、総裁は夜の便で出国
+  RunawayPrices: パン1つに札束1台分、国際機関が通貨の管理へ
+  BondMarketVanished: 国債市場が消滅、国際機関が財政の管理へ
+  Ungovernable: 経済統計の公表が無期限停止、国際機関が乗り出す
+
 # 大きな出来事がないときの、他愛もないニュース。2か月ごとに替わり、一巡するまで
 # 同じものは出ない。いくつでも足せる
 pastimes:

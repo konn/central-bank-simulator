@@ -47,6 +47,8 @@ data Texts = Texts
     -- ^ What the player is told in a meeting.
   , offers :: !(Offer -> Template)
   , endings :: !(Finish -> Card)
+  , finales :: !(Finish -> Template)
+    -- ^ The last headline of the game, next to the extra edition with the ending.
   , pastimes :: !(NonEmpty MisoString)
     -- ^ Light news for quiet times.
   }
@@ -169,6 +171,7 @@ instance FromJSON Texts where
           , "scenes"
           , "offers"
           , "endings"
+          , "finales"
           , "pastimes"
           ]
     onlyThese "the file" sections file
@@ -188,6 +191,7 @@ instance FromJSON Texts where
     scenes <- about "scenes" card
     offers <- about "offers" template
     endings <- about "endings" card
+    finales <- about "finales" template
     stories <- file .: "pastimes"
     pastimes <-
       maybe (failing "pastimes" "is empty") pure (NonEmpty.nonEmpty stories)

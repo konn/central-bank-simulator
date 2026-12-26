@@ -254,7 +254,7 @@ nature world =
     (special, common) =
       partition
         (.differs)
-        (traits world.params <> politics world <> scarcity world)
+        (traits world <> politics world <> scarcity world)
     listing rows =
       H.div_
         [HP.class_ "table"]
@@ -269,8 +269,8 @@ nature world =
             ]
         ]
 
-traits :: Params -> [Trait]
-traits p =
+traits :: Scenario -> [Trait]
+traits world =
   [ number 2 "投資の金利への反応" (.investmentRateSensitivity) "大きいほど、利上げで企業の投資が減る。小さい国では金利が効きにくい。"
   , number 2 "消費の金利への反応" (.consumptionRateSensitivity) "大きいほど、利上げで家計が買い物を控える。"
   , share "労働者が持つ国債" (.workerBondShare) "家計が持つ国債のうちの割合。高いほど、利上げで増えた利子が買い物に回り、引き締めが弱まる。"
@@ -295,7 +295,8 @@ traits p =
            name
            (degree . (.doctrine))
            ("0ならMMT寄り、1なら標準的な経済学寄り。" <> meaning)
-       | (name, meaning, degree, _, _) <- doctrineItems
+       | (name, meaning, degree, _, always) <- doctrineItems
+       , always || world.authority /= ConsolidatedGovernment
        ]
     <> [ x
        | p.openness > 0
@@ -306,6 +307,7 @@ traits p =
            ]
        ]
   where
+    p = world.params
     typical = if p.openness > 0 then opened baseline else baseline
     number digits = trait (fixed digits)
     share = trait (percent 0)

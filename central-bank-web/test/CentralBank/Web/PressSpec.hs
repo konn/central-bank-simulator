@@ -5,12 +5,13 @@ import Test.Tasty.HUnit (assertBool, assertFailure, testCase, (@?=))
 
 import CentralBank.Countries
 import CentralBank.Disturbance (IncidentKind (..), still)
-import CentralBank.Economy (Regime (..))
+import CentralBank.Economy (Collapse (..), Regime (..), Upheaval (..))
 import CentralBank.Game
 import CentralBank.Random (Seed (..))
 import CentralBank.Report
 import CentralBank.Survey (Precision (..))
-import CentralBank.Web.Press
+import CentralBank.Web.Press (Lead (..))
+import CentralBank.Web.Press qualified as Press
 
 test_press :: TestTree
 test_press =
@@ -52,6 +53,12 @@ test_press =
         lead (at 0.01 1.5) [empty] @?= Newsworthy empty
         isPastime (lead (at 0.1 1.5) [empty])
         isPastime (lead (at 0.01 1) [empty])
+    , testCase "nothing displaces the end of a governor" $ do
+        calm <- quietReport
+        let alarmed = News{time = 3, event = AlarmRaised Emergency}
+            now = calm{time = 3, alarm = Emergency} :: Report
+            coup = Defeated (Overthrown Coup)
+        Press.lead (Just coup) now [alarmed] @?= Final 3 coup
     , testCase "in quiet times, every issue has another story" $ do
         calm <- quietReport
         let at t = calm{time = t, alarm = Quiet} :: Report
@@ -60,6 +67,8 @@ test_press =
         lead (at 0.01) [] @?= lead (at 0.02) []
     ]
   where
+    -- While the player is in office.
+    lead = Press.lead Nothing
     isPastime = \case
       Pastime _ _ -> pure ()
       other -> assertFailure (show other)

@@ -9,22 +9,26 @@ where
 import Data.List (find)
 
 import CentralBank.Disturbance (Impact (..), IncidentKind (..), impactOf)
-import CentralBank.Game (News (..))
+import CentralBank.Game (Ending, News (..))
 import CentralBank.Report
 import CentralBank.Web.Briefing (shortOfReserves)
 
 data Lead
-  = -- | Something fresh, or a crisis that is not over.
+  = -- | How the player's time in office ended, and when.
+    Final !Double !Ending
+  | -- | Something fresh, or a crisis that is not over.
     Newsworthy !News
   | -- | Nothing serious is going on. Carries the date of the issue and its number.
     Pastime !Double !Int
   deriving (Show, Eq)
 
-{- | The front page, given the latest report and the news, newest first. A crisis
-returns to it once fresher news have grown old.
+{- | The front page, given how the game ended if it did, the latest report, and the news,
+newest first. Nothing displaces the end of a governor. A crisis returns to the front page
+once fresher news have grown old.
 -}
-lead :: Report -> [News] -> Lead
-lead now news =
+lead :: Maybe Ending -> Report -> [News] -> Lead
+lead (Just why) now _ = Final now.time why
+lead Nothing now news =
   case find (\x -> fresh x || ongoing now news x) news of
     Just x -> Newsworthy x
     Nothing -> Pastime (fromIntegral issue / issuesPerYear) issue

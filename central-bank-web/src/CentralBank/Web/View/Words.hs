@@ -30,6 +30,7 @@ module CentralBank.Web.View.Words
   , offerStory
   , endingTitle
   , endingStory
+  , finalHeadline
   , alarmName
   , dialName
   , dialHelp
@@ -225,6 +226,10 @@ endingTitle texts mandate = nameOf . texts.endings . finish mandate
 
 endingStory :: Texts -> Mandate -> Ending -> MisoString
 endingStory texts mandate = storyOf . texts.endings . finish mandate
+
+-- | What the newspapers write about the ending.
+finalHeadline :: Texts -> Mandate -> Ending -> MisoString
+finalHeadline texts mandate = plain . texts.finales . finish mandate
 
 finish :: Mandate -> Ending -> Texts.Finish
 finish mandate = \case

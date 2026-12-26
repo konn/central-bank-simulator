@@ -394,7 +394,7 @@ playing texts audible c s =
         [ H.section_ [HP.classList_ [("panel", True), ("long", c.mandate /= CentralBankOnly)]] (panel texts c s)
         , H.section_
             [HP.class_ "board"]
-            [ press texts s
+            [ press texts c.mandate s
             , briefing (trades c) c.mandate s
             , H.div_
                 [HP.class_ "public"]
@@ -1076,12 +1076,18 @@ charts trading precision =
         (delayOf precision statistic)
 
 -- | The front page in one line, with the older headlines behind a button.
-press :: Texts -> Session -> View context props
-press texts s =
+press :: Texts -> Mandate -> Session -> View context props
+press texts mandate s =
   H.section_
     [HP.class_ "press"]
     ( H.h3_ [] [text "報道"]
         : case front of
+          Final t why ->
+            H.p_
+              [HP.class_ "lead", HP.title_ (finalHeadline texts mandate why)]
+              [ H.time_ [] [text (date t)]
+              , text (finalHeadline texts mandate why)
+              ]
           Newsworthy n ->
             H.p_
               ( HP.class_ "lead"
@@ -1108,7 +1114,10 @@ press texts s =
   where
     others = [n | n <- recent, front /= Newsworthy n]
     recent = take 30 (news s.game)
-    front = lead (latestReport s.game) recent
+    front = lead ending (latestReport s.game) recent
+    ending = case phase s.game of
+      Over why -> Just why
+      _ -> Nothing
     Seed seed = (setup s.game).seed
     article n = [H.time_ [] [text (date n.time)], text (headline texts n.event)]
     pointing n =

@@ -57,7 +57,9 @@ test_texts =
           complete title
           complete story
         for_ [minBound ..] $ \mandate ->
-          for_ endings' (complete . endingStory texts mandate)
+          for_ endings' $ \why -> do
+            complete (endingStory texts mandate why)
+            complete (finalHeadline texts mandate why)
     , testCase "an entry that is missing is reported"
         $ rejected "parties lacks an entry: Builders"
         $ within "parties" (KeyMap.delete "Builders")
