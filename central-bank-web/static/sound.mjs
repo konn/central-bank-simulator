@@ -4,19 +4,42 @@
 //   data-moment: running | meeting | summoned | incident | alarm | offer | farewell | over
 //   data-alarm:  quiet | warning | emergency
 //   data-sound:  on | off
+// The switch for the sound is inside an element with data-switch="sound".
 // This module only listens to them, so the game itself knows nothing about audio.
+//
+// If a device stays silent, open the page with #sound at the end of its address:
+// the page then tells what the device says about the sound.
 
 const LEVELS = ["quiet", "warning", "emergency"];
 let context = null;
 let stale = false; // whether the page was hidden since the context was made
 let waiting = null; // the latest cue that could not be heard yet
 let last = null;
+let problem = "-"; // the latest error, for #sound
+let notes = 0; // the notes played so far, for #sound
 
 // Browsers allow sound only after the user has touched the page. A finger counts
 // when it is lifted, not when it is put down, so pointerdown would be too early.
 for (const gesture of ["pointerup", "touchend", "click", "keydown"]) {
   addEventListener(gesture, unlock, { capture: true, passive: true });
 }
+
+// Phones in silent mode mute the sounds of a page, unless it calls them playback,
+// which also stops the music of other apps. Only do so for players who turn the
+// sound on themselves. The context is made anew at once, because a running
+// context may not notice the change, and only a touch allows a new one.
+addEventListener("click", ({ target }) => {
+  if (!target.matches?.('[data-switch="sound"] input')) return;
+  const session = navigator.audioSession;
+  if (!session) return;
+  try {
+    session.type = read()?.sound === "off" ? "playback" : "auto";
+  } catch (error) {
+    problem = String(error);
+  }
+  stale = true;
+  unlock();
+}, { capture: true });
 
 // Safari on phones interrupts the sound of a hidden page. Afterwards the context
 // may stay interrupted, or claim to run in silence. Only a new one is reliable.
@@ -34,7 +57,9 @@ function unlock() {
 }
 
 function resume() {
-  if (context && context.state !== "running") context.resume().then(catchUp, () => {});
+  if (context && context.state !== "running") {
+    context.resume().then(catchUp, (error) => (problem = String(error)));
+  }
 }
 
 document.addEventListener("visibilitychange", () => {
@@ -72,6 +97,7 @@ function note(frequency, start, length, loudness = 0.5, type = "sine") {
   tone.connect(volume).connect(context.destination);
   tone.start(from);
   tone.stop(from + length + 0.05);
+  notes += 1;
 }
 
 const cues = {
@@ -131,3 +157,19 @@ setInterval(() => {
     note(82, 0.2, 0.22, 0.6);
   }
 }, 900);
+
+if (location.hash === "#sound") {
+  const line = document.createElement("p");
+  line.style = "position: fixed; inset: auto 0 5rem; margin: 0; padding: 0.5rem; background: #000; color: #fff; z-index: 99";
+  document.body.append(line);
+  setInterval(() => {
+    line.textContent = [
+      `sound: ${context?.state ?? "none"}`,
+      `clock ${context?.currentTime.toFixed(1) ?? "-"} s`,
+      `${notes} notes`,
+      `session ${navigator.audioSession?.type ?? "unknown"}/${navigator.audioSession?.state ?? "-"}`,
+      `switch ${read()?.sound ?? "-"}`,
+      `error ${problem}`,
+    ].join(" | ");
+  }, 500);
+}

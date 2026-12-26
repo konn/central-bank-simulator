@@ -445,6 +445,7 @@ guide texts c =
               , H.li_ [] [text "決定すると時間が進みます。次の会合や大きな出来事で、自動的に止まります。"]
               , H.li_ [] [text "効果が出そろうまで数年かかります。すぐに変わらなくても、慌てて動かしすぎないのがこつです。"]
               , H.li_ [] [text "社会の安定度が70%を割ると画面が黄色(警告)、40%を割ると赤(非常事態)に変わり、音でも知らせます。早めに手を打ってください。"]
+              , H.li_ [] [text "iPhoneやiPadの消音モードでは、音は鳴りません。「音」のチェックを一度外して入れ直すと、消音中でも鳴ります。このとき、ほかのアプリの音楽は止まります。"]
               ]
           ]
       , H.section_
@@ -561,7 +562,7 @@ playing texts audible c s =
           , H.p_
               [HP.class_ "mandate"]
               [text (mandateName texts c.mandate)]
-          , toggle audible "音" (SetAudible (not audible))
+          , H.span_ [HP.data_ "switch" "sound"] [toggle audible "音" (SetAudible (not audible))]
           , H.button_ [HE.onClick (ReadGuide True)] [text "手引き"]
           , H.button_ [HE.onClick Leave] [text "国を選び直す"]
           ]
