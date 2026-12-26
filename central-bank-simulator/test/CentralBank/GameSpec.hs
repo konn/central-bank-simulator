@@ -18,6 +18,7 @@ import CentralBank.Countries
 import CentralBank.Disturbance (Incident (..), ordinary, still)
 import CentralBank.Economy
 import CentralBank.Economy.Dynamics
+import CentralBank.Economy.Params (calibrate)
 import CentralBank.Fiscal (Authority (..))
 import CentralBank.Game
 import CentralBank.Random (Seed (..))
@@ -48,8 +49,11 @@ test_game =
         actions <- mapM (const anyAction) [1 .. 8 :: Int]
         let course = playThrough actions g
             -- The settings that applied during each step, starting with the first instant.
-            applied = replicate inherited (inForce g) <> map inForce (g : course)
-            inherited = (setup g).scenario.priorYears * stepsPerYear
+            applied = map inherited [-lead .. -1] <> map inForce (g : course)
+            inherited n = predecessor world cal (fromIntegral n * timeStep) Nothing
+            cal = either (error . show) id (calibrate world.params)
+            lead = world.priorYears * stepsPerYear
+            world = (setup g).scenario
             expected machine =
               [publish x | World{outcome = Running x} <- runIdentity (embed machine applied)]
             survived = reverse (toList (history (NonEmpty.last (g :| course))))
@@ -182,7 +186,9 @@ test_game =
 start :: Setup -> IO Game
 start = either (assertFailure . show) pure . begin
 
--- | A new game under arbitrary circumstances, in its first meeting.
+{- | A new game under arbitrary circumstances, in its first meeting. Without the countries
+that the predecessor has lost already, which the game never offers.
+-}
 anyGame :: Property Game
 anyGame = gen (Gen.elem (Exact :| [Surveyed])) >>= gameMeasured
 
@@ -191,10 +197,9 @@ gameMeasured precision = do
   scenario <- gen genScenario
   seed <- gen (Gen.inRange (Range.inclusive (0, 1000000)))
   tenure <- gen (Gen.elem (Endless :| [Terms]))
-  either
-    (const discard)
-    pure
-    (begin (Setup scenario (Seed seed) tenure precision))
+  case begin (Setup scenario (Seed seed) tenure precision) of
+    Right g | not (isOver g) -> pure g
+    _ -> discard
 
 anyAction :: Property Action
 anyAction = do

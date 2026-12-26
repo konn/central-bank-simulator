@@ -33,7 +33,7 @@ Package `central-bank-simulator`, the pure core, under `src/CentralBank`:
 - `Simulation`: closes the loop between all of the above and the player's actions
 - `Scenarios`: the focal situations of §6 as controlled experiments
 - `Countries`: the same situations as countries to govern in the sandbox
-- `Assignments`: the scenarios, whose countries get hidden traits from the seed
+- `Assignments`: the scenarios, whose countries get hidden traits from the seed, and may be in a crisis that a predecessor caused
 - `Report`: the published statistics and the news, which are all that the UI may show
 - `Survey`: how late and how wrongly the statistics are published, and their revisions
 - `Assessment`: separate grades for prices, jobs, finance and fairness
@@ -46,6 +46,7 @@ Package `central-bank-web`, the browser UI, under `src/CentralBank/Web`:
 - `Model`: the UI state and its pure reaction to messages. Put logic here and test it on native GHC
 - `Dial`, `Statistic`: the instruments and the published figures that the UI talks about
 - `Briefing`: the staff's textbook judgement, from published statistics only
+- `Press`: what is on the front page: fresh news, a crisis that goes on, or a light story
 - `Influence`: what each instrument generally does, for the guide. The tests compare it with the simulation, so update it after changing an equation
 - `App`: the Miso component, with the clock as its only effect
 - `View`, `View.Chart`, `View.Axis`: screens and charts

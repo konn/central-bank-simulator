@@ -102,7 +102,7 @@ assignments :: IO ()
 assignments =
   sequence_
     [ printf
-        "%-16s %-24s %-12s lost in 5 years %3d, in 10 years %3d of %d; warned %3d\n"
+        "%-16s %-24s %-12s lost in 5 years %3d, in 10 years %3d of %d; emergencies %3d\n"
         (show what)
         (show mandate)
         name
@@ -112,23 +112,42 @@ assignments =
         (length [() | (True, _) <- runs])
     | what <- [minBound .. maxBound]
     , mandate <- [CentralBankOnly]
+    , let worlds = [(Seed n, assign what mandate (Seed n)) | n <- [1 .. 100]]
     , (name, strategy) <-
-        [ ("idle", steady)
-        , ("rule", ruleOfThumb)
-        , ("tough", tough)
+        [ ("predecessor", predecessor)
+        , ("neutral", const steady)
+        , ("rule", const ruleOfThumb)
+        , ("tough", const tough)
+        , ("firefighter", const firefighter)
         ]
-    , let runs = map (play' (assign what mandate) strategy) [1 .. 100]
+    , let runs = [play' world seed (strategy world) | (seed, world) <- worlds]
     ]
   where
-    play' scenario strategy n =
-      case play (scenario (Seed n)) (Seed n) strategy 13 of
+    play' world seed strategy =
+      case play
+        world
+        seed
+        (succeeding world strategy)
+        (10 + fromIntegral world.priorYears) of
         Left problem -> error (show problem)
         Right outcomes ->
-          ( or [unrest x >= 0.3 | Running x <- outcomes]
+          ( or [unrest x >= 0.6 | Running x <- outcomes]
           , case [x.time | Collapsed _ x <- outcomes] of
               t : _ -> Just t
               [] -> Nothing
           )
+    -- The rule of thumb, but no interest at all while banks or jobs are in distress.
+    firefighter cal now seen =
+      let action = ruleOfThumb cal now seen
+          distress x = x.flow.creditSupply < 0.9 || unemployment x > 0.12
+       in if maybe False distress seen
+            then
+              Action
+                { policy = action.policy{policyRate = 0}
+                , wishes = action.wishes
+                , appeal = silent
+                }
+            else action
     -- Fight current inflation only, whatever happens to jobs and banks.
     tough cal now seen =
       let action = steady cal now seen

@@ -21,6 +21,7 @@ import CentralBank.Economy (Regime (..), stepsPerYear)
 import CentralBank.Economy.Dynamics (financeWeight, jobWeight, priceWeight)
 import CentralBank.Fiscal (Party, persuasion)
 import CentralBank.Game
+import CentralBank.Random (Seed (..))
 import CentralBank.Report
 import CentralBank.Simulation (Scenario (..))
 import CentralBank.Survey (Precision (..))
@@ -28,6 +29,7 @@ import CentralBank.Web.Briefing
 import CentralBank.Web.Dial
 import CentralBank.Web.Influence
 import CentralBank.Web.Model
+import CentralBank.Web.Press
 import CentralBank.Web.Statistic
 import CentralBank.Web.View.Backstage
 import CentralBank.Web.View.Chart
@@ -52,68 +54,81 @@ choosing :: Choice -> Bool -> View context props
 choosing c failed =
   H.main_
     [HP.class_ "choosing"]
-    [ H.header_
-        []
-        [ H.h1_ [] [text "中央銀行総裁"]
-        , H.p_ [] [text "金利と国債を動かして、ひとつの国の経済を預かる。何度でも試せる箱庭です。"]
-        , H.button_ [HE.onClick (ReadGuide True)] [text "はじめての方へ: 手引きを読む"]
-        ]
-    , H.fieldset_
-        []
-        ( H.legend_ [] [text "遊び方"]
-            : [ card "venture" (ventureName v) (ventureStory v) (v == c.venture) (ChooseVenture v)
-              | v <- [minBound .. maxBound]
-              ]
-        )
-    , H.fieldset_
-        [HP.class_ "countries"]
-        ( H.legend_ [] [text "あなたの権限"]
-            : [ card "mandate" (mandateName m) (mandateStory m) (m == c.mandate) (ChooseMandate m)
-              | m <- [minBound .. maxBound]
-              ]
-        )
-    , H.fieldset_
-        [HP.class_ "countries"]
-        ( H.legend_ [] [text "治める国"]
-            : case c.venture of
-              FreePlay ->
-                [ card "country" (countryName x) (countryStory x) (x == c.country) (ChooseCountry x)
-                | x <- countriesFor c.mandate
+    $ [ H.header_
+          []
+          [ H.h1_ [] [text "中央銀行総裁"]
+          , H.p_ [] [text "金利と国債を動かして、ひとつの国の経済を預かる。何度でも試せる箱庭です。"]
+          , H.button_ [HE.onClick (ReadGuide True)] [text "はじめての方へ: 手引きを読む"]
+          ]
+      , H.fieldset_
+          []
+          ( H.legend_ [] [text "遊び方"]
+              : [ card "venture" (ventureName v) (ventureStory v) (v == c.venture) (ChooseVenture v)
+                | v <- [minBound .. maxBound]
                 ]
-              Assigned ->
-                [ card "assignment" (assignmentName x) (assignmentStory x) (x == c.assignment) (ChooseAssignment x)
-                | x <- assignmentsFor c.mandate
+          )
+      , H.fieldset_
+          [HP.class_ "countries"]
+          ( H.legend_ [] [text "あなたの権限"]
+              : [ card "mandate" (mandateName m) (mandateStory m) (m == c.mandate) (ChooseMandate m)
+                | m <- [minBound .. maxBound]
                 ]
-        )
-    , H.fieldset_
-        [HP.class_ "options"]
-        ( H.legend_ [] [text "条件"]
-            : ( case c.venture of
-                  Assigned -> [H.p_ [HP.class_ "hint"] [text "揺らぎと出来事があり、統計には遅れと誤差があります。任期は5年で、社会の安定度が0%になると体制が崩壊します。経済の裏側は、終わった後に見られます。"]]
-                  FreePlay -> conditionsOnOffer
-              )
-              <> [ H.label_
-                     [HP.class_ "seed"]
-                     [ text "乱数の種"
-                     , H.input_
-                         [ HP.type_ "number"
-                         , HP.min_ "0"
-                         , HP.max_ "999999999"
-                         , HP.value_ (ms (fromIntegral c.seedNumber :: Int))
-                         , HE.onInput \typed ->
-                             maybe (ChooseSeed c.seedNumber) (ChooseSeed . fromInteger . max 0 . min 999999999) (readMaybe (fromMisoString typed))
-                         ]
-                     , H.small_ [] [text "同じ種と同じ決定なら、同じ経過になります"]
-                     ]
-                 ]
-        )
-    , H.div_
-        [HP.class_ "go"]
-        ( H.button_ [HP.class_ "primary", HE.onClick Start] [text "就任する"]
-            : [H.p_ [HP.role_ "alert"] [text "この国の経済は成り立ちません。別の国を選んでください。"] | failed]
-        )
-    ]
+          )
+      , H.fieldset_
+          [HP.class_ "countries"]
+          ( H.legend_ [] [text "治める国"]
+              : case c.venture of
+                FreePlay ->
+                  [ card "country" (countryName x) (countryStory x) (x == c.country) (ChooseCountry x)
+                  | x <- countriesFor c.mandate
+                  ]
+                Assigned -> onOffer (not . inCrisis)
+          )
+      ]
+      <> [ H.fieldset_
+             [HP.class_ "countries"]
+             (H.legend_ [] [text "危機のさなかに引き継ぐ国"] : onOffer inCrisis)
+         | c.venture == Assigned
+         ]
+      <> [ H.fieldset_
+             [HP.class_ "options"]
+             ( H.legend_ [] [text "条件"]
+                 : ( case c.venture of
+                       Assigned -> [H.p_ [HP.class_ "hint"] [text "揺らぎと出来事があり、統計には遅れと誤差があります。任期は5年で、社会の安定度が0%になると体制が崩壊します。経済の裏側は、終わった後に見られます。"]]
+                       FreePlay -> conditionsOnOffer
+                   )
+                   <> [ H.label_
+                          [HP.class_ "seed"]
+                          [ text "乱数の種"
+                          , H.input_
+                              [ HP.type_ "number"
+                              , HP.min_ "0"
+                              , HP.max_ "999999999"
+                              , HP.value_ (ms (fromIntegral c.seedNumber :: Int))
+                              , HE.onInput \typed ->
+                                  maybe (ChooseSeed c.seedNumber) (ChooseSeed . fromInteger . max 0 . min 999999999) (readMaybe (fromMisoString typed))
+                              ]
+                          , H.small_ [] [text "同じ種と同じ決定なら、同じ経過になります"]
+                          ]
+                      ]
+             )
+         , H.div_
+             [HP.class_ "go"]
+             ( H.button_ [HP.class_ "primary", HE.onClick Start] [text "就任する"]
+                 : [H.p_ [HP.role_ "alert"] [text "この国の経済は成り立ちません。別の国を選んでください。"] | failed]
+             )
+         ]
   where
+    onOffer wanted =
+      [ card
+          "assignment"
+          (assignmentName x)
+          (assignmentStory x)
+          (x == c.assignment)
+          (ChooseAssignment x)
+      | x <- assignmentsFor c.mandate
+      , wanted x
+      ]
     conditionsOnOffer =
       [ toggle
           c.fluctuating
@@ -344,7 +359,7 @@ panel :: Choice -> Session -> [View context props]
 panel c s = case phase s.game of
   InMeeting occasion ->
     [ H.h2_ [] [text (occasionTitle now.time occasion)]
-    , H.p_ [] [text (occasionStory occasion)]
+    , H.p_ [] [text (occasionStory (setup s.game).scenario occasion)]
     ]
       <> dials True
       <> [ H.button_
@@ -912,20 +927,27 @@ charts precision =
         (Just . measure statistic)
         (delayOf precision statistic)
 
--- | The latest headline in large print, and the earlier ones beside it.
+-- | The front page, and the other headlines beside it.
 press :: Session -> View context props
 press s =
   H.section_
     [HP.class_ "press"]
     ( H.h3_ [] [text "報道"]
-        : case take 30 (news s.game) of
-          [] -> [H.p_ [] [text "大きな出来事はまだありません。"]]
-          latest : earlier ->
-            [ H.p_ (HP.class_ "lead" : pointing latest) (article latest)
-            , H.ol_ [HP.tabindex_ "0"] [H.li_ (pointing n) (article n) | n <- earlier]
-            ]
+        : case front of
+          Newsworthy n -> H.p_ (HP.class_ "lead" : pointing n) (article n)
+          Pastime t issue ->
+            H.p_
+              [HP.class_ "lead"]
+              [H.time_ [] [text (date t)], text (pastime seed issue)]
+        : [ H.ol_
+              [HP.tabindex_ "0"]
+              [H.li_ (pointing n) (article n) | n <- recent, front /= Newsworthy n]
+          ]
     )
   where
+    recent = take 30 (news s.game)
+    front = lead (latestReport s.game) recent
+    Seed seed = (setup s.game).seed
     article n = [H.time_ [] [text (date n.time)], text (headline n.event)]
     pointing n =
       [ HE.onPointerOver (const (PointAt (Just n.time)))

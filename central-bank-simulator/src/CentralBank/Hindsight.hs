@@ -81,23 +81,24 @@ lookBack g =
       either
         (const [])
         id
-        (play world (setup g).seed (inOffice (strategyOf what)) elapsed)
-    -- The years of the predecessor are the same for everybody.
-    inOffice strategy cal now x
-      | now <= 0 = steady cal now x
-      | otherwise = strategy cal now x
+        ( play
+            world
+            (setup g).seed
+            (succeeding world (strategyOf world what))
+            elapsed
+        )
 
 -- | Another way to govern the same country, through the same events.
 data Alternative
-  = -- | Leave everything as the predecessor did.
+  = -- | Go on like the predecessor.
     Unchanged
   | -- | Follow expected inflation and jobs, and lend to banks in need.
     ByTheBook
   deriving (Show, Eq, Ord, Enum, Bounded)
 
-strategyOf :: Alternative -> Strategy
-strategyOf = \case
-  Unchanged -> steady
+strategyOf :: Scenario -> Alternative -> Strategy
+strategyOf world = \case
+  Unchanged -> predecessor world
   ByTheBook -> ruleOfThumb
 
 -- | The terms that add up to inflation (§5.3).

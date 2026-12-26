@@ -8,6 +8,7 @@ everybody can see.
 module CentralBank.Assignments
   ( Assignment (..)
   , assignmentsFor
+  , inCrisis
   , assign
   )
 where
@@ -20,7 +21,7 @@ import System.Random.SplitMix (SMGen, nextDouble, splitSMGen)
 
 import CentralBank.Countries (Mandate (..), empowered, predecessorYears)
 import CentralBank.Disturbance (SupplyShock (..), ordinary)
-import CentralBank.Economy (Regime (..))
+import CentralBank.Economy (Outcome (..), Regime (..), unrest)
 import CentralBank.Economy.Params
 import CentralBank.Fiscal
 import CentralBank.Random (Seed, Streams (..), streams)
@@ -37,6 +38,11 @@ data Assignment
     ThriftyState
   | -- | Everything is hidden.
     UnknownLand
+  | -- | A crisis is under way when the player takes office. How fragile the
+    -- society and the banks are is hidden.
+    FailingBanks
+  | RunawayInflation
+  | DeepDepression
   deriving (Show, Eq, Ord, Enum, Bounded, Generic)
   deriving anyclass (NFData)
 
@@ -46,16 +52,38 @@ assignmentsFor = \case
   WholeGovernment -> filter (/= ThriftyState) [minBound .. maxBound]
   _ -> [minBound .. maxBound]
 
--- | The country that the seed picks. It always admits a steady state.
+{- | Whether the player takes office in the middle of a crisis. The predecessor has just
+been dismissed because of it.
+-}
+inCrisis :: Assignment -> Bool
+inCrisis = \case
+  FailingBanks -> True
+  RunawayInflation -> True
+  DeepDepression -> True
+  _ -> False
+
+{- | The country that the seed picks. It always admits a steady state. A crisis is always
+serious, but never so far gone that nobody could turn it around.
+-}
 assign :: Assignment -> Mandate -> Seed -> Scenario
 assign assignment mandate seed =
-  empowered mandate $
-    case filter viable (take 100 candidates) of
-      found : _ -> found
-      [] -> plain
+  case filter viable (take 200 candidates) of
+    found : _ -> found
+    [] -> empowered mandate plain
   where
-    viable x = isRight (calibrate x.params)
-    candidates = map (draw assignment) (generators (streams seed).countryStream)
+    viable x
+      | inCrisis assignment = maybe False serious (handedOver x)
+      | otherwise = isRight (calibrate x.params)
+    serious x = unrest x >= 0.3 && unrest x < 0.5
+    -- The state on the day when the player takes office.
+    handedOver x =
+      case play x seed (predecessor x) (fromIntegral x.priorYears) of
+        Right outcomes@(_ : _) | Running now <- last outcomes -> Just now
+        _ -> Nothing
+    candidates =
+      map
+        (empowered mandate . draw assignment)
+        (generators (streams seed).countryStream)
     generators = unfoldr (Just . splitSMGen)
 
 plain :: Scenario
@@ -85,14 +113,7 @@ draw assignment gen = case assignment of
     plain
       { params =
           if coin
-            then
-              overstretched
-                { confidenceProfitWeight = 5 `from` (0.8, 1.1)
-                , confidenceUtilisationWeight = 6 `from` (0.8, 1.1)
-                , investmentConfidenceSensitivity = 7 `from` (0.015, 0.022)
-                , speculation = 8 `from` (0.05, 0.09)
-                , defaultSensitivity = 9 `from` (17, 22)
-                }
+            then fragile
             else
               overstretched
                 { confidenceProfitWeight = 5 `from` (0.4, 0.6)
@@ -151,12 +172,63 @@ draw assignment gen = case assignment of
             }
       , initialConfidence = 18 `from` (-0.3, 0.3)
       }
+  FailingBanks ->
+    plain
+      { params =
+          fragile
+            { initialFirmDebt = 4 `from` (1.4, 1.6)
+            }
+      , initialConfidence = 0.3
+      , blunder =
+          Just
+            Blunder
+              { since = 10 `from` (-1.5, -0.8)
+              , rate = quarters (11 `from` (0.08, 0.09))
+              , spending = normalSpendingShare
+              }
+      }
+  RunawayInflation ->
+    plain
+      { params = common
+      , priorYears = 5
+      , shocks =
+          [ SupplyShock
+              { begins = -2
+              , ends = 3 `from` (0.2, 1)
+              , capacityLoss = 0.05
+              , costPush = 4 `from` (0.08, 0.13)
+              }
+          ]
+      , blunder =
+          Just Blunder{since = -5, rate = 0, spending = normalSpendingShare}
+      }
+  DeepDepression ->
+    plain
+      { params = common
+      , authority =
+          IndependentGovernment
+            moderate
+              { austerity = 0.5
+              , austerityBegins = -2.5
+              , targetDeficit = 0
+              , generosity = 0.2
+              }
+      , blunder =
+          Just
+            Blunder
+              { since = -2.5
+              , rate = quarters (3 `from` (0.06, 0.09))
+              , spending = 4 `from` (0.15, 0.17)
+              }
+      }
   where
     dice = unfoldr (Just . nextDouble) gen
     coin = dice !! 0 < 0.5
     -- The nth number, scaled to an interval.
     from :: Int -> (Double, Double) -> Double
     n `from` (lo, hi) = lo + (hi - lo) * dice !! (n + 1)
+    -- Central banks think in quarters of a per cent.
+    quarters x = fromIntegral (round (400 * x) :: Int) / 400
     -- What differs a little everywhere.
     common =
       baseline
@@ -165,3 +237,11 @@ draw assignment gen = case assignment of
         , consumptionRateSensitivity = 2 `from` (0.1, 0.3)
         }
     overstretched = common{initialFirmDebt = 4 `from` (1.3, 1.6)}
+    fragile =
+      overstretched
+        { confidenceProfitWeight = 5 `from` (0.8, 1.1)
+        , confidenceUtilisationWeight = 6 `from` (0.8, 1.1)
+        , investmentConfidenceSensitivity = 7 `from` (0.015, 0.022)
+        , speculation = 8 `from` (0.05, 0.09)
+        , defaultSensitivity = 9 `from` (17, 22)
+        }

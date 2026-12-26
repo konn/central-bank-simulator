@@ -23,6 +23,7 @@ module CentralBank.Web.View.Words
   , occasionTitle
   , occasionStory
   , headline
+  , pastime
   , partyName
   , partyStory
   , offerStory
@@ -50,6 +51,9 @@ module CentralBank.Web.View.Words
   )
 where
 
+import Data.List.NonEmpty (NonEmpty (..))
+import Data.List.NonEmpty qualified as NonEmpty
+import Data.Word (Word64)
 import Miso.String (MisoString, ms)
 import Numeric (showFFloat)
 
@@ -61,6 +65,7 @@ import CentralBank.Economy
 import CentralBank.Fiscal (Party (..), ReliefKind (..))
 import CentralBank.Game
 import CentralBank.Report
+import CentralBank.Simulation (Blunder (..), Scenario (..))
 import CentralBank.Web.Briefing
 import CentralBank.Web.Dial
 import CentralBank.Web.Model
@@ -132,6 +137,9 @@ assignmentName = \case
   ScarceResources -> "資源危機の国"
   ThriftyState -> "倹約を掲げる国"
   UnknownLand -> "見知らぬ国"
+  FailingBanks -> "銀行危機のさなか"
+  RunawayInflation -> "物価高騰のさなか"
+  DeepDepression -> "大不況のさなか"
 
 assignmentStory :: Assignment -> MisoString
 assignmentStory = \case
@@ -140,6 +148,9 @@ assignmentStory = \case
   ScarceResources -> "まもなく資源が不足する。すぐに終わるのか、長引くのかは分からない。"
   ThriftyState -> "政府が、支出を切り詰めると公約した。どこまで本気なのかは分からない。"
   UnknownLand -> "何も知らされずに赴任する。すべてを統計から読み取るしかない。"
+  FailingBanks -> "急な利上げで企業の倒産が相次ぎ、銀行が融資を止め始めた。残された時間は長くない。"
+  RunawayInflation -> "金利ゼロを続けた末に、物価が年15%を超える勢いで上がっている。"
+  DeepDepression -> "高い金利と政府の緊縮が重なり、5人に1人が職を失っている。"
 
 countryName :: Country -> MisoString
 countryName = \case
@@ -181,12 +192,17 @@ occasionTitle t = \case
   Prompted kind -> incidentName kind
   Reformed party -> "政権交代: " <> partyName party <> "が与党に"
 
-occasionStory :: Occasion -> MisoString
-occasionStory = \case
-  Inaugural ->
-    "前任者は"
-      <> ms predecessorYears
-      <> "年間、金利も国債の保有も変えませんでした。右の「事務局の報告」とグラフで、引き継いだ経済を確かめてください。決定すると時間が動き始めます。"
+occasionStory :: Scenario -> Occasion -> MisoString
+occasionStory scenario = \case
+  Inaugural -> case scenario.blunder of
+    Nothing ->
+      "前任者は"
+        <> ms scenario.priorYears
+        <> "年間、金利も国債の保有も変えませんでした。右の「事務局の報告」とグラフで、引き継いだ経済を確かめてください。決定すると時間が動き始めます。"
+    Just x ->
+      "前任者は政策金利を"
+        <> percent 1 x.rate
+        <> "にしたまま、危機のさなかに更迭されました。社会の安定度はすでに警告の水準です。いまの設定は前任者のものなので、続ける必要はありません。決定すると時間が動き始めます。"
   Regular -> "次の会合までの政策を決めてください。"
   Extraordinary -> "時間を止めています。政策を決め直せます。"
   Alarmed Emergency -> "安定度が40%を割り、非常事態が宣言されました。このままでは体制がもちません。"
@@ -213,6 +229,52 @@ headline = \case
   AlarmRaised _ -> "各地で抗議のデモ、社会不安が広がる"
   Happened kind -> incidentName kind
   GovernmentFormed party -> "選挙で政権交代、" <> partyName party <> "の新政府が発足"
+
+{- | What the newspapers print when nothing serious is going on, given the seed and the
+number of the issue. No story returns before all others have been told.
+-}
+pastime :: Word64 -> Int -> MisoString
+pastime seed issue = NonEmpty.toList pastimes !! fromInteger place
+  where
+    count = toInteger (length pastimes)
+    -- The number of stories is prime, so that every stride visits all of them.
+    stride = 1 + toInteger seed `mod` (count - 1)
+    place = (toInteger seed `div` count + stride * toInteger issue) `mod` count
+
+pastimes :: NonEmpty MisoString
+pastimes =
+  "カルガモの赤ちゃん、地球一周を達成"
+    :| [ "大相撲火星場所、チョルノ富士が初優勝"
+       , "迷子の気球、隣町の結婚式に乱入し祝福される"
+       , "世界最長の流しそうめん、終点で行方不明に"
+       , "図書館の猫、司書に昇進"
+       , "冬眠し損ねたクマ、編み物教室に通い始める"
+       , "国民的アイスの当たり棒、偽造団を摘発"
+       , "深海魚の合唱団、来月に初の陸上公演"
+       , "雪だるま、三度目の夏を越す"
+       , "将棋ロボ、待ったを覚える"
+       , "月面農園の大根、重力不足で空へ伸びる"
+       , "伝書鳩、渋滞を理由に電車で通勤"
+       , "全国あくび選手権、審判も眠り順位つかず"
+       , "タヌキの化け学校、今年の卒業生は全員が郵便ポスト"
+       , "百年眠っていた時計塔、三分だけ正しい時刻を示す"
+       , "ペンギンの行進、横断歩道で四時間続く"
+       , "新種のキノコ、発見者より先に記者会見"
+       , "銭湯の富士山、描き直したら噴火していた"
+       , "温泉につかるカピバラ、のぼせて表彰式を欠席"
+       , "宇宙飛行士、忘れ物を取りに一度帰宅"
+       , "かくれんぼ世界王者、優勝後も見つからず"
+       , "パンダの写生大会、最優秀賞は白黒の抽象画"
+       , "巨大プリン、揺れを観測し地震計が誤作動"
+       , "方向音痴の渡り鳥、今年も北へ向かう"
+       , "町内の綱引き、綱が先に切れて引き分け"
+       , "こたつから出られない議員、中継で答弁"
+       , "羊を数える大会、優勝者は決勝で熟睡"
+       , "招き猫、左右の手を同時に挙げ体操と判明"
+       , "砂漠で傘の専門店が開店、初日は店主も笑う"
+       , "イルカの交通整理、港の船長らに好評"
+       , "公園の池の主、実は長靴だった"
+       ]
 
 incidentName :: IncidentKind -> MisoString
 incidentName = \case

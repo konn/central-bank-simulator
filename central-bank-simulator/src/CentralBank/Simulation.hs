@@ -5,11 +5,14 @@
 module CentralBank.Simulation
   ( Scenario (..)
   , baselineScenario
+  , Blunder (..)
   , Action (..)
   , Appeal (..)
   , silent
   , Strategy
   , steady
+  , predecessor
+  , succeeding
   , rateSchedule
   , World (..)
   , simulate
@@ -43,6 +46,20 @@ data Scenario = Scenario
   , priorYears :: !Int
     -- ^ How long the simulation runs before time zero, when the player takes office.
   , initialConfidence :: !Double
+  , blunder :: !(Maybe Blunder)
+    -- ^ What the predecessor did, other than leaving everything as it was.
+  }
+  deriving (Show, Eq, Generic)
+  deriving anyclass (NFData)
+
+-- | A lasting mistake of the predecessor (docs/DESIGN.md §8.2).
+data Blunder = Blunder
+  { since :: !Double
+    -- ^ In years before the player takes office, so it is negative.
+  , rate :: !Double
+    -- ^ The policy rate from then on.
+  , spending :: !Double
+    -- ^ Public spending, if the office comes with the powers of the government.
   }
   deriving (Show, Eq, Generic)
   deriving anyclass (NFData)
@@ -58,6 +75,7 @@ baselineScenario =
     , incidents = []
     , priorYears = 0
     , initialConfidence = 0
+    , blunder = Nothing
     }
 
 -- | What the player sets at each instant.
@@ -150,6 +168,28 @@ type Strategy = Calibration -> Double -> Maybe Snapshot -> Action
 steady :: Strategy
 steady cal _ _ =
   Action{policy = neutralPolicy, wishes = neutralFiscal cal, appeal = silent}
+
+-- | What the predecessor of the player does in office, and would go on doing.
+predecessor :: Scenario -> Strategy
+predecessor scenario cal now seen = case scenario.blunder of
+  Just x
+    | now >= x.since - 1e-9 ->
+        Action
+          { policy = usual.policy{policyRate = x.rate}
+          , wishes = usual.wishes{spendingShare = x.spending}
+          , appeal = silent
+          }
+  _ -> usual
+  where
+    usual = steady cal now seen
+
+{- | Let a strategy take over from the predecessor. Its first decision applies after time
+zero, like that of the player.
+-}
+succeeding :: Scenario -> Strategy -> Strategy
+succeeding scenario successor cal now
+  | now <= 1e-9 = predecessor scenario cal now
+  | otherwise = successor cal now
 
 -- | Run a strategy for some years from the first instant, or until the economy collapses.
 play

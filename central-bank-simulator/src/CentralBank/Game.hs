@@ -194,7 +194,7 @@ standing :: Game -> Action
 standing g =
   maybe id (\request -> withSupport request.level) g.awaitingApproval g.inForce
 
--- | The neutral settings that the predecessor left everything at.
+-- | Neutral settings, as a yardstick.
 customary :: Game -> Action
 customary g = g.customary
 
@@ -270,7 +270,7 @@ renewalChance x
   | otherwise = min 1 (x.trust / 0.8)
 
 {- | Open the first meeting of a new game. The years before it have passed under a
-predecessor who left every instrument at its neutral setting.
+predecessor, who may have ruined the country.
 -}
 begin :: Setup -> Either CalibrationError Game
 begin chosen = do
@@ -282,7 +282,10 @@ begin chosen = do
           , wishes = neutralFiscal cal
           , appeal = silent
           }
-      (World{outcome, rulers = governing}, machine) = step start neutral
+      inherit t = predecessor chosen.scenario cal t Nothing
+      timeOf n = fromIntegral n * timeStep
+      founding = inherit (timeOf (-lead))
+      (World{outcome, rulers = governing}, machine) = step start founding
       current = snapshotOf outcome
       (errors, office) = step (measurement (streams chosen.seed)) ()
       -- The predecessor passes every meeting without changes.
@@ -290,7 +293,10 @@ begin chosen = do
         InMeeting _ -> g{phase = Underway}
         _ -> g
       inherited =
-        foldl' (\g _ -> idle (advance g)) opening [1 .. lead]
+        foldl'
+          (\g n -> idle (advance g{inForce = inherit (timeOf n)}))
+          opening
+          [1 - lead .. 0]
       opening =
         Game
           { setup = chosen
@@ -300,7 +306,7 @@ begin chosen = do
           , phase = case outcome of
               Running _ -> Underway
               Collapsed why _ -> Over (Defeated why)
-          , inForce = neutral
+          , inForce = founding
           , customary = neutral
           , awaitingApproval = Nothing
           , alerted = Quiet

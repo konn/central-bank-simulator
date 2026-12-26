@@ -128,6 +128,16 @@ genScenario = do
   strikes <- between (if kind == BankRumour then 0 else -3) 10
   severity <- between 0 1.5
   politicalTurnover <- between 0 5
+  blunder <-
+    Gen.choose
+      (pure Nothing)
+      ( Just
+          <$> ( Blunder
+                  <$> between (-3) 0
+                  <*> between 0 0.1
+                  <*> between 0.15 0.25
+              )
+      )
   pure
     Scenario
       { volatility = ordinary{politicalTurnover}

@@ -1,0 +1,64 @@
+-- | What the newspapers put on their front page.
+module CentralBank.Web.Press
+  ( Lead (..)
+  , lead
+  , ongoing
+  )
+where
+
+import Data.List (find)
+
+import CentralBank.Disturbance (Impact (..), IncidentKind (..), impactOf)
+import CentralBank.Game (News (..))
+import CentralBank.Report
+import CentralBank.Web.Briefing (shortOfReserves)
+
+data Lead
+  = -- | Something fresh, or a crisis that is not over.
+    Newsworthy !News
+  | -- | Nothing serious is going on. Carries the date of the issue and its number.
+    Pastime !Double !Int
+  deriving (Show, Eq)
+
+{- | The front page, given the latest report and the news, newest first. A crisis
+returns to it once fresher news have grown old.
+-}
+lead :: Report -> [News] -> Lead
+lead now news =
+  case find (\x -> fresh x || ongoing now news x) news of
+    Just x -> Newsworthy x
+    Nothing -> Pastime (fromIntegral issue / issuesPerYear) issue
+  where
+    fresh x = now.time - x.time < 0.25
+    issue = floor (now.time * issuesPerYear + 1e-6)
+    issuesPerYear = 6
+
+-- | Whether something is a crisis that is still going on.
+ongoing :: Report -> [News] -> News -> Bool
+ongoing now news x = case x.event of
+  AlarmRaised level -> now.alarm >= level
+  BanksFailed -> tight
+  BailoutBegan -> now.publicStake > 1e-3 && tight
+  ReservesRanShort -> shortOfReserves now
+  ShortageBegan ->
+    null [() | y <- news, y.event == ShortageEnded, y.time > x.time]
+  Happened kind
+    | dire kind -> now.time - x.time < (impactOf kind).fading
+  _ -> False
+  where
+    tight = now.creditSupply < 0.9
+
+dire :: IncidentKind -> Bool
+dire = \case
+  CostlyResources -> True
+  PoorHarvest -> True
+  MarketCrash -> True
+  Epidemic -> True
+  Disaster -> True
+  BankRumour -> True
+  CheapResources -> False
+  RichHarvest -> False
+  MarketRally -> False
+  Invention -> False
+  Scandal -> False
+  Festivity -> False

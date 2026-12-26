@@ -1,14 +1,16 @@
 module CentralBank.AssignmentsSpec (test_assignments) where
 
+import Control.Monad (unless)
 import Data.Either (isRight)
 import Data.Foldable (for_)
 import Data.List.NonEmpty (NonEmpty (..))
+import Data.Word (Word64)
 import Test.Falsify (gen)
 import Test.Falsify.Generator qualified as Gen
 import Test.Falsify.Range qualified as Range
 import Test.Tasty (TestTree, testGroup)
 import Test.Tasty.Falsify (testProperty)
-import Test.Tasty.HUnit (assertBool, assertFailure, testCase)
+import Test.Tasty.HUnit (assertBool, assertFailure, testCase, (@?=))
 
 import CentralBank.Arbitrary
 import CentralBank.Assignments
@@ -16,9 +18,12 @@ import CentralBank.Countries (Mandate (..))
 import CentralBank.Disturbance (SupplyShock (..))
 import CentralBank.Economy (Outcome (..))
 import CentralBank.Economy.Params
+import CentralBank.Game
 import CentralBank.Random (Seed (..))
+import CentralBank.Report (Alarm (..), Report (..))
 import CentralBank.Scenarios (ruleOfThumb)
 import CentralBank.Simulation
+import CentralBank.Survey (Precision (..))
 
 test_assignments :: TestTree
 test_assignments =
@@ -37,7 +42,32 @@ test_assignments =
     , testCase "sensible governance copes with every assignment" $
         for_ [minBound .. maxBound] $ \what ->
           for_ [1 .. 12] $ \n ->
-            case play (assign what CentralBankOnly (Seed n)) (Seed n) ruleOfThumb 13 of
-              Left problem -> assertFailure (show problem)
-              Right outcomes -> assertBool (show (what, n)) (null [() | Collapsed _ _ <- outcomes])
+            unless (inCrisis what) $
+              assertBool (show (what, n)) (survives (const ruleOfThumb) what n)
+    , testCase "a crisis is serious on the first day, but not beyond hope" $
+        for_ (filter inCrisis [minBound .. maxBound]) $ \what ->
+          for_ [minBound .. maxBound] $ \mandate ->
+            for_ [1 .. 4] $ \n -> do
+              let chosen = Setup (assign what mandate (Seed n)) (Seed n) Terms Surveyed
+              case begin chosen of
+                Left problem -> assertFailure (show problem)
+                Right g -> do
+                  phase g @?= InMeeting Inaugural
+                  (latestReport g).alarm @?= Warning
+    , testCase "in a crisis, everything depends on a change of course" $ do
+        let survivors strategy what = length (filter (survives strategy what) [1 .. 24])
+        survivors predecessor FailingBanks @?= 0
+        for_ (filter inCrisis [minBound .. maxBound]) $ \what -> do
+          assertBool (show what) (survivors (const ruleOfThumb) what >= 22)
+          assertBool (show what) (survivors predecessor what <= 16)
     ]
+
+-- | Whether the regime outlives ten years under the given successor.
+survives :: (Scenario -> Strategy) -> Assignment -> Word64 -> Bool
+survives strategy what n =
+  case play world (Seed n) (succeeding world (strategy world)) years of
+    Left _ -> False
+    Right outcomes -> null [() | Collapsed _ _ <- outcomes]
+  where
+    world = assign what CentralBankOnly (Seed n)
+    years = 10 + fromIntegral world.priorYears
