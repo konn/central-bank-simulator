@@ -111,6 +111,7 @@ genInputs = do
       <*> between (-0.2) 0.3
       <*> between (-0.3) 0.3
       <*> between (-0.02) 0.04
+      <*> between (-2) 1.5
   pure Inputs{..}
 
 -- | Any country under any kind of government, possibly hit by a severe shortage.
@@ -131,7 +132,11 @@ genScenario = do
   costPush <- between 0 0.1
   initialConfidence <- between (-0.5) 0.5
   priorYears <- Gen.inRange (Range.inclusive (0, 3))
-  kind <- Gen.elem (minBound :| [succ minBound .. maxBound])
+  kind <-
+    Gen.elem
+      ( minBound
+          :| filter (`notElem` [Mania, BubbleBurst]) [succ minBound .. maxBound]
+      )
   -- As in a real game, no run on the banks under the predecessor.
   strikes <- between (if kind == BankRumour then 0 else -3) 10
   severity <- between 0 1.5

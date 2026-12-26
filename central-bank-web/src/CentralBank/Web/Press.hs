@@ -58,6 +58,8 @@ dire = \case
   Epidemic -> True
   Disaster -> True
   BankRumour -> True
+  BubbleBurst -> True
+  Mania -> False
   CapitalFlight -> True
   ForeignRecession -> True
   ForeignTightening -> True

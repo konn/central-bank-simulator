@@ -15,7 +15,12 @@ import Test.Tasty.HUnit (assertBool, assertFailure, testCase, (@?=))
 
 import CentralBank.Arbitrary
 import CentralBank.Countries
-import CentralBank.Disturbance (Incident (..), ordinary, still)
+import CentralBank.Disturbance
+  ( Incident (..)
+  , IncidentKind (..)
+  , ordinary
+  , still
+  )
 import CentralBank.Economy
 import CentralBank.Economy.Dynamics
 import CentralBank.Economy.Params (calibrate)
@@ -87,7 +92,12 @@ test_game =
               | x <- takeWhile ((<= now) . (.begins)) (incidentsOf (setup g).scenario (setup g).seed)
               , x.begins > opening
               ]
-            told = [kind | News{event = Happened kind} <- news final]
+            told =
+              [ kind
+              | News{event = Happened kind} <- news final
+                -- Bubbles depend on the player, so nobody can list them in advance.
+              , kind `notElem` [Mania, BubbleBurst]
+              ]
         check (show (due, reverse told)) (sameKinds due told)
         check "met" (and [phase x /= Underway | x <- course, justHappened x])
     , testProperty "more support for the banks takes two meetings, less takes none" $ do

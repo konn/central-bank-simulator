@@ -7,6 +7,7 @@ import Test.Tasty.HUnit (Assertion, assertBool, assertFailure, testCase, (@?=))
 
 import CentralBank.Assignments
 import CentralBank.Countries
+import CentralBank.Disturbance (Volatility (..))
 import CentralBank.Economy (Regime (..))
 import CentralBank.Economy.Params (Params (..))
 import CentralBank.Game
@@ -56,6 +57,13 @@ test_model =
         tabOf (untilStopped (after [Conclude] chosen)) @?= Just Abroad
         tabOf (after [Start] chosen) @?= Just Abroad
         tabOf (after [Start] chosen{choice = (chosen.choice){trading = False}}) @?= Just Activity
+    , testCase "events escalate only if the player wants them to" $ do
+        let escalates choices = case (after (choices <> [Start]) initial).screen of
+              Playing s -> Just ((setup s.game).scenario.volatility.escalation > 0)
+              _ -> Nothing
+        escalates [] @?= Just True
+        escalates [ChooseEventful False] @?= Just False
+        escalates [ChooseFluctuating False] @?= Just False
     , testCase "dials are locked while time runs" $ do
         let running = after [Start, Conclude] initial
         assertBool "locked" (after [Turn PolicyRate 5] running == running)

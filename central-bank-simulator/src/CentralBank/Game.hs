@@ -362,7 +362,8 @@ advance g = case g.phase of
       _ -> Nothing
     applied =
       maybe g.inForce (\request -> withSupport request.level g.inForce) approved
-    (World{outcome, rulers = governing}, machine) = step g.machine applied
+    (World{outcome, rulers = governing, erupted}, machine) =
+      step g.machine applied
     (errors, office) = step g.office ()
     now = snapshotOf outcome
     reform = if governing == g.rulers then Nothing else governing
@@ -387,7 +388,7 @@ advance g = case g.phase of
             | event <-
                 [AlarmRaised alarm | alarm > g.alerted]
                   <> map GovernmentFormed (toList reform)
-                  <> map (Happened . (.kind)) struck
+                  <> map Happened surprises
                   <> filter
                     (not . (isJust reform &&) . aboutTaxes)
                     ( happenings
@@ -399,6 +400,7 @@ advance g = case g.phase of
             ]
               <> g.news
         }
+    surprises = toList erupted <> map (.kind) struck
     (struck, later) = span ((<= now.time) . (.begins)) g.ahead
     alarm = alarmOf (unrest now)
     -- Unrest has to calm down clearly before the same alarm can ring again.
@@ -406,7 +408,7 @@ advance g = case g.phase of
     occasion
       | alarm > g.alerted = Just (Alarmed alarm)
       | Just party <- reform = Just (Reformed party)
-      | x : _ <- struck = Just (Prompted x.kind)
+      | kind : _ <- surprises = Just (Prompted kind)
       | tick `mod` ticksPerMeeting == 0 = Just Regular
       | otherwise = Nothing
 

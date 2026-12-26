@@ -6,7 +6,9 @@ module CentralBank.Disturbance
   ( Fluctuation (..)
   , Volatility (..)
   , ordinary
+  , uneventful
   , still
+  , escalationAt
   , SupplyShock (..)
   , shortageAt
 
@@ -17,6 +19,7 @@ module CentralBank.Disturbance
   , impactOf
   , fromAbroad
   , randomIncidents
+  , aftermath
   , disturbances
   )
 where
@@ -50,6 +53,11 @@ data Volatility = Volatility
     -- ^ How much weaker investors want the currency to be. Only for open economies.
   , incidentsPerYear :: !Double
     -- ^ How often something newsworthy happens, on average.
+  , escalation :: !Double
+    -- ^ How much more, and how much stronger, incidents become over the first ten
+    -- years. Zero means not at all.
+  , bubblesPerYear :: !Double
+    -- ^ How often a bubble begins in quiet times, see "CentralBank.Bubble".
   , politicalTurnover :: !Double
     -- ^ Scales the probability that the government changes. Zero means never.
   }
@@ -65,12 +73,22 @@ ordinary =
     , pricing = Fluctuation 0.005 0.25
     , currency = Fluctuation 0.04 0.5
     , incidentsPerYear = 2
+    , escalation = 1
+    , bubblesPerYear = 0.25
     , politicalTurnover = 1
     }
 
+-- | Without bubbles, and with incidents that never become worse.
+uneventful :: Volatility -> Volatility
+uneventful v = v{escalation = 0, bubblesPerYear = 0}
+
+-- | How far the escalation has gone at the given time, from 0 to 'escalation'.
+escalationAt :: Volatility -> Double -> Double
+escalationAt v now = v.escalation * max 0 (min 1 (now / 10))
+
 -- | No fluctuations, no random incidents and no changes of government, for experiments.
 still :: Volatility
-still = Volatility none none none none 0 0
+still = Volatility none none none none 0 0 0 0
   where
     none = Fluctuation 0 1
 
@@ -116,6 +134,9 @@ data IncidentKind
   | Epidemic
   | Disaster
   | BankRumour
+  | -- | A bubble begins. This and the next one never happen at random.
+    Mania
+  | BubbleBurst
   | CapitalFlight
   | CapitalInflow
   | ForeignRecession
@@ -152,6 +173,9 @@ impactOf = \case
       calm{capacityLoss = 0.08, costPush = 0.01, investmentNoise = 0.003}
       0.75
   BankRumour -> Impact calm{flight = 0.35} 0.5
+  Mania -> Impact calm{exuberance = 1, consumptionNoise = 0.01} 3
+  BubbleBurst ->
+    Impact calm{exuberance = -2, consumptionNoise = -0.04} 1.25
   CapitalFlight -> Impact calm{outflow = 0.12} 1
   CapitalInflow -> Impact calm{outflow = -0.08} 1
   ForeignRecession -> Impact calm{worldDemand = -0.12} 1
@@ -162,18 +186,37 @@ impactOf = \case
 fromAbroad :: IncidentKind -> Bool
 fromAbroad = (>= CapitalFlight)
 
+-- | What makes a game turn. More likely as time goes by.
+dramatic :: IncidentKind -> Bool
+dramatic =
+  ( `elem`
+      [ MarketRally
+      , MarketCrash
+      , Invention
+      , Epidemic
+      , Disaster
+      , CapitalFlight
+      , CapitalInflow
+      , ForeignRecession
+      , ForeignBoom
+      ]
+  )
+
 {- | An endless series of incidents after the given time, in chronological order.
 Empty if they never happen.
+
+With a full escalation, after ten years they are half again as frequent and three tenths
+stronger, and the dramatic ones are twice as likely as the others.
 -}
 randomIncidents
   :: Bool
   -- ^ Whether the country trades with others.
-  -> Double
+  -> Volatility
   -> Double
   -> SMGen
   -> [Incident]
-randomIncidents trades perYear start
-  | perYear <= 0 = const []
+randomIncidents trades volatility start
+  | volatility.incidentsPerYear <= 0 = const []
   | otherwise = unfoldr (Just . next) . (,) start
   where
     next (before, g0) = (Incident{..}, (begins, g3))
@@ -182,14 +225,34 @@ randomIncidents trades perYear start
         (pick, g2) = nextDouble g1
         (strength, g3) = nextDouble g2
         -- Never two at almost the same time.
-        begins = before + (0.25 - 0.75 * log (1 - wait)) / perYear
-        kind = toEnum (min (kinds - 1) (floor (pick * fromIntegral kinds)))
-        severity = 0.6 + 0.8 * strength
-    -- Those from abroad are the last ones.
+        begins =
+          before
+            + (0.25 - 0.75 * log (1 - wait))
+              / ( volatility.incidentsPerYear
+                    * (1 + 0.5 * escalationAt volatility before)
+                )
+        heat = escalationAt volatility begins
+        kind =
+          choose [(x, if dramatic x then 1 + heat else 1) | x <- kinds] pick
+        severity = (0.6 + 0.8 * strength) * (1 + 0.3 * heat)
     kinds =
-      length [x | x <- [minBound .. maxBound], trades || not (fromAbroad x)]
+      [ x
+      | x <- [minBound .. maxBound]
+      , trades || not (fromAbroad x)
+      , x `notElem` [Mania, BubbleBurst]
+      ]
 
--- | The sum of all fading effects at the given time.
+-- | Pick by relative weights, given a number in [0, 1).
+choose :: [(IncidentKind, Double)] -> Double -> IncidentKind
+choose weighted pick = go weighted (pick * sum (map snd weighted))
+  where
+    go ((x, w) : rest@(_ : _)) left
+      | left < w = x
+      | otherwise = go rest (left - w)
+    go [(x, _)] _ = x
+    go [] _ = Festivity
+
+-- | The sum of all fading effects at the given time, of incidents in chronological order.
 aftermath :: [Incident] -> Double -> Disturbance
 aftermath incidents now =
   foldl' add calm (takeWhile ((<= now) . (.begins)) incidents)
@@ -205,6 +268,7 @@ aftermath incidents now =
         , outflow = sumOf (.outflow)
         , worldDemand = sumOf (.worldDemand)
         , foreignRate = sumOf (.foreignRate)
+        , exuberance = sumOf (.exuberance)
         }
       where
         impact = impactOf x.kind
@@ -242,6 +306,7 @@ disturbances dt volatility shocks incidents gens = proc now -> do
         , outflow = outflow + after.outflow
         , worldDemand = after.worldDemand
         , foreignRate = after.foreignRate
+        , exuberance = after.exuberance
         }
   where
     signal x = ornsteinUhlenbeck dt x.persistence x.deviation

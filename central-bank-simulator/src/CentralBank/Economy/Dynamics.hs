@@ -15,6 +15,7 @@ module CentralBank.Economy.Dynamics
   , neutralFiscal
   , Disturbance (..)
   , calm
+  , together
 
     -- * Equations
   , Flows (..)
@@ -119,12 +120,30 @@ data Disturbance = Disturbance
     -- ^ The change of exports at an unchanged exchange rate, relative to the usual.
   , foreignRate :: !Double
     -- ^ The interest rate abroad, minus its usual level.
+  , exuberance :: !Double
+    -- ^ How much more, or less, confident firms are than their business justifies.
   }
   deriving (Show, Eq, Generic)
   deriving anyclass (NFData)
 
 calm :: Disturbance
-calm = Disturbance 0 0 0 0 0 0 0 0 0
+calm = Disturbance 0 0 0 0 0 0 0 0 0 0
+
+-- | The effects of two causes at once.
+together :: Disturbance -> Disturbance -> Disturbance
+together a b =
+  Disturbance
+    { capacityLoss = min 0.9 (a.capacityLoss + b.capacityLoss)
+    , costPush = a.costPush + b.costPush
+    , consumptionNoise = a.consumptionNoise + b.consumptionNoise
+    , investmentNoise = a.investmentNoise + b.investmentNoise
+    , pricingNoise = a.pricingNoise + b.pricingNoise
+    , flight = a.flight + b.flight
+    , outflow = a.outflow + b.outflow
+    , worldDemand = a.worldDemand + b.worldDemand
+    , foreignRate = a.foreignRate + b.foreignRate
+    , exuberance = a.exuberance + b.exuberance
+    }
 
 data Inputs = Inputs
   { policy :: !PolicyInput
@@ -357,7 +376,7 @@ flows q cal Inputs{policy, fiscal, disturbance} s = Flows{..}
         * max 0 (1 - (policy.capitalRequirement - normalCapitalAdequacy) / 0.06)
         -- Banks that are sure to be helped take more risks.
         * (1 + policy.emergencyLending)
-        * max 0 s.confidence
+        * (max 0 s.confidence + 1.5 * max 0 disturbance.exuberance)
         * nominalOutput
         * creditSupply
     -- Reserves and cash (§5.13).
@@ -585,6 +604,7 @@ derivative q cal inputs s =
             - q.confidenceDebtWeight
               * (f.debtServiceRatio - cal.normalDebtService)
               / 0.1
+            + inputs.disturbance.exuberance
         )
     bell x = exp (-(x * x))
     -- Social unrest (§5.11).

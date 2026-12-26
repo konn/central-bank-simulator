@@ -145,6 +145,10 @@ choosing texts c failed =
           )
           (ChooseFluctuating (not c.fluctuating))
       , toggle
+          (c.fluctuating && c.eventful)
+          "年を追うごとに出来事が激しくなり、バブルも起きる"
+          (ChooseEventful (not c.eventful))
+      , toggle
           c.trading
           "外国と貿易する(為替レートが動き、為替介入ができる)"
           (ChooseTrading (not c.trading))

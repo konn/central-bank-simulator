@@ -1,18 +1,18 @@
 {- | Reproduces the experiments of docs/DESIGN.md §6.
 
-Usage: @central-bank-simulator [assignments|situations|incidents|levers|parties|governance|survival]@.
+Usage: @central-bank-simulator [assignments|difficulty|situations|incidents|levers|parties|governance|survival]@.
 Without an argument, everything is printed.
 -}
 module Main (main) where
 
-import Data.List (find, unfoldr)
+import Data.List (find, sort, unfoldr)
 import Data.Maybe (fromMaybe)
 import System.Environment (getArgs)
 import System.Random.SplitMix (mkSMGen, nextDouble)
 import Text.Printf (printf)
 
 import CentralBank.Assignments
-import CentralBank.Countries (Mandate (..), trading)
+import CentralBank.Countries
 import CentralBank.Disturbance
 import CentralBank.Economy
 import CentralBank.Economy.Dynamics
@@ -28,6 +28,7 @@ main =
   getArgs >>= \case
     [] ->
       assignments
+        >> difficulty
         >> situations
         >> incidents
         >> levers
@@ -35,6 +36,7 @@ main =
         >> governance
         >> survival
     ["assignments"] -> assignments
+    ["difficulty"] -> difficulty
     ["situations"] -> situations
     ["incidents"] -> incidents
     ["levers"] -> levers
@@ -43,7 +45,7 @@ main =
     ["survival"] -> survival
     _ ->
       putStrLn
-        "usage: central-bank-simulator [assignments|situations|incidents|levers|parties|governance|survival]"
+        "usage: central-bank-simulator [assignments|difficulty|situations|incidents|levers|parties|governance|survival]"
 
 -- | A run, reduced to its snapshots and how it ended.
 data Run = Run{snapshots :: [Snapshot], ending :: Maybe (Double, Collapse)}
@@ -95,6 +97,73 @@ report name scenario strategy years moments = do
         (100 * x.flow.publicInterest / x.flow.nominalOutput)
         x.flow.trust
         (unrest x)
+
+{- | How often a governor who follows the rule of thumb stays in office for two terms,
+with and without the escalation of events. This is the yardstick for the difficulty.
+-}
+difficulty :: IO ()
+difficulty =
+  sequence_
+    [ printf
+        "%-20s %-10s lost %3d of %d; two terms %3.0f%%; bubbles %.1f; lowest capital %4.1f%%; worst jobless %4.1f%%\n"
+        name
+        events
+        (length [() | r <- runs, defeated r])
+        (length runs)
+        ( 100
+            * mean
+              [if defeated r then 0 else renewal 5 r * renewal 10 r | r <- runs]
+        )
+        (mean [fromIntegral (bursts r) | r <- runs])
+        (100 * median [minimum (map capitalAdequacy (inOffice r)) | r <- runs])
+        (100 * median [maximum (map unemployment (inOffice r)) | r <- runs])
+    | (name, world) <- worlds
+    , (events, scaled) <-
+        [("plain", uneventful), ("eventful", id)]
+          :: [(String, Volatility -> Volatility)]
+    , let runs =
+            [ either
+                (error . show)
+                id
+                ( play
+                    x
+                    (Seed n)
+                    (succeeding x ruleOfThumb)
+                    (10 + fromIntegral x.priorYears)
+                )
+            | n <- [1 .. 60]
+            , let y = world (Seed n)
+                  x = y{volatility = scaled y.volatility}
+            ]
+    ]
+  where
+    worlds =
+      [ ( show country
+        , const
+            (trading (sandbox country CentralBankOnly ordinary Overthrowable))
+        )
+      | country <- [minBound .. maxBound]
+      ]
+        <> [ (show what, assign what CentralBankOnly)
+           | what <- [minBound .. maxBound]
+           ]
+    defeated r = not (null [() | Collapsed _ _ <- r])
+    inOffice r = [x | Running x <- r, x.time >= 0]
+    renewal t r =
+      case [x | x <- inOffice r, x.time >= t - 1e-6] of
+        x : _
+          | unrest x < 0.6 -> min 1 (x.flow.trust / 0.8)
+        _ -> 0 :: Double
+    -- Only a burst makes firms this gloomy.
+    bursts r =
+      length
+        [ ()
+        | (x, y) <- zip (inOffice r) (drop 1 (inOffice r))
+        , y.inputs.disturbance.exuberance
+            < x.inputs.disturbance.exuberance - 0.4
+        ]
+    mean xs = sum xs / fromIntegral (length xs) :: Double
+    median xs = sort xs !! (length xs `div` 2)
 
 -- | How often the governor of each assignment is overthrown within a first term and
 -- within ten years, by strategy.
@@ -378,7 +447,7 @@ uniforms = unfoldr (Just . nextDouble) . mkSMGen . fromIntegral
 between :: Double -> Double -> Double -> Double
 between lo hi u = lo + (hi - lo) * u
 
--- | Ordinary governance must never end in defeat; erratic governance often should.
+-- | Sensible governance should win far more often than erratic governance.
 governance :: IO ()
 governance = do
   tally "rule-based" [run (country i) ruleOfThumb 30 | i <- [1 .. 150]]

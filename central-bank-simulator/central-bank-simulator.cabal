@@ -55,6 +55,7 @@ library
   exposed-modules:
     CentralBank.Assessment
     CentralBank.Assignments
+    CentralBank.Bubble
     CentralBank.Countries
     CentralBank.Disturbance
     CentralBank.Economy
@@ -104,6 +105,7 @@ test-suite central-bank-simulator-test
     CentralBank.Arbitrary
     CentralBank.AssessmentSpec
     CentralBank.AssignmentsSpec
+    CentralBank.BubbleSpec
     CentralBank.Economy.DynamicsSpec
     CentralBank.Economy.ParamsSpec
     CentralBank.Economy.StateSpec

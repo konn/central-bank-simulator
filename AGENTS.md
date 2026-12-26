@@ -29,6 +29,7 @@ Package `central-bank-simulator`, the pure core, under `src/CentralBank`:
 - `Economy.State`, `Economy.Params`, `Economy.Dynamics`: the state vector and integrator, the coefficients and calibration, and the behavioural equations
 - `Economy`: the economy as an `MSF`, and the defeat conditions
 - `Fiscal`: who decides fiscal policy. Independent governments grant relief at random and can lose elections to other parties; a consolidated government obeys the player
+- `Bubble`: manias that grow in quiet times and burst at an unknown moment. Unlike other incidents they depend on the player
 - `Disturbance`, `Random`: supply shocks, fluctuations, incidents, and seeded random streams
 - `Simulation`: closes the loop between all of the above and the player's actions
 - `Scenarios`: the focal situations of §6 as controlled experiments
@@ -56,7 +57,7 @@ Package `central-bank-web`, the browser UI, under `src/CentralBank/Web`:
 - `View.Words`, `View.Glossary`: labels of controls and figures, numbers in words, and the explanations of terms
 - `static/`: page, styles, the Wasm loader, and `sound.mjs`, which turns the `data-*` attributes of `<main>` into sounds
 
-`cabal run central-bank-simulator -- assignments|situations|incidents|levers|parties|governance|survival` reproduces the numbers in `docs/DESIGN.md` §6. After changing an equation or coefficient, run it and update the tables.
+`cabal run central-bank-simulator -- assignments|difficulty|situations|incidents|levers|parties|governance|survival` reproduces the numbers in `docs/DESIGN.md` §6. After changing an equation or coefficient, run it and update the tables.
 
 ## Architecture rules
 
@@ -73,7 +74,7 @@ Check these as properties over arbitrary valid coefficients and policy sequences
 - The bank balance sheet holds although it is never imposed: reserves + loans + bank-held bonds = deposits + bank equity.
 - The government deficit, including bank recapitalisation, equals the sum of private net lending.
 - Both identities also hold across a bank resolution event, which is a discrete state update between integration steps.
-- Sensible governance of an ordinary country never ends in defeat or divergence.
+- Sensible governance may end in defeat, but never in divergence. This is not an educational game, so there is no promise that sensible play never loses. The goal for the difficulty is that somebody who plays a few times wins more often than not: with a suitable policy, two full terms are more likely than not in every scenario (`difficulty` measures this).
 - An economy that the player has wrecked may diverge, but this must surface as a `Collapsed` outcome (`docs/DESIGN.md` §5.10). No non-finite value may leave `economy`.
 - With no shocks and unchanged policy, the calibrated initial state stays on its balanced growth path.
 

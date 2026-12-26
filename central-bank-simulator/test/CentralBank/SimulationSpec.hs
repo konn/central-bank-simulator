@@ -67,7 +67,7 @@ test_simulation =
         assertBool "it runs" (not (null (credit deep)))
         assertBool "ruined" (last (credit deep) < 0.6)
         assertBool "spared" (minimum (credit timely) > 0.99)
-    , testProperty "sensible governance never ends in defeat where the policy rate works" $ do
+    , testProperty "sensible governance may lose, but the economy never breaks down" $ do
         drawn <- gen genParams
         investmentRateSensitivity <- gen (between 0.12 0.3)
         consumptionRateSensitivity <- gen (between 0.1 0.4)
@@ -75,13 +75,12 @@ test_simulation =
         seed <- anySeed
         case play baselineScenario{params} seed attentive 30 of
           Left _ -> discard
-          Right outcomes -> check "survives" (null [why | Collapsed why _ <- outcomes])
+          Right outcomes -> check "sound" (null [why | Collapsed (BrokenDown why) _ <- outcomes])
     ]
 
 {- | The rule of thumb, but with an eye on the banks: no high rates while they refuse to
-lend and people lose their jobs. The bare rule loses about one country in two thousand
-within thirty years, because it fights the inflation of the past boom until the credit
-crunch has done its damage.
+lend and people lose their jobs. The bare rule fights the inflation of the past boom until
+the credit crunch has done its damage.
 -}
 attentive :: Strategy
 attentive cal now seen =

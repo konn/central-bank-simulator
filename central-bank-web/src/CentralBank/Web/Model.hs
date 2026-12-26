@@ -31,7 +31,7 @@ import Data.Word (Word64)
 import CentralBank.Assignments
 import CentralBank.Countries hiding (trading)
 import CentralBank.Countries qualified as Countries
-import CentralBank.Disturbance (ordinary, still)
+import CentralBank.Disturbance (ordinary, still, uneventful)
 import CentralBank.Economy (Regime (..), stepsPerYear)
 import CentralBank.Economy.Params (CalibrationError)
 import CentralBank.Game
@@ -68,6 +68,8 @@ data Choice = Choice
   , assignment :: !Assignment
   , country :: !Country
   , fluctuating :: !Bool
+  , eventful :: !Bool
+    -- ^ Whether incidents escalate and bubbles grow. Only if the economy fluctuates.
   , trading :: !Bool
     -- ^ Whether the country of the sandbox trades with others. Those of the scenarios do.
   , regime :: !Regime
@@ -128,6 +130,7 @@ initial =
           , assignment = IndebtedState
           , country = Ordinary
           , fluctuating = True
+          , eventful = True
           , trading = True
           , regime = Unshakeable
           , tenured = Terms
@@ -147,6 +150,7 @@ data Message
   | ChooseAssignment !Assignment
   | ChooseCountry !Country
   | ChooseFluctuating !Bool
+  | ChooseEventful !Bool
   | ChooseTrading !Bool
   | ChooseRegime !Regime
   | ChooseTenure !Tenure
@@ -196,6 +200,7 @@ respond message model = case message of
   ChooseAssignment assignment -> choosing \c -> c{assignment}
   ChooseCountry country -> choosing \c -> c{country}
   ChooseFluctuating fluctuating -> choosing \c -> c{fluctuating}
+  ChooseEventful eventful -> choosing \c -> c{eventful}
   ChooseTrading trading -> choosing \c -> c{trading}
   ChooseRegime regime -> choosing \c -> c{regime}
   ChooseTenure tenured -> choosing \c -> c{tenured}
@@ -386,7 +391,11 @@ setupOf c = case c.venture of
             sandbox
               c.country
               c.mandate
-              (if c.fluctuating then ordinary else still)
+              ( case (c.fluctuating, c.eventful) of
+                  (False, _) -> still
+                  (True, False) -> uneventful ordinary
+                  (True, True) -> ordinary
+              )
               c.regime
       , seed
       , tenure = c.tenured

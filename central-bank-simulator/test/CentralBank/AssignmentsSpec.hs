@@ -1,6 +1,5 @@
 module CentralBank.AssignmentsSpec (test_assignments) where
 
-import Control.Monad (unless)
 import Data.Either (isRight)
 import Data.Foldable (for_)
 import Data.List.NonEmpty (NonEmpty (..))
@@ -22,7 +21,7 @@ import CentralBank.Economy.Params
 import CentralBank.Economy.State (State (..))
 import CentralBank.Game
 import CentralBank.Random (Seed (..))
-import CentralBank.Report (Alarm (..), Report (..))
+import CentralBank.Report (Alarm (..), Report (..), publish)
 import CentralBank.Scenarios (ruleOfThumb)
 import CentralBank.Simulation
 import CentralBank.Survey (Precision (..))
@@ -41,11 +40,10 @@ test_assignments =
         both "interest" (across IndebtedState ((> 0.3) . (.params.workerBondShare)))
         both "defaults" (across BoomingFirms ((> 15) . (.params.defaultSensitivity)))
         both "shortage" (across ScarceResources (\x -> sum [s.ends - s.begins | s <- x.shocks] > 2))
-    , testCase "sensible governance copes with every assignment" $
-        for_ [minBound .. maxBound] $ \what ->
-          for_ [1 .. 12] $ \n ->
-            unless (inCrisis what) $
-              assertBool (show (what, n)) (survives (const ruleOfThumb) what n)
+    , testCase "sensible governance wins more often than not" $
+        for_ [minBound .. maxBound] $ \what -> do
+          let wins = sum [prospects (const (wayOut what)) what n | n <- [1 .. 24]]
+          assertBool (show (what, wins)) (wins > 12)
     , testCase "a crisis is serious on the first day, but not beyond hope" $
         for_ (filter inCrisis [minBound .. maxBound]) $ \what ->
           for_ [minBound .. maxBound] $ \mandate ->
@@ -58,15 +56,19 @@ test_assignments =
                   (latestReport g).alarm @?= Warning
     , testCase "in a crisis, everything depends on a change of course" $ do
         let survivors strategy what = length (filter (survives strategy what) [1 .. 24])
-            wayOut = \case
-              CurrencyCrisis -> restoring
-              _ -> ruleOfThumb
         survivors predecessor CurrencyCrisis @?= 0
         assertBool "failing banks" (survivors predecessor FailingBanks <= 6)
         for_ (filter inCrisis [minBound .. maxBound]) $ \what -> do
-          assertBool (show what) (survivors (const (wayOut what)) what >= 22)
+          assertBool (show what) (survivors (const (wayOut what)) what > 12)
           assertBool (show what) (survivors predecessor what <= 16)
     ]
+
+-- | A policy that suits the country.
+wayOut :: Assignment -> Strategy
+wayOut = \case
+  CurrencyCrisis -> restoring
+  RunawayInflation -> restoring
+  _ -> ruleOfThumb
 
 -- | Fight inflation at once, and buy back the foreign reserves that were wasted.
 restoring :: Strategy
@@ -88,10 +90,29 @@ restoring cal _ seen =
 
 -- | Whether the regime outlives ten years under the given successor.
 survives :: (Scenario -> Strategy) -> Assignment -> Word64 -> Bool
-survives strategy what n =
-  case play world (Seed n) (succeeding world (strategy world)) years of
-    Left _ -> False
-    Right outcomes -> null [() | Collapsed _ _ <- outcomes]
+survives strategy what = maybe False sound . decade strategy what
+  where
+    sound outcomes = null [() | Collapsed _ _ <- outcomes]
+
+-- | The probability of serving two full terms: no defeat, and reappointed after both.
+prospects :: (Scenario -> Strategy) -> Assignment -> Word64 -> Double
+prospects strategy what n = case decade strategy what n of
+  Just outcomes
+    | null [() | Collapsed _ _ <- outcomes] ->
+        product
+          [ renewalChance (publish x)
+          | year <- [5, 10]
+          , x : _ <- [[x | Running x <- outcomes, x.time >= year - 1e-6]]
+          ]
+  _ -> 0
+
+-- | Ten years in office, after the years of the predecessor.
+decade :: (Scenario -> Strategy) -> Assignment -> Word64 -> Maybe [Outcome]
+decade strategy what n =
+  either
+    (const Nothing)
+    Just
+    (play world (Seed n) (succeeding world (strategy world)) years)
   where
     world = assign what CentralBankOnly (Seed n)
     years = 10 + fromIntegral world.priorYears

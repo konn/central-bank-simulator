@@ -27,6 +27,7 @@ import Data.Functor.Identity (Identity (..))
 import Data.MonadicStreamFunction (MSF, embed, feedback, mealy)
 import GHC.Generics (Generic)
 
+import CentralBank.Bubble
 import CentralBank.Disturbance
 import CentralBank.Economy
 import CentralBank.Economy.Dynamics
@@ -95,6 +96,8 @@ data World = World
   { outcome :: !Outcome
   , rulers :: !(Maybe Party)
     -- ^ 'Nothing' if the player is the government.
+  , erupted :: !(Maybe IncidentKind)
+    -- ^ Whether a bubble began or burst at this instant.
   }
   deriving (Show, Eq, Generic)
   deriving anyclass (NFData)
@@ -108,6 +111,7 @@ simulate
 simulate scenario seed = game scenario seed <$> calibrate scenario.params
 
 {- | Everything that will happen in a run, in chronological order. May be endless.
+Bubbles are not among it, because they depend on the player.
 
 The predecessor would do nothing about a run on the banks, and could leave a ruined
 country behind. So there are no rumours about banks before the player takes office.
@@ -119,7 +123,7 @@ incidentsOf scenario seed = merge scenario.incidents surprises
       filter (\x -> x.kind /= BankRumour || x.begins >= 0) $
         randomIncidents
           (scenario.params.openness > 0)
-          scenario.volatility.incidentsPerYear
+          scenario.volatility
           (fromIntegral (-scenario.priorYears))
           (streams seed).incidentStream
     merge (x : xs) (y : ys)
@@ -134,7 +138,8 @@ game scenario seed cal = feedback Nothing $ proc (action, seen) -> do
     fiscal scenario.authority scenario.volatility.politicalTurnover cal gens
       -<
         (seen, action.wishes, action.appeal)
-  disturbance <-
+  bubbly <- bubble timeStep scenario.volatility gens.bubbleStream -< (now, seen)
+  usual <-
     disturbances
       timeStep
       scenario.volatility
@@ -146,8 +151,14 @@ game scenario seed cal = feedback Nothing $ proc (action, seen) -> do
   outcome <-
     economy scenario.regime scenario.params cal first start
       -<
-        Inputs{policy = action.policy, fiscal = decided, disturbance}
-  returnA -< (World{outcome, rulers}, Just (latest outcome))
+        Inputs
+          { policy = action.policy
+          , fiscal = decided
+          , disturbance = together usual bubbly.effect
+          }
+  returnA
+    -<
+      (World{outcome, rulers, erupted = bubbly.struck}, Just (latest outcome))
   where
     first = -scenario.priorYears * stepsPerYear
     gens = streams seed
