@@ -12,8 +12,8 @@ jobs:
       matrix:
         plan: 
         - path: "cabal.project"
-          name: "ghc-9.12.5"
-          ghc: "9.12.5"
+          name: "ghc-9.12.4"
+          ghc: "9.12.4"
           is_head: false
       fail-fast: false
     env:
@@ -107,8 +107,8 @@ jobs:
         ## TODO: When OSS is ready, delete the following:
           plan: 
             - path: "cabal.project"
-              name: "ghc-9.12.5"
-              ghc: "9.12.5"
+              name: "ghc-9.12.4"
+              ghc: "9.12.4"
               is_head: false
       fail-fast: false
     env:
