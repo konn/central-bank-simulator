@@ -44,6 +44,7 @@ import Data.List.NonEmpty qualified as NonEmpty
 import Data.MonadicStreamFunction (MSF)
 import GHC.Generics (Generic)
 
+import CentralBank.Disturbance (Incident (..), IncidentKind)
 import CentralBank.Economy
 import CentralBank.Economy.Dynamics
 import CentralBank.Economy.Params
@@ -74,6 +75,8 @@ data Occasion
     Extraordinary
   | -- | Social unrest reached a new level.
     Alarmed !Alarm
+  | -- | Something happened that may call for a reaction.
+    Prompted !IncidentKind
   deriving (Show, Eq, Generic)
   deriving anyclass (NFData)
 
@@ -82,7 +85,7 @@ data Approval = Approval
   { level :: !Double
     -- ^ The requested value of 'CentralBank.Economy.Dynamics.bankSupport'.
   , due :: !Int
-    -- ^ In ticks since the start.
+    -- ^ In ticks since the player took office.
   }
   deriving (Show, Eq, Generic)
   deriving anyclass (NFData)
@@ -98,12 +101,14 @@ data Game = Game
   { setup :: !Setup
   , machine :: !(MSF Identity Action Outcome)
   , tick :: !Int
-    -- ^ How many instants have been simulated after the first one.
+    -- ^ Time in steps since the player took office. Negative before that.
   , phase :: !Phase
   , inForce :: !Action
   , awaitingApproval :: !(Maybe Approval)
   , alerted :: !Alarm
     -- ^ The level of unrest that has already caused a meeting.
+  , ahead :: [Incident]
+    -- ^ What is going to happen. Lazy, because it may be endless.
   , current :: !Snapshot
   , reports :: !(NonEmpty Report)
     -- ^ Newest first.
@@ -169,7 +174,9 @@ approvalTicks = 2 * ticksPerMeeting
 ticksUntilMeeting :: Game -> Int
 ticksUntilMeeting g = ticksPerMeeting - g.tick `mod` ticksPerMeeting
 
--- | Open the first meeting of a new game.
+{- | Open the first meeting of a new game. The years before it have passed under a
+predecessor who left every instrument at its neutral setting.
+-}
 begin :: Setup -> Either CalibrationError Game
 begin chosen = do
   cal <- calibrate chosen.scenario.params
@@ -178,22 +185,42 @@ begin chosen = do
         Action{policy = neutralPolicy, wishes = neutralFiscal cal}
       (outcome, machine) = step start neutral
       current = snapshotOf outcome
+      -- The predecessor passes every meeting without changes.
+      idle g = case g.phase of
+        InMeeting _ -> g{phase = Underway}
+        _ -> g
+      inherited =
+        foldl' (\g _ -> idle (advance g)) opening [1 .. lead]
+      opening =
+        Game
+          { setup = chosen
+          , machine
+          , tick = -lead
+          , phase = case outcome of
+              Running _ -> Underway
+              Collapsed why _ -> Over why
+          , inForce = neutral
+          , awaitingApproval = Nothing
+          , alerted = Quiet
+          , ahead =
+              dropWhile
+                ((<= current.time) . (.begins))
+                (incidentsOf chosen.scenario chosen.seed)
+          , current
+          , reports = publish current :| []
+          , news = []
+          , decisions = []
+          }
   pure
-    Game
-      { setup = chosen
-      , machine
-      , tick = 0
-      , phase = case outcome of
-          Running _ -> InMeeting Inaugural
-          Collapsed why _ -> Over why
-      , inForce = neutral
-      , awaitingApproval = Nothing
-      , alerted = Quiet
-      , current
-      , reports = publish current :| []
-      , news = []
-      , decisions = []
-      }
+    ( if isOver inherited
+        then inherited
+        else inherited{phase = InMeeting Inaugural}
+    )
+  where
+    lead = chosen.scenario.priorYears * stepsPerYear
+    isOver g = case g.phase of
+      Over _ -> True
+      _ -> False
 
 snapshotOf :: Outcome -> Snapshot
 snapshotOf (Running x) = x
@@ -228,20 +255,28 @@ advance g = case g.phase of
         , inForce = applied
         , awaitingApproval =
             maybe g.awaitingApproval (const Nothing) approved
+        , ahead = later
         , current = now
         , news =
             [ News{time = now.time, event}
             | event <-
                 [AlarmRaised alarm | alarm > g.alerted]
-                  <> happenings g.setup.scenario.authority g.current now
+                  <> map (Happened . (.kind)) struck
+                  <> happenings
+                    g.setup.scenario.authority
+                    g.setup.scenario.shocks
+                    g.current
+                    now
             ]
               <> g.news
         }
+    (struck, later) = span ((<= now.time) . (.begins)) g.ahead
     alarm = alarmOf (unrest now)
     -- Unrest has to calm down clearly before the same alarm can ring again.
     relaxed = min g.alerted (alarmOf (unrest now + 0.1))
     occasion
       | alarm > g.alerted = Just (Alarmed alarm)
+      | x : _ <- struck = Just (Prompted x.kind)
       | tick `mod` ticksPerMeeting == 0 = Just Regular
       | otherwise = Nothing
 

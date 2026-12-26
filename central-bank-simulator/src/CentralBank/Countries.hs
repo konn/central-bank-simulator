@@ -6,6 +6,7 @@ module CentralBank.Countries
   , Mandate (..)
   , countriesFor
   , sandbox
+  , predecessorYears
   )
 where
 
@@ -48,9 +49,15 @@ countriesFor = \case
   CentralBankOnly -> [minBound .. maxBound]
   WholeGovernment -> filter (/= Austere) [minBound .. maxBound]
 
+{- | Before the player takes office, a predecessor leaves everything unchanged for
+this long. This gives the first meeting a past to judge from.
+-}
+predecessorYears :: Int
+predecessorYears = 3
+
 sandbox :: Country -> Mandate -> Volatility -> Regime -> Scenario
 sandbox country mandate volatility regime =
-  situation{authority, volatility, regime}
+  situation{authority, volatility, regime, priorYears = predecessorYears}
   where
     situation = case country of
       Ordinary -> conventional

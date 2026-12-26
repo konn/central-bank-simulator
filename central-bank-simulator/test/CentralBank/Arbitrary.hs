@@ -108,10 +108,15 @@ genScenario = do
   capacityLoss <- between 0 0.2
   costPush <- between 0 0.1
   initialConfidence <- between (-0.5) 0.5
+  priorYears <- Gen.inRange (Range.inclusive (0, 3))
+  kind <- Gen.elem (minBound :| [succ minBound .. maxBound])
+  strikes <- between (-3) 10
+  severity <- between 0 1.5
   pure
     Scenario
       { volatility = ordinary
       , shocks = [SupplyShock{ends = begins + lasts, ..}]
+      , incidents = [Incident{kind, begins = strikes, severity}]
       , ..
       }
 

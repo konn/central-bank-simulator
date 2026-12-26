@@ -47,7 +47,7 @@ timeStep = 1 / fromIntegral stepsPerYear
 -- | The true state of the economy at one instant. Never show this to the player directly.
 data Snapshot = Snapshot
   { time :: !Double
-    -- ^ Years since the start.
+    -- ^ Years since the player took office. Negative before that.
   , inputs :: !Inputs
   , state :: !(State Double)
   , flow :: !Flows
@@ -140,10 +140,13 @@ economy
   :: Regime
   -> Params
   -> Calibration
+  -> Int
+  -- ^ How many steps after time zero the simulation starts. May be negative.
   -> State Double
   -- ^ Initial state.
   -> MSF Identity Inputs Outcome
-economy regime q cal initial = mealy step (Alive 0 False initial Nothing)
+economy regime q cal start initial =
+  mealy step (Alive start False initial Nothing)
   where
     step _ (Dead collapse lastSeen) =
       (Collapsed collapse lastSeen, Dead collapse lastSeen)

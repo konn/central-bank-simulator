@@ -10,6 +10,7 @@ module CentralBank.Simulation
   , steady
   , rateSchedule
   , simulate
+  , incidentsOf
   , play
   )
 where
@@ -34,6 +35,10 @@ data Scenario = Scenario
   , regime :: !Regime
   , volatility :: !Volatility
   , shocks :: ![SupplyShock]
+  , incidents :: ![Incident]
+    -- ^ Certain to happen, in chronological order. Random ones come on top.
+  , priorYears :: !Int
+    -- ^ How long the simulation runs before time zero, when the player takes office.
   , initialConfidence :: !Double
   }
   deriving (Show, Eq, Generic)
@@ -47,6 +52,8 @@ baselineScenario =
     , regime = Overthrowable
     , volatility = ordinary
     , shocks = []
+    , incidents = []
+    , priorYears = 0
     , initialConfidence = 0
     }
 
@@ -67,19 +74,41 @@ simulate
   :: Scenario -> Seed -> Either CalibrationError (MSF Identity Action Outcome)
 simulate scenario seed = game scenario seed <$> calibrate scenario.params
 
+-- | Everything that will happen in a run, in chronological order. May be endless.
+incidentsOf :: Scenario -> Seed -> [Incident]
+incidentsOf scenario seed = merge scenario.incidents surprises
+  where
+    surprises =
+      randomIncidents
+        scenario.volatility.incidentsPerYear
+        (fromIntegral (-scenario.priorYears))
+        (streams seed).incidentStream
+    merge (x : xs) (y : ys)
+      | x.begins <= y.begins = x : merge xs (y : ys)
+      | otherwise = y : merge (x : xs) ys
+    merge xs ys = xs <> ys
+
 game :: Scenario -> Seed -> Calibration -> MSF Identity Action Outcome
 game scenario seed cal = feedback Nothing $ proc (action, seen) -> do
-  now <- clock -< ()
+  now <- clock first -< ()
   decided <-
     fiscal scenario.authority cal gens.budgetStream -< (seen, action.wishes)
   disturbance <-
-    disturbances timeStep scenario.volatility scenario.shocks gens -< now
+    disturbances
+      timeStep
+      scenario.volatility
+      scenario.shocks
+      (incidentsOf scenario seed)
+      gens
+      -<
+        now
   outcome <-
-    economy scenario.regime scenario.params cal start
+    economy scenario.regime scenario.params cal first start
       -<
         Inputs{policy = action.policy, fiscal = decided, disturbance}
   returnA -< (outcome, Just (latest outcome))
   where
+    first = -scenario.priorYears * stepsPerYear
     gens = streams seed
     start = cal.initialState{confidence = scenario.initialConfidence}
 
@@ -87,8 +116,8 @@ latest :: Outcome -> Snapshot
 latest (Running x) = x
 latest (Collapsed _ x) = x
 
-clock :: MSF Identity () Double
-clock = mealy (\() n -> (fromIntegral n * timeStep, n + 1)) (0 :: Int)
+clock :: Int -> MSF Identity () Double
+clock = mealy (\() n -> (fromIntegral n * timeStep, n + 1))
 
 {- | How a simulated player decides, given the time and the latest snapshot.
 
@@ -100,13 +129,13 @@ type Strategy = Calibration -> Double -> Maybe Snapshot -> Action
 steady :: Strategy
 steady cal _ _ = Action{policy = neutralPolicy, wishes = neutralFiscal cal}
 
--- | Run a strategy for some years, or until the economy collapses.
+-- | Run a strategy for some years from the first instant, or until the economy collapses.
 play
   :: Scenario -> Seed -> Strategy -> Double -> Either CalibrationError [Outcome]
 play scenario seed strategy years = do
   cal <- calibrate scenario.params
   let loop = feedback Nothing $ proc ((), seen) -> do
-        now <- clock -< ()
+        now <- clock (-scenario.priorYears * stepsPerYear) -< ()
         outcome <- game scenario seed cal -< strategy cal now seen
         returnA -< (outcome, Just (latest outcome))
       ticks = round (years * fromIntegral stepsPerYear) + 1

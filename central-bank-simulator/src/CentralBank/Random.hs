@@ -24,12 +24,14 @@ data Streams = Streams
   , investmentStream :: !SMGen
   , pricingStream :: !SMGen
   , budgetStream :: !SMGen
+  , incidentStream :: !SMGen
   }
 
 streams :: Seed -> Streams
 streams (Seed seed) = Streams{..}
   where
-    (left, right) = splitSMGen (mkSMGen seed)
+    (sectors, incidentStream) = splitSMGen (mkSMGen seed)
+    (left, right) = splitSMGen sectors
     (consumptionStream, investmentStream) = splitSMGen left
     (pricingStream, budgetStream) = splitSMGen right
 

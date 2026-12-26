@@ -1,6 +1,6 @@
 {- | Reproduces the experiments of docs/DESIGN.md §6.
 
-Usage: @central-bank-simulator [situations|survival|governance]@. Without an
+Usage: @central-bank-simulator [situations|incidents|levers|governance|survival]@. Without an
 argument, everything is printed.
 -}
 module Main (main) where
@@ -10,7 +10,7 @@ import System.Environment (getArgs)
 import System.Random.SplitMix (mkSMGen, nextDouble)
 import Text.Printf (printf)
 
-import CentralBank.Disturbance (SupplyShock (..))
+import CentralBank.Disturbance
 import CentralBank.Economy
 import CentralBank.Economy.Dynamics
 import CentralBank.Economy.Params
@@ -22,12 +22,15 @@ import CentralBank.Simulation
 main :: IO ()
 main =
   getArgs >>= \case
-    [] -> situations >> governance >> survival
+    [] -> situations >> incidents >> levers >> governance >> survival
     ["situations"] -> situations
+    ["incidents"] -> incidents
+    ["levers"] -> levers
     ["governance"] -> governance
     ["survival"] -> survival
     _ ->
-      putStrLn "usage: central-bank-simulator [situations|governance|survival]"
+      putStrLn
+        "usage: central-bank-simulator [situations|incidents|levers|governance|survival]"
 
 -- | A run, reduced to its snapshots and how it ended.
 data Run = Run{snapshots :: [Snapshot], ending :: Maybe (Double, Collapse)}
@@ -137,6 +140,70 @@ situations = do
               }
         , wishes = neutralFiscal cal
         }
+
+-- | What each incident does to an ordinary economy when nobody reacts.
+incidents :: IO ()
+incidents = mapM_ line [minBound .. maxBound]
+  where
+    line kind =
+      printf
+        "%-16s gap %5.2f to %4.2f  inflation %4.2f to %4.2f\n"
+        (show kind)
+        (minimum (gaps kind))
+        (maximum (gaps kind))
+        (minimum (rates kind))
+        (maximum (rates kind))
+    gaps = map ((100 *) . outputGap) . after
+    rates = map ((100 *) . (.flow.inflation)) . after
+    after kind =
+      ( run
+          conventional{incidents = [Incident{kind, begins = 1, severity = 1}]}
+          steady
+          4
+      ).snapshots
+
+-- | How much each instrument moves the statistics of an ordinary economy, compared
+-- with leaving it alone.
+levers :: IO ()
+levers =
+  mapM_
+    (uncurry lever)
+    [ ("policy rate +1", \x -> Action{policy = x.policy{policyRate = 0.04}, wishes = x.wishes})
+    , ("bond share +20", \x -> Action{policy = x.policy{bondShareTarget = 0.45}, wishes = x.wishes})
+    , ("spending +1", \x -> x{wishes = x.wishes{spendingShare = x.wishes.spendingShare + 0.01}})
+    , ("tax rate +1", \x -> x{wishes = x.wishes{taxRate = x.wishes.taxRate + 0.01}})
+    , ("worker relief +1", \x -> x{wishes = x.wishes{workerRelief = 0.01}})
+    , ("owner relief +1", \x -> x{wishes = x.wishes{ownerRelief = 0.01}})
+    ]
+  where
+    lever :: String -> (Action -> Action) -> IO ()
+    lever name change = do
+      printf "%s\n" name
+      let xs =
+            (run conventional (\cal t seen -> change (steady cal t seen)) 10).snapshots
+          base = (run conventional steady 10).snapshots
+      mapM_
+        ( \t ->
+            mapM_ (row t) (find ((>= t - 1e-9) . (.time) . fst) (zip xs base))
+        )
+        [0, 0.25, 0.5, 1, 2, 5, 10]
+    row :: Double -> (Snapshot, Snapshot) -> IO ()
+    row t (x, y) =
+      printf
+        "   t%5.2f  jobless %+5.2f  inflation %+5.2f  long %+5.2f  loan %+5.2f  interest %+5.2f  deficit %+5.2f  public debt %+6.2f  firm debt %+6.2f  capital %+5.2f\n"
+        t
+        (d unemployment)
+        (d (.flow.inflation))
+        (d (.flow.longRate))
+        (d (.flow.loanRate))
+        (d (\z -> z.flow.publicInterest / z.flow.nominalOutput))
+        (d (\z -> z.flow.deficit / z.flow.nominalOutput))
+        (d publicDebtRatio)
+        (d firmDebtRatio)
+        (d capitalAdequacy)
+      where
+        d :: (Snapshot -> Double) -> Double
+        d f = 100 * (f x - f y)
 
 -- | Numbers in [0, 1), reproducible from an index.
 uniforms :: Int -> [Double]

@@ -2,7 +2,9 @@ module CentralBank.GameSpec (test_game) where
 
 import Data.Foldable (for_, toList)
 import Data.Functor.Identity (runIdentity)
-import Data.List (unfoldr)
+import Data.List (sort, unfoldr)
+import Data.List.NonEmpty (NonEmpty (..))
+import Data.List.NonEmpty qualified as NonEmpty
 import Data.MonadicStreamFunction (embed)
 import Test.Falsify (Property, discard, gen)
 import Test.Falsify.Generator qualified as Gen
@@ -13,7 +15,7 @@ import Test.Tasty.HUnit (assertBool, assertFailure, testCase, (@?=))
 
 import CentralBank.Arbitrary
 import CentralBank.Countries
-import CentralBank.Disturbance (ordinary, still)
+import CentralBank.Disturbance (Incident (..), ordinary, still)
 import CentralBank.Economy
 import CentralBank.Economy.Dynamics
 import CentralBank.Game
@@ -38,10 +40,11 @@ test_game =
         actions <- mapM (const anyAction) [1 .. 8 :: Int]
         let course = playThrough actions g
             -- The settings that applied during each step, starting with the first instant.
-            applied = map inForce (g : course)
+            applied = replicate inherited (inForce g) <> map inForce (g : course)
+            inherited = (setup g).scenario.priorYears * stepsPerYear
             expected machine =
               [publish x | Running x <- runIdentity (embed machine applied)]
-            survived = [latestReport x | x <- g : course, not (isOver x)]
+            survived = reverse (toList (history (NonEmpty.last (g :| course))))
         case simulate (setup g).scenario (setup g).seed of
           Left _ -> discard
           Right machine -> check "same reports" (survived == expected machine)
@@ -49,6 +52,27 @@ test_game =
         g <- start (Setup (sandbox Ordinary CentralBankOnly still Overthrowable) (Seed 0))
         let stops = [latestReport x | x <- playThrough (replicate 16 (inForce g)) g, isMeeting x]
         map (.time) stops @?= [fromIntegral n / 8 | n <- [1 .. 16 :: Int]]
+    , testCase "the player inherits the years of a predecessor" $ do
+        g <- start (Setup (sandbox Ordinary CentralBankOnly ordinary Overthrowable) (Seed 3))
+        let times = map (.time) (toList (history g))
+        (take 1 times, minimum times) @?= ([0], fromIntegral (-predecessorYears))
+        phase g @?= InMeeting Inaugural
+        assertBool "something has happened already" (not (null (news g)))
+    , testProperty "every incident is reported once, and prompts a meeting" $ do
+        g <- anyGame
+        actions <- mapM (const anyAction) [1 .. 40 :: Int]
+        let course = playThrough actions g
+            final = NonEmpty.last (g :| course)
+            now = (latestReport final).time
+            opening = fromIntegral (-(setup g).scenario.priorYears)
+            due =
+              [ x.kind
+              | x <- takeWhile ((<= now) . (.begins)) (incidentsOf (setup g).scenario (setup g).seed)
+              , x.begins > opening
+              ]
+            told = [kind | News{event = Happened kind} <- news final]
+        check (show (due, reverse told)) (sameKinds due told)
+        check "met" (and [isMeeting x | x <- course, not (isOver x), justHappened x])
     , testProperty "more support for the banks takes two meetings, less takes none" $ do
         g <- anyGame
         level <- gen (between 0 4)
@@ -71,7 +95,7 @@ test_game =
                       { policy = PolicyInput{policyRate = 0.07, bondShareTarget = 0.25}
                       , wishes = calmly.wishes
                       }
-              pure (playThrough (replicate 24 calmly <> replicate 136 harsh) g)
+              pure (playThrough (replicate 160 harsh) g)
         doomed <- reckless Overthrowable
         let alarms = [level | x <- doomed, InMeeting (Alarmed level) <- [phase x]]
         alarms @?= [Warning, Emergency]
@@ -88,6 +112,15 @@ test_game =
     ]
   where
     support x = x.wishes.bankSupport
+    sameKinds xs ys = sort xs == sort ys
+    justHappened x =
+      not
+        ( null
+            [ ()
+            | News{time, event = Happened _} <- news x
+            , time == (latestReport x).time
+            ]
+        )
     asking level x =
       let current = inForce x
           wishes = current.wishes :: FiscalInput

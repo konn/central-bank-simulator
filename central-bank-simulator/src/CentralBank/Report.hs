@@ -23,6 +23,7 @@ where
 import Control.DeepSeq (NFData)
 import GHC.Generics (Generic)
 
+import CentralBank.Disturbance (IncidentKind, SupplyShock, shortageAt)
 import CentralBank.Economy
 import CentralBank.Economy.Dynamics
 import CentralBank.Economy.State (State (..))
@@ -31,7 +32,7 @@ import CentralBank.Fiscal (Authority (..), ReliefKind (..))
 -- | All ratios are fractions, not percentages. Amounts are relative to GDP.
 data Report = Report
   { time :: !Double
-    -- ^ Years since the start.
+    -- ^ Years since the player took office. Negative before that.
   , policyRate, longRate, loanRate :: !Double
   , centralBankBondShare :: !Double
   , inflation :: !Double
@@ -98,12 +99,15 @@ data Event
   | BailoutRepaid
   | BanksFailed
   | AlarmRaised !Alarm
+  | Happened !IncidentKind
   deriving (Show, Eq, Generic)
   deriving anyclass (NFData)
 
--- | What the newspapers write about, given two successive states.
-happenings :: Authority -> Snapshot -> Snapshot -> [Event]
-happenings authority old new =
+{- | What the newspapers write about, given two successive states. Incidents are not
+included, because a state does not tell them apart from ordinary fluctuations.
+-}
+happenings :: Authority -> [SupplyShock] -> Snapshot -> Snapshot -> [Event]
+happenings authority shocks old new =
   concat
     [ case authority of
         IndependentGovernment _ -> cash <> taxes
@@ -116,7 +120,7 @@ happenings authority old new =
     , [BanksFailed | new.banksResolved]
     ]
   where
-    short x = x.inputs.disturbance.capacityLoss > 0
+    short x = shortageAt shocks x.time
     bailedOut x = x.state.publicStake > 1e-4 * x.state.firmDebt
     cash = changes CashPayment (relief new - relief old)
     taxes =
