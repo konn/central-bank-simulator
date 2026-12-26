@@ -2,6 +2,8 @@
 module CentralBank.Web.View (view) where
 
 import Data.Foldable (toList)
+import Data.List.NonEmpty (NonEmpty)
+import Data.List.NonEmpty qualified as NonEmpty
 import Data.Maybe (isJust)
 import Miso (Attribute, text)
 import Miso qualified
@@ -12,6 +14,7 @@ import Miso.Html.Property qualified as HP
 import Miso.String (MisoString, fromMisoString, ms)
 import Text.Read (readMaybe)
 
+import CentralBank.Assessment
 import CentralBank.Assignments
 import CentralBank.Countries
 import CentralBank.Economy (Regime (..), stepsPerYear)
@@ -19,12 +22,14 @@ import CentralBank.Economy.Dynamics (financeWeight, jobWeight, priceWeight)
 import CentralBank.Fiscal (Party, persuasion)
 import CentralBank.Game
 import CentralBank.Report
+import CentralBank.Simulation (Scenario (..))
 import CentralBank.Survey (Precision (..))
 import CentralBank.Web.Briefing
 import CentralBank.Web.Dial
 import CentralBank.Web.Influence
 import CentralBank.Web.Model
 import CentralBank.Web.Statistic
+import CentralBank.Web.View.Backstage
 import CentralBank.Web.View.Chart
 import CentralBank.Web.View.Glossary
 import CentralBank.Web.View.Words
@@ -36,7 +41,10 @@ view model
   | model.readsGuide = guide model.choice.mandate
   | otherwise = case model.screen of
       Choosing problem -> choosing model.choice (isJust problem)
-      Playing s -> playing model.audible model.choice s
+      Playing s
+        | Just hindsight <- s.backstage ->
+            backstage model.choice s.pointedAt hindsight
+        | otherwise -> playing model.audible model.choice s
 
 -- * Before the game
 
@@ -217,6 +225,7 @@ guide mandate =
              []
              [ H.h2_ [] [text "教科書どおりとは限りません"]
              , H.p_ [] [text "ここに書いたのは一般論です。金利の効き方も、利子を受け取るのが誰かも、国によって違います。数字が思ったとおりに動かないときは、その国の事情を疑ってください。"]
+             , H.p_ [] [text "「裏側を見る」を押すと、その国の本当の性質、統計に出ない数字、別の政策をとった場合の経過が分かります。箱庭ではいつでも、シナリオでは終わった後に見られます。"]
              ]
          , H.button_ [HP.class_ "primary", HE.onClick (ReadGuide False)] [text "手引きを閉じる"]
          ]
@@ -283,17 +292,19 @@ playing audible c s =
     ]
     [ H.header_
         []
-        [ H.h1_ [] [text (nationName c)]
-        , H.p_ [HP.class_ "date"] [text (date now.time)]
-        , H.p_ [HP.class_ "tenure"] [text (tenureLeft s.game)]
-        , H.p_ [HP.class_ "status"] [text (momentName (moment s))]
-        , H.p_
-            [HP.class_ "mandate"]
-            [text (mandateName c.mandate)]
-        , toggle audible "音" (SetAudible (not audible))
-        , H.button_ [HE.onClick (ReadGuide True)] [text "手引き"]
-        , H.button_ [HE.onClick Leave] [text "国を選び直す"]
-        ]
+        ( [ H.h1_ [] [text (nationName c)]
+          , H.p_ [HP.class_ "date"] [text (date now.time)]
+          , H.p_ [HP.class_ "tenure"] [text (tenureLeft s.game)]
+          , H.p_ [HP.class_ "status"] [text (momentName (moment s))]
+          , H.p_
+              [HP.class_ "mandate"]
+              [text (mandateName c.mandate)]
+          , toggle audible "音" (SetAudible (not audible))
+          , H.button_ [HE.onClick (ReadGuide True)] [text "手引き"]
+          , H.button_ [HE.onClick Leave] [text "国を選び直す"]
+          ]
+            <> [H.button_ [HE.onClick (Peek True)] [text "裏側を見る"] | mayPeek c s]
+        )
     , H.div_
         [HP.class_ "desk"]
         [ H.section_ [HP.classList_ [("panel", True), ("long", c.mandate /= CentralBankOnly)]] (panel c s)
@@ -302,10 +313,11 @@ playing audible c s =
             [ press s
             , briefing s
             , standingWithPublic (isJust (currentTerm s.game) && not (isOver s.game)) (reference s) now
+            , unrestMonitor ((setup s.game).scenario.regime) (reference s) reports
             , conditions (reference s) now
             , H.div_
                 [HP.class_ "charts", HE.onPointerLeave (const (PointAt Nothing))]
-                (map (chart reports s.pointedAt) (charts precision))
+                (map (chart (.time) 10 reports s.pointedAt) (charts precision))
             , table precision (toList reports)
             ]
         ]
@@ -353,6 +365,7 @@ panel c s = case phase s.game of
     [ H.h2_ [] [text (maybe "任期満了" (\n -> "第" <> ms n <> "期の任期が満了") (currentTerm s.game))]
     , H.p_ [] [text (offerStory c.mandate <> "この任期の成績は次のとおりです。")]
     , achievements (recordSince termStart (history s.game))
+    , marks termStart
     , H.p_ [HP.class_ "question"] [text ("もう" <> ms yearsPerTerm <> "年、続投しますか?")]
     , H.button_ [HP.class_ "primary", HE.onClick (Answer True)] [text "続投する"]
     , H.button_ [HE.onClick (Answer False)] [text "退任する"]
@@ -366,11 +379,21 @@ panel c s = case phase s.game of
         ]
     , H.h3_ [] [text "在任中の成績"]
     , achievements (recordSince 0 (history s.game))
-    , H.button_ [HP.class_ "primary", HE.onClick Start] [text "同じ条件でやり直す"]
-    , H.button_ [HE.onClick Leave] [text "国を選び直す"]
+    , marks 0
+    , H.button_ [HP.class_ "primary", HE.onClick (Peek True)] [text "経済の裏側を見る"]
     ]
+      <> [ H.button_
+             [HE.onClick Rewind]
+             [text ("警告が出た時点(" <> date (latestReport g).time <> ")からやり直す")]
+         | Just g <- [s.warned]
+         , Defeated _ <- [why]
+         ]
+      <> [ H.button_ [HE.onClick Start] [text "同じ条件で最初からやり直す"]
+         , H.button_ [HE.onClick Leave] [text "国を選び直す"]
+         ]
   where
     now = latestReport s.game
+    marks start = reportCard (assess (since start (history s.game)))
     termStart =
       maybe 0 (\n -> fromIntegral ((n - 1) * yearsPerTerm)) (currentTerm s.game)
     weeks =
@@ -521,6 +544,19 @@ achievements r =
         <> fixed 0 (measure statistic r.after)
         <> unit
 
+-- | The four fields of the assessment, which are never added up.
+reportCard :: [Mark] -> View context props
+reportCard marks =
+  H.dl_
+    [HP.class_ "marks"]
+    [ H.div_
+        []
+        [ H.dt_ [] [text (fieldName m.field)]
+        , H.dd_ [] [H.b_ [HP.class_ (if m.grade == Poor then "poor" else "")] [text (gradeName m.grade)], H.small_ [] [text (evidenceOf m)]]
+        ]
+    | m <- marks
+    ]
+
 isOver :: Game -> Bool
 isOver g = case phase g of
   Over _ -> True
@@ -569,7 +605,7 @@ briefing s =
     $ [ H.h3_
           []
           [ text "事務局の報告"
-          , H.small_ [] [text ("( )内は" <> since <> "からの変化")]
+          , H.small_ [] [text ("( )内は" <> origin <> "からの変化")]
           ]
       , H.div_ [HP.class_ "findings"] (map finding (findings now))
       , H.p_ [HP.class_ "advice"] [text (advice (advise now (100 * now.policyRate)))]
@@ -589,7 +625,7 @@ briefing s =
   where
     now = latestReport s.game
     old = reference s
-    since = if s.lastDecision == Nothing then "1年前" else "前回の決定"
+    origin = if s.lastDecision == Nothing then "1年前" else "前回の決定"
     finding f =
       H.div_
         [HP.class_ (mood f.verdict)]
@@ -657,12 +693,82 @@ standingWithPublic termed old now =
       | chance >= 1 = "いま任期が終われば、必ず再任を打診されます。"
       | otherwise = "いま任期が終わった場合、再任を打診される確率は" <> percent 0 chance <> "です。"
 
+{- | How close society is to breaking point, and why. The marks are the levels at which
+the game stops and at which the regime falls.
+-}
+unrestMonitor :: Regime -> Report -> NonEmpty Report -> View context props
+unrestMonitor regime old reports =
+  H.section_
+    [HP.class_ ("unrest " <> mood)]
+    [ H.h3_
+        []
+        [ term (Figure Unrest)
+        , H.b_ [] [text (fixed 0 level)]
+        , H.small_ [] [text ("/ 100点 " <> difference Unrest old now)]
+        , H.span_ [HP.class_ "mood"] [text (icon <> alarmName now.alarm)]
+        ]
+    , H.div_
+        []
+        [ H.ul_
+            [HP.class_ "legend"]
+            [ H.li_
+                []
+                [ H.span_ [HP.class_ ("key " <> colour)] []
+                , term (Figure cause)
+                , H.b_ [] [text (fixed 0 (measure cause now))]
+                ]
+            | (cause, colour) <- causes
+            ]
+        , H.div_
+            [HP.class_ "track", HP.role_ "presentation"]
+            [ H.div_
+                [ HP.class_ colour
+                , CSS.style_ [CSS.width (fixed 1 (100 * measure cause now / max 100 level) <> "%")]
+                ]
+                []
+            | (cause, colour) <- causes
+            , measure cause now > 0.05
+            ]
+        , H.div_
+            [HP.class_ "scale"]
+            [H.small_ [] [text x] | x <- ["警告 30", "非常事態 60", end <> " 100"]]
+        ]
+    , H.p_ [HP.class_ "outlook"] [text outlook]
+    ]
+  where
+    now = NonEmpty.head reports
+    level = measure Unrest now
+    causes =
+      [ (UnrestOverBanks, "s1")
+      , (UnrestOverPrices, "s2")
+      , (UnrestOverJobs, "s3")
+      ]
+    end = case regime of
+      Overthrowable -> "体制崩壊"
+      Unshakeable -> "限界"
+    outlook = case stirring reports of
+      ([], _)
+        | level < 0.5 -> "いまは溜まっていません。貸し渋り、10%を超える物価の変動、15%を超える失業が続くと、溜まり始めます。"
+        | otherwise -> "新たには溜まっていません。危機のない状態が続けば、数年かけて引いていきます。"
+      (growing, pace) ->
+        joined (map statisticName growing)
+          <> "が不安を高めています。この1か月の変化は"
+          <> signed 1 pace
+          <> "点です。"
+    joined = \case
+      [] -> ""
+      [x] -> x
+      x : xs -> x <> "と" <> joined xs
+    (mood, icon) = case now.alarm of
+      Quiet -> ("quiet", "○ ")
+      Warning -> ("warning", "▲ ")
+      Emergency -> ("emergency", "■ ")
+
 conditions :: Report -> Report -> View context props
 conditions old now =
   H.dl_
     [HP.class_ "conditions"]
-    [ entry [HP.class_ (mood now.alarm)] SocialMood (icon now.alarm <> alarmName now.alarm) ""
-    , figure PublicStake 1 "%"
+    [ figure PublicStake 1 "%"
     , figure LongRate 1 "%"
     , figure LoanRate 1 "%"
     , figure Deficit 1 "%"
@@ -684,11 +790,6 @@ conditions old now =
         [ H.dt_ [] [term subject]
         , H.dd_ [] [text content, H.small_ [] [text change]]
         ]
-    mood = \case
-      Quiet -> "quiet"
-      Warning -> "warning"
-      Emergency -> "emergency"
-    icon = \case Quiet -> "○ "; Warning -> "▲ "; Emergency -> "■ "
     lending
       | now.creditSupply >= 0.99 = "通常"
       | now.creditSupply >= 0.5 = "貸し渋り"
@@ -704,19 +805,21 @@ facts :: [(MisoString, MisoString)] -> View context props
 facts rows =
   H.dl_ [HP.class_ "facts"] [item [] label content | (label, content) <- rows]
 
-charts :: Precision -> [Chart]
+charts :: Precision -> [Chart Report]
 charts precision =
   [ Chart
       { title = "物価と金利"
+      , unit = "%"
       , series =
           [ figure Inflation
-          , Series (Instrument PolicyRate) ((100 *) . (.policyRate)) 0
+          , Series (Explained (Instrument PolicyRate)) (Just . (100 *) . (.policyRate)) 0
           ]
       , reference = Just (2, "物価目標 2%")
       , atLeast = (0, 6)
       }
   , Chart
       { title = "雇用と生産"
+      , unit = "%"
       , series =
           [ figure Unemployment
           , figure OutputGap
@@ -726,6 +829,7 @@ charts precision =
       }
   , Chart
       { title = "債務(GDP比)"
+      , unit = "%"
       , series =
           [ figure PublicDebt
           , figure FirmDebt
@@ -735,16 +839,31 @@ charts precision =
       }
   , Chart
       { title = "銀行の体力"
+      , unit = "%"
       , series = [figure CapitalAdequacy]
       , reference = Just (7, "これを割ると貸し渋り")
       , atLeast = (0, 12)
+      }
+  , Chart
+      { title = "信頼と社会不安"
+      , unit = "点"
+      , series = [figure Trust, figure Unrest]
+      , reference = Just (30, "不安がここを超えると警告")
+      , atLeast = (0, 100)
+      }
+  , Chart
+      { title = "労働者の取り分"
+      , unit = "%"
+      , series = [figure WorkerIncome, figure WorkerWealth]
+      , reference = Nothing
+      , atLeast = (0, 100)
       }
   ]
   where
     figure statistic =
       Series
-        (Figure statistic)
-        (measure statistic)
+        (Explained (Figure statistic))
+        (Just . measure statistic)
         (delayOf precision statistic)
 
 -- | The latest headline in large print, and the earlier ones beside it.
@@ -775,7 +894,7 @@ table precision reports =
     [ H.summary_ [] [text "数値を表で見る(四半期ごと)"]
     , H.table_
         []
-        [ H.thead_ [] [H.tr_ [] (H.th_ [] [text "時期"] : [H.th_ [] [text (termName s.subject)] | s <- columns])]
+        [ H.thead_ [] [H.tr_ [] (H.th_ [] [text "時期"] : [H.th_ [] [text (labelText s.subject)] | s <- columns])]
         , H.tbody_
             []
             [ H.tr_ [] (H.th_ [] [text (date x.time)] : [H.td_ [] [text (entry s x)] | s <- columns])
@@ -789,7 +908,7 @@ table precision reports =
     entry s x
       | x.time > now - fromIntegral s.delay / fromIntegral stepsPerYear + 1e-9 =
           "未公表"
-      | otherwise = fixed 1 (s.value x)
+      | otherwise = maybe "" (fixed 1) (s.value x)
     quarterly x =
       round (x.time * fromIntegral stepsPerYear) `mod` (stepsPerYear `div` 4)
         == 0

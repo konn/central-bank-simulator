@@ -38,6 +38,9 @@ module CentralBank.Web.View.Words
   , speedDetail
   , cadenceName
   , statisticName
+  , fieldName
+  , gradeName
+  , evidenceOf
   , guideline
   , remark
   , advice
@@ -49,6 +52,7 @@ where
 import Miso.String (MisoString, ms)
 import Numeric (showFFloat)
 
+import CentralBank.Assessment
 import CentralBank.Assignments
 import CentralBank.Countries
 import CentralBank.Disturbance (IncidentKind (..))
@@ -420,6 +424,35 @@ statisticName = \case
   TrustInPrices -> "物価"
   TrustInJobs -> "雇用"
   TrustInFinance -> "金融"
+  Unrest -> "社会不安"
+  UnrestOverBanks -> "銀行の危機"
+  UnrestOverPrices -> "物価の混乱"
+  UnrestOverJobs -> "失業"
+
+fieldName :: Field -> MisoString
+fieldName = \case
+  Prices -> "物価の安定"
+  Jobs -> "雇用"
+  Finance -> "金融の安定"
+  Fairness -> "分配"
+
+gradeName :: Grade -> MisoString
+gradeName = \case
+  Excellent -> "優"
+  Good -> "良"
+  Passable -> "可"
+  Poor -> "不可"
+
+evidenceOf :: Mark -> MisoString
+evidenceOf m = case m.field of
+  Prices -> "目標との差は平均" <> points <> "ポイント"
+  Jobs -> "平常を超えた失業は平均" <> points <> "ポイント"
+  Finance
+    | m.evidence > 0 -> "貸し渋りの期間は全体の" <> percent 0 m.evidence
+    | otherwise -> "貸し渋りなし"
+  Fairness -> "労働者の取り分は" <> signed 1 (100 * m.evidence) <> "ポイント"
+  where
+    points = fixed 1 (100 * m.evidence)
 
 -- | What to compare a statistic of the briefing with.
 guideline :: Statistic -> MisoString

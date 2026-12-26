@@ -12,6 +12,7 @@
   --accent-wash: #e6efec;
   --s1: #257de0;
   --s2: #f47230;
+  --s3: #00b894;
   --warning: #fbb315;
   --critical: #dc3c3d;
   --critical-fill: #c22f30;
@@ -32,6 +33,7 @@
     --accent-wash: #1e2d29;
     --s1: #338ced;
     --s2: #e76624;
+    --s3: #00a888;
   }
 }
 
@@ -186,7 +188,7 @@ legend { font-weight: 600; margin-bottom: 0.6rem; padding: 0; }
 
 @media (min-width: 62.01rem) {
   .legend .tip,
-  .conditions > :nth-child(5n) .tip, .conditions > :nth-child(5n+4) .tip,
+  .conditions > :nth-child(4n) .tip, .conditions > :nth-child(4n+3) .tip,
   .findings > :nth-child(4n) .tip, 
   .trust .fields > :nth-child(n+2) .tip, .findings > :nth-child(4n+3) .tip { left: auto; right: 0; }
 }
@@ -238,22 +240,40 @@ legend { font-weight: 600; margin-bottom: 0.6rem; padding: 0; }
 .track { height: 0.6rem; border-radius: 3px; background: var(--sunken); overflow: hidden; }
 .track div { height: 100%; background: var(--accent); border-radius: 3px; }
 
-.conditions { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 0.8rem 1rem; }
+/* Social unrest: the parts add up along a scale that ends where the regime falls. */
+.unrest { background: var(--surface); border: 1px solid var(--hairline); border-radius: 8px; padding: 0.8rem 1.1rem 0.9rem; display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 0.5rem 2rem; align-items: center; }
+.unrest h3 b { font-size: 1.5rem; margin: 0 0.25em 0 0.6em; }
+.unrest h3 small { font-weight: 400; }
+.unrest .mood { display: block; font-size: 1rem; margin-top: 0.2rem; }
+.unrest.warning .mood::first-letter { color: var(--warning); }
+.unrest.emergency .mood { color: var(--critical); }
+.unrest .track { display: flex; gap: 2px; margin: 0.35rem 0 0.15rem; position: relative; background: linear-gradient(var(--ink-2), var(--ink-2)) 30% 0 / 1px 100% no-repeat, linear-gradient(var(--ink-2), var(--ink-2)) 60% 0 / 1px 100% no-repeat, var(--sunken); }
+.unrest .track div { flex: none; border-radius: 2px; }
+.unrest .track .s1 { background: var(--s1); }
+.unrest .track .s2 { background: var(--s2); }
+.unrest .track .s3 { background: var(--s3); }
+.unrest .scale { position: relative; height: 1.2rem; }
+.unrest .scale small { position: absolute; transform: translateX(-50%); white-space: nowrap; }
+.unrest .scale :nth-child(1) { left: 30%; }
+.unrest .scale :nth-child(2) { left: 60%; }
+.unrest .scale :nth-child(3) { right: 0; transform: none; }
+.unrest .outlook { grid-column: 1 / -1; color: var(--ink-2); font-size: 0.85rem; }
+
+.conditions { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 0.8rem 1rem; }
 .conditions dt { font-size: 0.8rem; color: var(--ink-2); }
 .conditions dd { font-size: 1.05rem; font-weight: 600; }
-.conditions .warning dd::first-letter { color: var(--warning); }
-.conditions .emergency dd { color: var(--critical); }
 
 .charts { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 1rem; }
 .chart { background: var(--surface); border: 1px solid var(--hairline); border-radius: 8px; padding: 0.8rem 0.9rem 0.4rem; }
 .chart figcaption { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 0 1rem; }
 .chart h3 small { margin-left: 0.4em; font-weight: 400; }
-.legend { display: flex; gap: 1rem; list-style: none; padding: 0; font-size: 0.82rem; color: var(--ink-2); }
-.legend li { display: flex; align-items: center; gap: 0.35rem; }
+.legend { display: flex; flex-wrap: wrap; gap: 0 1rem; list-style: none; padding: 0; font-size: 0.82rem; color: var(--ink-2); }
+.legend li { white-space: nowrap; display: flex; align-items: center; gap: 0.35rem; }
 .legend b { color: var(--ink); min-width: 2.6em; text-align: right; }
 .key { width: 14px; height: 2px; border-radius: 1px; background: currentColor; }
 .key.s1 { color: var(--s1); }
 .key.s2 { color: var(--s2); }
+.key.s3 { color: var(--s3); }
 .chart svg { display: block; width: 100%; height: auto; margin-top: 0.4rem; }
 .grid line { stroke: var(--grid); }
 .grid.zero line { stroke: var(--ink-2); stroke-opacity: 0.6; }
@@ -266,9 +286,11 @@ line.crosshair { stroke: var(--ink-2); }
 path.line { fill: none; stroke-width: 2; stroke-linejoin: round; stroke-linecap: round; }
 path.s1 { stroke: var(--s1); }
 path.s2 { stroke: var(--s2); }
+path.s3 { stroke: var(--s3); }
 .dot { stroke: var(--surface); stroke-width: 2; }
 circle.s1 { fill: var(--s1); }
 circle.s2 { fill: var(--s2); }
+circle.s3 { fill: var(--s3); }
 .target { fill: transparent; }
 
 /* As tall as four headlines, so that nothing below moves when news arrives. */
@@ -284,6 +306,29 @@ circle.s2 { fill: var(--s2); }
 .table table { border-collapse: collapse; font-size: 0.84rem; margin-top: 0.6rem; width: 100%; }
 .table th, .table td { padding: 0.25rem 0.7rem; text-align: right; border-bottom: 1px solid var(--grid); white-space: nowrap; }
 .table th { font-weight: 500; color: var(--ink-2); }
+
+/* The four fields of the assessment */
+.marks { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0.7rem 1rem; }
+.marks dt { font-size: 0.8rem; color: var(--ink-2); }
+.marks b { display: block; font: 600 1.5rem/1.2 var(--serif); }
+.marks b.poor { color: var(--critical); }
+.marks small { line-height: 1.4; display: block; }
+
+/* Behind the scenes */
+.backstage { max-width: 72rem; margin: 0 auto; padding: 2.5rem 1.25rem 4rem; display: grid; gap: 2.2rem; }
+.backstage > header { display: flex; flex-wrap: wrap; gap: 1rem; justify-content: space-between; align-items: center; }
+.backstage h1 { font-size: 2rem; }
+.backstage h2 { font-size: 1.25rem; }
+.backstage section { display: grid; gap: 0.8rem; }
+.backstage section > p { max-width: 44em; }
+.backstage .table table { width: auto; min-width: 40rem; }
+.backstage .table th, .backstage .table td { text-align: left; padding-right: 1.4rem; }
+.backstage .traits td:last-child { white-space: normal; min-width: 16rem; }
+.backstage .traits td:nth-child(2), .traits td:nth-child(3) { text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.formulas { display: grid; gap: 1rem; }
+.formulas dt { font-weight: 600; }
+.formulas .formula { font-family: var(--serif); font-size: 1.05rem; background: var(--surface); border: 1px solid var(--hairline); border-radius: 6px; padding: 0.5rem 0.9rem; margin: 0.25rem 0; overflow-x: auto; }
+.formulas dd p { color: var(--ink-2); }
 
 /* The guide */
 .guide { max-width: 48rem; margin: 0 auto; padding: 2.5rem 1.25rem 4rem; display: grid; gap: 2rem; }
@@ -319,7 +364,7 @@ circle.s2 { fill: var(--s2); }
 }
 @media (max-width: 44rem) {
   .conditions, .findings { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-  .trust { grid-template-columns: minmax(0, 1fr); }
+  .trust, .unrest { grid-template-columns: minmax(0, 1fr); }
   .trust .fields { grid-template-columns: minmax(0, 1fr); gap: 0.5rem; }
   .charts, fieldset, fieldset.countries { grid-template-columns: minmax(0, 1fr); }
   .playing > header .mandate { margin-right: 0; }

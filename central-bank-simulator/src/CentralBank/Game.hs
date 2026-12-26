@@ -35,6 +35,9 @@ module CentralBank.Game
   , setup
   , decisions
 
+    -- * What the player cannot see
+  , observations
+
     -- * Calendar
   , ticksPerMeeting
   , approvalTicks
@@ -210,6 +213,10 @@ change the older reports, too.
 -}
 history :: Game -> NonEmpty Report
 history g = known g.setup.precision g.observations
+
+-- | The true course of events, newest first. Only for "CentralBank.Hindsight".
+observations :: Game -> NonEmpty Observation
+observations g = g.observations
 
 -- | Newest first.
 news :: Game -> [News]

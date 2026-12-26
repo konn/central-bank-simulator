@@ -18,12 +18,13 @@ module CentralBank.Web.Model
   , Message (..)
   , respond
   , nextBeat
+  , mayPeek
   )
 where
 
 import Data.Foldable (find)
 import Data.List.NonEmpty qualified as NonEmpty
-import Data.Maybe (fromMaybe)
+import Data.Maybe (fromMaybe, isNothing)
 import Data.Word (Word64)
 
 import CentralBank.Assignments
@@ -32,8 +33,9 @@ import CentralBank.Disturbance (ordinary, still)
 import CentralBank.Economy (Regime (..), stepsPerYear)
 import CentralBank.Economy.Params (CalibrationError)
 import CentralBank.Game
+import CentralBank.Hindsight (Hindsight, lookBack)
 import CentralBank.Random (Seed (..))
-import CentralBank.Report (Report (..))
+import CentralBank.Report (Alarm (..), Report (..))
 import CentralBank.Simulation (Action)
 import CentralBank.Survey (Precision (..))
 import CentralBank.Web.Dial
@@ -87,6 +89,10 @@ data Session = Session
     -- ^ What was known when the player last concluded a meeting.
   , pointedAt :: !(Maybe Double)
     -- ^ The time that the pointer is showing in the charts.
+  , warned :: !(Maybe Game)
+    -- ^ The meeting in which the latest wave of unrest was announced.
+  , backstage :: !(Maybe Hindsight)
+    -- ^ While the player looks behind the scenes, time stands still.
   }
   deriving (Eq)
 
@@ -150,6 +156,10 @@ data Message
   | HeedIncidents !Bool
   | ReadGuide !Bool
   | SetAudible !Bool
+  | -- | Look behind the scenes, or stop doing so.
+    Peek !Bool
+  | -- | Return to the meeting in which the warning was given.
+    Rewind
   | PointAt !(Maybe Double)
   | Beat !Int
   deriving (Show, Eq)
@@ -192,6 +202,8 @@ respond message model = case message of
                 , heedsIncidents = kept (.heedsIncidents) True
                 , lastDecision = Nothing
                 , pointedAt = Nothing
+                , warned = Nothing
+                , backstage = Nothing
                 }
         }
   Leave -> restarted model{screen = Choosing Nothing}
@@ -214,6 +226,17 @@ respond message model = case message of
   HeedIncidents heedsIncidents -> playing \s -> s{heedsIncidents}
   ReadGuide readsGuide -> restarted model{readsGuide}
   SetAudible audible -> model{audible}
+  Peek yes -> restarted $ playing \s ->
+    s
+      { backstage =
+          if yes && mayPeek model.choice s
+            then Just (lookBack s.game)
+            else Nothing
+      , pointedAt = Nothing
+      }
+  Rewind -> restarted $ playing \s -> case s.warned of
+    Just g -> settle s{game = g, lastDecision = Nothing, pointedAt = Nothing}
+    Nothing -> s
   PointAt pointedAt -> playing \s -> s{pointedAt}
   Beat n
     | n == model.beat ->
@@ -232,6 +255,15 @@ respond message model = case message of
       Playing old -> field old
       Choosing _ -> preset
 
+{- | Whether the player may see hidden values: always in the sandbox, and after the end
+of a scenario.
+-}
+mayPeek :: Choice -> Session -> Bool
+mayPeek c s = case (c.venture, phase s.game) of
+  (FreePlay, _) -> True
+  (Assigned, Over _) -> True
+  (Assigned, _) -> False
+
 {- | When the clock should tick next, in seconds, and the message to send then.
 'Nothing' while time stands still.
 -}
@@ -239,7 +271,8 @@ nextBeat :: Model -> Maybe (Double, Message)
 nextBeat model = case model.screen of
   Playing s
     | Underway <- phase s.game
-    , not model.readsGuide ->
+    , not model.readsGuide
+    , Nothing <- s.backstage ->
         Just
           ( secondsPerYear s.speed / fromIntegral stepsPerYear
           , Beat model.beat
@@ -288,8 +321,12 @@ settle :: Session -> Session
 settle s
   | unwanted =
       s{game = decide (standing s.game) s.game, draft = standing s.game}
-  | otherwise = s{draft = standing s.game}
+  | otherwise = s{draft = standing s.game, warned}
   where
+    warned = case phase s.game of
+      InMeeting (Alarmed level)
+        | level == Warning || isNothing s.warned -> Just s.game
+      _ -> s.warned
     unwanted = case phase s.game of
       InMeeting Regular -> not scheduled
       InMeeting (Prompted _) -> not (s.heedsIncidents || scheduled)

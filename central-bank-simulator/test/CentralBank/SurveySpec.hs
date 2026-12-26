@@ -28,8 +28,12 @@ test_survey =
     , testProperty "figures that need no survey are always exact" $ do
         xs <- observations
         let prompt x =
-              ([x.time, x.policyRate, x.longRate, x.loanRate, x.capitalAdequacy, x.creditSupply, x.trust], x.alarm)
+              ([x.time, x.policyRate, x.longRate, x.loanRate, x.capitalAdequacy, x.creditSupply, x.trust, x.unrestOverBanks, x.unrestOverPrices, x.unrestOverJobs], x.alarm)
         check "same" (fmap prompt (known Surveyed xs) == fmap prompt (known Exact xs))
+    , testProperty "the alarm follows from the published levels of unrest" $ do
+        xs <- observations
+        let agrees x = x.alarm == alarmOf (x.unrestOverBanks + x.unrestOverPrices + x.unrestOverJobs)
+        check "agrees" (all agrees (known Surveyed xs))
     , testProperty "nothing hints at figures that are not published yet" $ do
         xs <- observations
         let seen = NonEmpty.head (known Surveyed xs)

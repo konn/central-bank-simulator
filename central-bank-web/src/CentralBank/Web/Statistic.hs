@@ -29,6 +29,10 @@ data Statistic
   | TrustInPrices
   | TrustInJobs
   | TrustInFinance
+  | Unrest
+  | UnrestOverBanks
+  | UnrestOverPrices
+  | UnrestOverJobs
   deriving (Show, Eq, Ord, Enum, Bounded)
 
 measure :: Statistic -> Report -> Double
@@ -53,6 +57,10 @@ measure statistic x =
     TrustInPrices -> x.trustInPrices
     TrustInJobs -> x.trustInJobs
     TrustInFinance -> x.trustInFinance
+    Unrest -> x.unrestOverBanks + x.unrestOverPrices + x.unrestOverJobs
+    UnrestOverBanks -> x.unrestOverBanks
+    UnrestOverPrices -> x.unrestOverPrices
+    UnrestOverJobs -> x.unrestOverJobs
 
 -- | How many time steps pass until a figure is published for the first time.
 delayOf :: Precision -> Statistic -> Int

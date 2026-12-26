@@ -119,6 +119,28 @@ test_model =
           chosen.scenario @?= assign IndebtedState CentralBankOnly (Seed 5)
         (after [ChooseVenture Assigned, ChooseAssignment ThriftyState, ChooseMandate WholeGovernment] initial).choice.assignment
           @?= IndebtedState
+    , testCase "time stands still behind the scenes" $ do
+        let running = after [Start, Conclude] initial
+            peeking = after [Peek True] running
+        assertBool "ran before" (isJust (nextBeat running))
+        withSession peeking \s -> assertBool "shown" (isJust s.backstage)
+        assertBool "stopped" (isNothing (nextBeat peeking))
+        assertBool "runs again" (isJust (nextBeat (after [Peek False] peeking)))
+    , testCase "a scenario keeps its secrets until the end" $ do
+        let started = after [ChooseVenture Assigned, ChooseAssignment BoomingFirms, Start, Peek True] initial
+        withSession started \s -> assertBool "hidden" (isNothing s.backstage)
+    , testCase "after a defeat, the player can return to the warning" $ do
+        let reckless = [quiet, ChooseCountry Overborrowed, ChooseRegime Overthrowable, Start, SetCadence OnlyAlarms, Turn PolicyRate 15]
+            lost = case dropWhile (not . finished) (take 40 (iterate (untilStopped . after [Conclude]) (after reckless initial))) of
+              model : _ -> model
+              [] -> initial
+            finished model = case model.screen of
+              Playing s | Over _ <- phase s.game -> True
+              _ -> False
+        assertBool "lost" (finished lost)
+        withSession (after [Rewind] lost) \s -> case phase s.game of
+          InMeeting (Alarmed _) -> pure ()
+          other -> assertFailure (show other)
     , testCase "starting again repeats the same history" $ do
         let seeded = after [ChooseSeed 7, ChooseRegime Overthrowable, Start] initial
             passing = after [SetCadence OnlyAlarms, HeedIncidents False, Conclude]

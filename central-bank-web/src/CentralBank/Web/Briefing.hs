@@ -11,8 +11,10 @@ module CentralBank.Web.Briefing
   , Advice (..)
   , advise
   , shortOfReserves
+  , stirring
   , Record (..)
   , recordSince
+  , since
   )
 where
 
@@ -21,6 +23,7 @@ import Data.List.NonEmpty qualified as NonEmpty
 
 import CentralBank.Economy (stepsPerYear)
 import CentralBank.Report (Alarm (..), Report (..))
+import CentralBank.Survey (monthly)
 import CentralBank.Web.Statistic
 
 data Finding = Finding
@@ -70,26 +73,45 @@ data Record = Record
   }
   deriving (Show, Eq)
 
+-- | The reports from the given time on. Newest first, and never empty.
+since :: Double -> NonEmpty Report -> NonEmpty Report
+since start (latest :| earlier) =
+  latest :| takeWhile ((>= start - 1e-9) . (.time)) earlier
+
 -- | The record from the given time until the latest report. Reports are newest first.
 recordSince :: Double -> NonEmpty Report -> Record
-recordSince start (latest :| earlier) =
+recordSince start reports =
   Record
     { averageInflation = mean Inflation
     , averageUnemployment = mean Unemployment
     , before = NonEmpty.last period
-    , after = latest
+    , after = NonEmpty.head reports
     , tenseYears =
         fromIntegral (length (NonEmpty.filter ((> Quiet) . (.alarm)) period))
           / fromIntegral stepsPerYear
     }
   where
-    period = latest :| takeWhile ((>= start - 1e-9) . (.time)) earlier
+    period = since start reports
     mean statistic =
       sum (fmap (measure statistic) period) / fromIntegral (length period)
 
 -- | Whether banks need the central bank to meet their payments.
 shortOfReserves :: Report -> Bool
 shortOfReserves x = x.emergencyLoans > 1e-3
+
+{- | The causes for which unrest has grown within the past month, and its growth in
+points. Reports are newest first.
+-}
+stirring :: NonEmpty Report -> ([Statistic], Double)
+stirring (now :| earlier) =
+  ( filter
+      ((> 0.01) . growth)
+      [UnrestOverBanks, UnrestOverPrices, UnrestOverJobs]
+  , growth Unrest
+  )
+  where
+    before = NonEmpty.last (now :| take monthly earlier)
+    growth statistic = measure statistic now - measure statistic before
 
 data Advice
   = Tighten

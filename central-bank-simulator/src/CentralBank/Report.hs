@@ -45,6 +45,8 @@ data Report = Report
   , trust :: !Double
   , trustInPrices, trustInJobs, trustInFinance :: !Double
     -- ^ How much each field contributes to 'trust', which is their sum.
+  , unrestOverBanks, unrestOverPrices, unrestOverJobs :: !Double
+    -- ^ Social unrest by cause. The regime falls when the sum reaches 1.
   , alarm :: !Alarm
   , spendingShare, taxRate, workerRelief, ownerRelief :: !Double
   , investmentSupport :: !Double
@@ -82,6 +84,9 @@ publish x =
     , trustInPrices = priceWeight * x.state.priceTrust
     , trustInJobs = jobWeight * x.state.jobTrust
     , trustInFinance = financeWeight * x.state.financeTrust
+    , unrestOverBanks = x.state.financeUnrest
+    , unrestOverPrices = x.state.priceUnrest
+    , unrestOverJobs = x.state.jobUnrest
     , alarm = alarmOf (unrest x)
     , spendingShare = x.inputs.fiscal.spendingShare
     , taxRate = x.inputs.fiscal.taxRate
@@ -102,7 +107,8 @@ publish x =
     workerWealth = x.state.workerDeposits + x.state.workerBonds
     ownerWealth = x.state.ownerDeposits + x.state.ownerBonds + x.state.ownerCash
 
--- | How visible social unrest has become (§5.11). The exact level stays hidden.
+-- | How visible social unrest has become (§5.11). How fast it grows in this country
+-- stays hidden.
 data Alarm = Quiet | Warning | Emergency
   deriving (Show, Eq, Ord, Enum, Bounded, Generic)
   deriving anyclass (NFData)

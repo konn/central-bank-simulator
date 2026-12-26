@@ -66,6 +66,7 @@ library
     CentralBank.Web.Statistic
     CentralBank.Web.View
     CentralBank.Web.View.Axis
+    CentralBank.Web.View.Backstage
     CentralBank.Web.View.Chart
     CentralBank.Web.View.Glossary
     CentralBank.Web.View.Words

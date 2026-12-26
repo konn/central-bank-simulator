@@ -1,4 +1,4 @@
-{- | Line charts of the published statistics over the last ten years.
+{- | Line charts of anything that has a time.
 
 All charts share one crosshair: pointing at a year in one of them shows the
 values of that moment in the legends of all.
@@ -6,8 +6,9 @@ values of that moment in the legends of all.
 module CentralBank.Web.View.Chart
   ( Chart (..)
   , Series (..)
+  , Label (..)
+  , labelText
   , chart
-  , windowYears
   )
 where
 
@@ -23,31 +24,39 @@ import Miso.Svg.Element qualified as S
 import Miso.Svg.Property qualified as SP
 
 import CentralBank.Economy (stepsPerYear)
-import CentralBank.Report (Report (..))
 import CentralBank.Web.Model (Message (..))
 import CentralBank.Web.View.Axis (gridLines)
-import CentralBank.Web.View.Glossary (Term, term)
+import CentralBank.Web.View.Glossary (Term, term, termName)
 import CentralBank.Web.View.Words (date, fixed)
 
-data Chart = Chart
+data Chart a = Chart
   { title :: !MisoString
-  , series :: ![Series]
+  , unit :: !MisoString
+  , series :: ![Series a]
   , reference :: !(Maybe (Double, MisoString))
     -- ^ A level worth comparing with, and what it is.
   , atLeast :: !(Double, Double)
     -- ^ The vertical axis always covers this interval.
   }
 
--- | Values are in per cent.
-data Series = Series
-  { subject :: !Term
-  , value :: !(Report -> Double)
+-- | Values are in the unit of the chart.
+data Series a = Series
+  { subject :: !Label
+  , value :: !(a -> Maybe Double)
+    -- ^ The line has a gap where there is no value.
   , delay :: !Int
     -- ^ Time steps until a value is published. Nothing is drawn before that.
   }
 
-windowYears :: Double
-windowYears = 10
+data Label
+  = -- | With an explanation on demand.
+    Explained !Term
+  | Plain !MisoString
+
+labelText :: Label -> MisoString
+labelText = \case
+  Explained x -> termName x
+  Plain name -> name
 
 -- The coordinate system of the drawing.
 width, height, left, right, top, bottom :: Double
@@ -58,25 +67,32 @@ right = 470
 top = 8
 bottom = 166
 
--- | Draw reports, newest first. The second argument is the time pointed at.
+-- | The last argument but one is the time pointed at.
 chart
-  :: NonEmpty Report
+  :: (a -> Double)
+  -- ^ When something was.
+  -> Double
+  -- ^ How many years to show at most.
+  -> NonEmpty a
+  -- ^ Newest first.
   -> Maybe Double
-  -> Chart
+  -> Chart a
   -> View context props model Message
-chart reports pointedAt c =
+chart timeOf windowYears reports pointedAt c =
   H.figure_
     [HP.class_ "chart"]
     [ H.figcaption_
         []
-        [ H.h3_ [] [text c.title, H.small_ [] [text ("%" <> maybe "" (const (" ・ " <> date shown.time)) pointedAt)]]
+        [ H.h3_ [] [text c.title, H.small_ [] [text (c.unit <> maybe "" (const (" ・ " <> date (timeOf shown))) pointedAt)]]
         , H.ul_
             [HP.class_ "legend"]
             [ H.li_
                 []
                 [ H.span_ [HP.class_ ("key s" <> ms n)] []
-                , term s.subject
-                , H.b_ [] [text (fixed 1 (s.value shown))]
+                , case s.subject of
+                    Explained x -> term x
+                    Plain name -> H.span_ [] [text name]
+                , H.b_ [] [text (maybe "—" (fixed 1) (s.value shown))]
                 ]
             | (n, s) <- numbered
             ]
@@ -96,14 +112,14 @@ chart reports pointedAt c =
                ]
             <> [ S.circle_
                    [ HP.class_ ("dot s" <> ms n)
-                   , SP.cx_ (number (across marked.time))
-                   , SP.cy_ (number (up (s.value marked)))
+                   , SP.cx_ (number (across at))
+                   , SP.cy_ (number (up v))
                    , SP.r_ "4"
                    ]
                | (n, s) <- numbered
-               , let marked = latest shown.time s
+               , Just (at, v) <- [latest (timeOf shown) s]
                ]
-            <> [ line "crosshair" (across shown.time) top (across shown.time) bottom
+            <> [ line "crosshair" (across (timeOf shown)) top (across (timeOf shown)) bottom
                | Just _ <- [pointedAt]
                ]
             <> map target [0 .. slots - 1]
@@ -111,26 +127,28 @@ chart reports pointedAt c =
     ]
   where
     numbered = zip [1 :: Int ..] c.series
-    now = (NonEmpty.head reports).time
-    begins = max (NonEmpty.last reports).time (now - windowYears)
-    visible = NonEmpty.takeWhile ((>= begins) . (.time)) reports
+    now = timeOf (NonEmpty.head reports)
+    begins = max (timeOf (NonEmpty.last reports)) (now - windowYears)
+    visible = NonEmpty.takeWhile ((>= begins) . timeOf) reports
     shown = case pointedAt of
       Nothing -> NonEmpty.head reports
-      Just t -> case dropWhile ((> t) . (.time)) visible of
+      Just t -> case dropWhile ((> t) . timeOf) visible of
         x : _ -> x
         [] -> NonEmpty.head reports
 
     published s =
-      [ x
+      [ (timeOf x, v)
       | x <- visible
-      , x.time <= now - fromIntegral s.delay / fromIntegral stepsPerYear + 1e-9
+      , timeOf x
+          <= now - fromIntegral s.delay / fromIntegral stepsPerYear + 1e-9
+      , Just v <- [s.value x]
       ]
-    latest t s = case dropWhile ((> t) . (.time)) (published s) of
-      x : _ -> x
-      [] -> shown
+    latest t s = case dropWhile ((> t) . fst) (published s) of
+      x : _ -> Just x
+      [] -> Nothing
 
     -- Scales.
-    values = [s.value x | s <- c.series, x <- visible]
+    values = [v | s <- c.series, (_, v) <- published s]
     rows =
       gridLines
         (minimum (fst c.atLeast : values))
@@ -143,8 +161,8 @@ chart reports pointedAt c =
       "M"
         <> MS.intercalate
           "L"
-          [ number (across x.time) <> " " <> number (up (s.value x))
-          | x <- published s
+          [ number (across t) <> " " <> number (up v)
+          | (t, v) <- published s
           ]
 
     -- Decoration.
@@ -157,14 +175,13 @@ chart reports pointedAt c =
             [text (fixed (if highest - lowest < 4 then 1 else 0) v)]
         ]
     years =
-      [ y
-      | y <-
-          [ -2
-          , 0
-            .. 2 * fromIntegral (floor ((begins + windowYears) / 2) :: Int)
+      [ step * fromIntegral n
+      | n <-
+          [ ceiling (begins / step)
+            .. floor ((begins + windowYears) / step) :: Int
           ]
-      , y >= begins
       ]
+    step = if windowYears > 20 then 5 else 2
     vertical y =
       S.text_
         [ SP.x_ (number (across y))

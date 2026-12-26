@@ -53,6 +53,7 @@ library
   hs-source-dirs: src
   -- cabal-gild: discover src --exclude=src/**/Internal.hs --exclude=src/**/Internal/**/*.hs
   exposed-modules:
+    CentralBank.Assessment
     CentralBank.Assignments
     CentralBank.Countries
     CentralBank.Disturbance
@@ -62,6 +63,7 @@ library
     CentralBank.Economy.State
     CentralBank.Fiscal
     CentralBank.Game
+    CentralBank.Hindsight
     CentralBank.Random
     CentralBank.Report
     CentralBank.Scenarios
@@ -100,12 +102,14 @@ test-suite central-bank-simulator-test
   -- cabal-gild: discover test --exclude=test/Test.hs
   other-modules:
     CentralBank.Arbitrary
+    CentralBank.AssessmentSpec
     CentralBank.AssignmentsSpec
     CentralBank.Economy.DynamicsSpec
     CentralBank.Economy.ParamsSpec
     CentralBank.Economy.StateSpec
     CentralBank.FiscalSpec
     CentralBank.GameSpec
+    CentralBank.HindsightSpec
     CentralBank.RandomSpec
     CentralBank.ScenariosSpec
     CentralBank.SimulationSpec

@@ -18,7 +18,6 @@ import CentralBank.Web.View.Words
 data Term
   = Figure !Statistic
   | Instrument !Dial
-  | SocialMood
   | LendingMood
   deriving (Show, Eq)
 
@@ -26,7 +25,6 @@ termName :: Term -> MisoString
 termName = \case
   Figure statistic -> statisticName statistic
   Instrument dial -> dialName dial
-  SocialMood -> "社会情勢"
   LendingMood -> "銀行の貸出姿勢"
 
 -- | The name of a term, with its explanation on demand.
@@ -40,8 +38,6 @@ term x =
 
 meaning :: Term -> MisoString
 meaning = \case
-  SocialMood ->
-    "街の落ち着き具合。平穏・警告・非常事態の3段階。失業、物価の混乱、銀行の危機が続くと悪化し、警告から1年足らずで体制が崩れることもある。"
   LendingMood -> "銀行がどれだけ貸し出しに応じているか。自己資本が足りなくなると貸し渋り、企業は投資できなくなる。"
   Instrument dial -> case dial of
     PolicyRate ->
@@ -80,3 +76,8 @@ meaning = \case
     TrustInPrices -> "インフレ率が目標の2%に近いほど上がる。高すぎても低すぎても下がる。50点満点。"
     TrustInJobs -> "失業率が平常の5%以下なら上がり、それより悪いほど下がる。30点満点。"
     TrustInFinance -> "銀行がふつうに貸し出しているときは上がり、貸し渋りや破綻で下がる。20点満点。"
+    Unrest ->
+      "人々の怒りがどれだけ溜まっているか。30点で警告、60点で非常事態、100点で体制が崩壊する。深刻な危機の間だけ溜まり、総裁への信頼が低いほど速い。危機が去ると数年かけて引く。"
+    UnrestOverBanks -> "銀行の貸し渋りや破綻が招いた不安。"
+    UnrestOverPrices -> "物価が1年に10%を超えて動くと溜まり始める不安。"
+    UnrestOverJobs -> "失業率が15%を超えると溜まり始める不安。"

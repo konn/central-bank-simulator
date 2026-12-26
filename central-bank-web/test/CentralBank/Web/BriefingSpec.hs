@@ -12,6 +12,7 @@ import CentralBank.Random (Seed (..))
 import CentralBank.Report (Alarm (..), Report (..))
 import CentralBank.Survey (Precision (..))
 import CentralBank.Web.Briefing
+import CentralBank.Web.Statistic
 
 test_briefing :: TestTree
 test_briefing =
@@ -28,6 +29,18 @@ test_briefing =
         advise x{unemployment = 0.1} 3 @?= Ease
         advise x{unemployment = 0.1} 0 @?= EaseWithBonds
         advise x{inflation = 0.04, unemployment = 0.1} 3 @?= Torn
+    , testCase "what stirs unrest shows in its growth over a month" $ do
+        x <- calmReport
+        let run f = map f [4, 3 .. 1] <> [x]
+            growing n = x{unrestOverPrices = 0.01 * n, unrestOverJobs = 0.2}
+            fading n = x{unrestOverBanks = 0.3 - 0.01 * n}
+            seen xs = case xs of
+              newest : earlier -> fst (stirring (newest :| earlier))
+              [] -> []
+        seen [x] @?= []
+        seen (run fading <> [x{unrestOverBanks = 0.3}]) @?= [UnrestOverBanks]
+        seen (map growing [9, 8 .. 1]) @?= [UnrestOverPrices]
+        seen (map fading [9, 8 .. 1]) @?= []
     , testCase "the record covers the period asked for, and nothing before" $ do
         x <- calmReport
         let y = x{inflation = 0.04, alarm = Warning, time = 2}
