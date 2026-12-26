@@ -328,6 +328,8 @@ it in the colours.
 data Moment
   = Passing
   | Meeting
+  | -- | The player stopped the time.
+    Summoned
   | Shaken
   | Alerted
   | -- | The player may stay for another term.
@@ -339,10 +341,12 @@ data Moment
 moment :: Session -> Moment
 moment s = case phase s.game of
   Underway -> Passing
+  InMeeting Extraordinary -> Summoned
   InMeeting (Prompted _) -> Shaken
   InMeeting (Gripped _ _) -> Shaken
   InMeeting (Reformed _) -> Shaken
   InMeeting (Alarmed _) -> Alerted
+  InMeeting (Mistrusted _) -> Alerted
   InMeeting _ -> Meeting
   Reappointed _ -> Asked
   Over Retired -> Honoured
@@ -357,6 +361,8 @@ settle s
   where
     warned = case phase s.game of
       InMeeting (Alarmed level)
+        | level == Warning || isNothing s.warned -> Just s.game
+      InMeeting (Mistrusted level)
         | level == Warning || isNothing s.warned -> Just s.game
       _ -> s.warned
     unwanted = case phase s.game of

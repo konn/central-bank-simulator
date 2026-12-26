@@ -53,6 +53,7 @@ module CentralBank.Web.View.Words
   , remark
   , strainStory
   , advice
+  , debtStory
   , delay
   )
 where
@@ -174,6 +175,8 @@ occasionWords texts scenario seed t = \case
   Extraordinary -> scene Texts.ExtraordinaryMeeting []
   Alarmed Emergency -> scene Texts.EmergencyMeeting []
   Alarmed _ -> scene Texts.WarningMeeting []
+  Mistrusted Emergency -> scene Texts.DebtEmergencyMeeting []
+  Mistrusted _ -> scene Texts.DebtWarningMeeting []
   Prompted kind -> scene Texts.IncidentMeeting (about (texts.incidents kind))
   Gripped fad craze ->
     let x = texts.incidents (if craze == Burst then BubbleBurst else Mania)
@@ -206,6 +209,8 @@ headline texts seed = \case
   ForeignReservesRanLow -> says Texts.ForeignReservesRanLow []
   AlarmRaised Emergency -> says Texts.EmergencyDeclared []
   AlarmRaised _ -> says Texts.UnrestSpread []
+  DebtDoubted Emergency -> says Texts.DebtShunned []
+  DebtDoubted _ -> says Texts.DebtDoubted []
   Happened kind -> nameOf (texts.incidents kind)
   Raving fad craze -> raveHeadline texts seed fad craze
   GovernmentFormed party ->
@@ -310,6 +315,7 @@ finish mandate = \case
     Overthrown Revolution -> Texts.Revolution
     BrokenDown RunawayPrices -> Texts.RunawayPrices
     BrokenDown BondMarketVanished -> Texts.BondMarketVanished
+    BrokenDown DebtRepudiated -> Texts.DebtRepudiated
     BrokenDown Ungovernable -> Texts.Ungovernable
 
 nameOf, storyOf :: Card -> MisoString
@@ -386,6 +392,7 @@ momentName :: Moment -> MisoString
 momentName = \case
   Passing -> "▶ 時間が進んでいます"
   Meeting -> "● 決定を待っています"
+  Summoned -> "● 臨時会合: 決定を待っています"
   Shaken -> "● 出来事: 決定を待っています"
   Alerted -> "● 緊急: 決定を待っています"
   Asked -> "● 続投するかを決めてください"
@@ -458,6 +465,7 @@ statisticName = \case
   Deficit -> "財政赤字"
   PublicInterest -> "国債の利払い"
   PublicDebt -> "政府の債務"
+  DebtCredit -> "国債の信用"
   FirmDebt -> "企業の債務"
   CapitalAdequacy -> "銀行の自己資本比率"
   BondShare -> "中央銀行の国債保有"
@@ -552,8 +560,8 @@ evidenceOf m = case m.field of
   Prices -> "目標との差は平均" <> points <> "ポイント"
   Jobs -> "平常を超えた失業は平均" <> points <> "ポイント"
   Finance
-    | m.evidence > 0 -> "貸し渋りの期間は全体の" <> percent 0 m.evidence
-    | otherwise -> "貸し渋りなし"
+    | m.evidence > 0 -> "貸し渋りか国債不安が、期間の" <> percent 0 m.evidence
+    | otherwise -> "貸し渋りも国債不安もなし"
   Fairness -> "労働者の取り分は" <> signed 1 (100 * m.evidence) <> "ポイント"
   where
     points = fixed 1 (100 * m.evidence)
@@ -617,6 +625,23 @@ strainStory lending x strain =
     <> (if soundCapital then "" else "緊急融資では、自己資本の不足は直せません。")
   where
     soundCapital = soundBanks x
+
+-- | What the doubt about public debt means, and what helps.
+debtStory :: Mandate -> Report -> MisoString
+debtStory mandate x =
+  ( case x.debtAlarm of
+      Quiet -> "▲ 国債を警戒する投資家が出始めました。"
+      Warning -> "▲ 国債を敬遠する投資家が増え、長期金利が上がっています。"
+      Emergency -> "■ 国債の買い手が消えかけています。残された時間は長くありません。"
+  )
+    <> "国債の信用は"
+    <> percent 0 x.debtCredit
+    <> "で、0%になると政府は支払いに行き詰まります。必要なのは、赤字と利払いを減らすことです。"
+    <> case mandate of
+      WholeGovernment -> "増税や支出の削減と、利下げが効きます。"
+      CentralBankWithInfluence -> "政府には財政の立て直しを求め、自分では利下げで利払いを軽くできます。"
+      CentralBankOnly -> "財政は政府が決めるので、あなたにできるのは、利下げで利払いを軽くすることです。"
+    <> "国債の保有目標を上げれば時間を稼げますが、物価高を招きやすくなります。"
 
 advice :: Mandate -> Advice -> MisoString
 advice mandate = \case

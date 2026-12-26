@@ -50,6 +50,9 @@ data Report = Report
   , unrestOverBanks, unrestOverPrices, unrestOverJobs :: !Double
     -- ^ Social unrest by cause. The regime falls when the sum reaches 1.
   , alarm :: !Alarm
+  , debtCredit :: !Double
+    -- ^ How far investors still trust public debt. Nobody buys it at 0.
+  , debtAlarm :: !Alarm
   , spendingShare, taxRate, workerRelief, ownerRelief :: !Double
   , investmentSupport :: !Double
     -- ^ Share of the cost of investment. Negative if investment is taxed.
@@ -95,6 +98,8 @@ publish x =
     , unrestOverPrices = x.state.priceUnrest
     , unrestOverJobs = x.state.jobUnrest
     , alarm = alarmOf (unrest x)
+    , debtCredit = max 0 (1 - x.state.doubt)
+    , debtAlarm = alarmOf x.state.doubt
     , spendingShare = x.inputs.fiscal.spendingShare
     , taxRate = x.inputs.fiscal.taxRate
     , workerRelief = x.inputs.fiscal.workerRelief
@@ -121,8 +126,8 @@ publish x =
     workerWealth = x.state.workerDeposits + x.state.workerBonds
     ownerWealth = x.state.ownerDeposits + x.state.ownerBonds + x.state.ownerCash
 
--- | How visible social unrest has become (§5.11). How fast it grows in this country
--- stays hidden.
+-- | How visible social unrest (§5.11), or doubt about public debt (§5.18), has become. How
+-- fast it grows in this country stays hidden.
 data Alarm = Quiet | Warning | Emergency
   deriving (Show, Eq, Ord, Enum, Bounded, Generic)
   deriving anyclass (NFData)
@@ -148,6 +153,8 @@ data Event
   | -- | The central bank can hardly support the currency any more.
     ForeignReservesRanLow
   | AlarmRaised !Alarm
+  | -- | Investors turn away from public debt.
+    DebtDoubted !Alarm
   | Happened !IncidentKind
   | -- | People are excited about something. Whether that matters, nobody can tell yet.
     Raving !Fad !Craze

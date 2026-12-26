@@ -49,6 +49,7 @@ lead Nothing now news =
 ongoing :: Report -> [News] -> News -> Bool
 ongoing now news x = case x.event of
   AlarmRaised level -> now.alarm >= level
+  DebtDoubted level -> now.debtAlarm >= level
   BanksFailed -> tight
   BailoutBegan -> now.publicStake > 1e-3 && tight
   ReservesRanShort -> shortOfReserves now

@@ -371,7 +371,7 @@ playing texts audible c s =
   H.main_
     [ HP.class_ "playing"
     , HP.data_ "moment" (momentKey (moment s))
-    , HP.data_ "alarm" (alarmKey now.alarm)
+    , HP.data_ "alarm" (alarmKey (max now.alarm now.debtAlarm))
     , HP.data_ "sound" (if audible then "on" else "off")
     ]
     [ H.header_
@@ -412,6 +412,7 @@ playing texts audible c s =
     momentKey = \case
       Passing -> "running"
       Meeting -> "meeting"
+      Summoned -> "summoned"
       Shaken -> "incident"
       Alerted -> "alarm"
       Asked -> "offer"
@@ -784,6 +785,11 @@ briefing trading mandate s =
              ]
          | marginsSqueezed now
          ]
+      <> [ H.p_
+             [HP.classList_ [("urgent", now.debtAlarm == Emergency)]]
+             [text (debtStory mandate now)]
+         | measure DebtCredit now < 90
+         ]
   where
     now = latestReport s.game
     old = reference s
@@ -1017,7 +1023,7 @@ evidence trading s =
 
 charts :: Bool -> Precision -> [(Tab, Chart Report)]
 charts trading precision =
-  zip [Activity, Activity, Money, Money, People, People] domestic
+  zip [Activity, Activity, Money, Money, Money, People, People] domestic
     <> map (Assets,) assetCharts
     <> (if trading then map (Abroad,) foreignCharts else [])
   where
@@ -1050,6 +1056,13 @@ charts trading precision =
               , figure FirmDebt
               ]
           , reference = Nothing
+          , atLeast = (0, 100)
+          }
+      , Chart
+          { title = "国債の信用"
+          , unit = "%"
+          , series = [figure DebtCredit]
+          , reference = Just (70, "ここを割ると警告")
           , atLeast = (0, 100)
           }
       , Chart

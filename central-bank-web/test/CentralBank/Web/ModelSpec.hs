@@ -106,6 +106,7 @@ test_model =
         withSession opened \s -> moment s @?= Meeting
         withSession running \s -> moment s @?= Passing
         withSession (untilStopped running) \s -> moment s @?= Shaken
+        withSession (after [CallMeeting] running) \s -> moment s @?= Summoned
     , testCase "changes are measured from the last decision, at first from a year ago" $ do
         let opened = after [quiet, Start] initial
         withSession opened \s -> (reference s).time @?= -1

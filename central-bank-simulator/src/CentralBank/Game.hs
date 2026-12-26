@@ -68,6 +68,7 @@ import CentralBank.Disturbance (Incident (..), IncidentKind)
 import CentralBank.Economy
 import CentralBank.Economy.Dynamics
 import CentralBank.Economy.Params
+import CentralBank.Economy.State (State (..))
 import CentralBank.Fiscal (Party, ReliefKind (..))
 import CentralBank.Random (Seed, Streams (..), streams)
 import CentralBank.Report
@@ -120,6 +121,8 @@ data Occasion
     Extraordinary
   | -- | Social unrest reached a new level.
     Alarmed !Alarm
+  | -- | Doubt about public debt reached a new level.
+    Mistrusted !Alarm
   | -- | Something happened that may call for a reaction.
     Prompted !IncidentKind
   | -- | A bubble began or burst.
@@ -159,6 +162,8 @@ data Game = Game
   , awaitingApproval :: !(Maybe Approval)
   , alerted :: !Alarm
     -- ^ The level of unrest that has already caused a meeting.
+  , mistrusted :: !Alarm
+    -- ^ The same for doubt about public debt.
   , ahead :: [Incident]
     -- ^ What is going to happen. Lazy, because it may be endless.
   , current :: !Snapshot
@@ -320,6 +325,7 @@ begin chosen = do
           , customary = neutral
           , awaitingApproval = Nothing
           , alerted = Quiet
+          , mistrusted = Quiet
           , ahead =
               dropWhile
                 ((<= current.time) . (.begins))
@@ -358,7 +364,8 @@ advance g = case g.phase of
               | not termEnds -> InMeeting why
               | fortunate -> Reappointed why
               | otherwise -> Over Dismissed
-        , alerted = if alarm > g.alerted then alarm else relaxed
+        , alerted = standingAlarm g.alerted (unrest now)
+        , mistrusted = standingAlarm g.mistrusted now.state.doubt
         , office
         , observations =
             NonEmpty.cons Observation{snapshot = now, errors} g.observations
@@ -398,6 +405,7 @@ advance g = case g.phase of
             [ News{time = now.time, event}
             | event <-
                 [AlarmRaised alarm | alarm > g.alerted]
+                  <> [DebtDoubted doubt | doubt > g.mistrusted]
                   <> map GovernmentFormed (toList reform)
                   <> map (uncurry Raving) crazes
                   <> map (Happened . (.kind)) struck
@@ -416,16 +424,24 @@ advance g = case g.phase of
     crazes = [(x.fad, craze) | x <- stirring, Just craze <- [visible x.turn]]
     (struck, later) = span ((<= now.time) . (.begins)) g.ahead
     alarm = alarmOf (unrest now)
-    -- Unrest has to calm down clearly before the same alarm can ring again.
-    relaxed = min g.alerted (alarmOf (unrest now + 0.1))
+    doubt = alarmOf now.state.doubt
     occasion
       | alarm > g.alerted = Just (Alarmed alarm)
+      | doubt > g.mistrusted = Just (Mistrusted doubt)
       | Just party <- reform = Just (Reformed party)
       | (fad, craze) : _ <- filter ((`elem` [Began, Burst]) . snd) crazes =
           Just (Gripped fad craze)
       | x : _ <- struck = Just (Prompted x.kind)
       | tick `mod` ticksPerMeeting == 0 = Just Regular
       | otherwise = Nothing
+
+{- | The alarm that has rung, given the one before and the present level. Things have to
+calm down clearly before the same alarm can ring again.
+-}
+standingAlarm :: Alarm -> Double -> Alarm
+standingAlarm before level
+  | alarmOf level > before = alarmOf level
+  | otherwise = min before (alarmOf (level + 0.1))
 
 -- | The tax policy of a new government is neither relief nor its end.
 aboutTaxes :: Event -> Bool

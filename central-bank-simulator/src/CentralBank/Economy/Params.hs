@@ -319,5 +319,6 @@ calibrate q = do
         , financeUnrest = 0
         , priceUnrest = 0
         , jobUnrest = 0
+        , doubt = 0
         , ..
         }

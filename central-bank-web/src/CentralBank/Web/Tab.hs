@@ -33,19 +33,20 @@ The first argument is how readily the central bank lends in an emergency, from 0
 concern :: Double -> Report -> Tab -> Verdict
 concern lending x = \case
   Activity -> worst [Inflation, Unemployment]
-  Money -> worst [FirmDebt, CapitalAdequacy]
+  Money -> max (alarming x.debtAlarm) (worst [FirmDebt, CapitalAdequacy])
   Assets -> worst [SharePrices, LandPrices]
   Abroad -> worst [ExchangeRate, ForeignReserves]
-  People -> case x.alarm of
-    Quiet -> Normal
-    Warning -> Notable
-    Emergency -> Alarming
+  People -> alarming x.alarm
   Details -> max credit $ case reserveStrain lending x of
     Just Severe -> Alarming
     Just Slight -> Notable
     _ -> Normal
   Everything -> Normal
   where
+    alarming = \case
+      Quiet -> Normal
+      Warning -> Notable
+      Emergency -> Alarming
     worst statistics =
       maximum
         ( Normal

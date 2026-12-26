@@ -138,6 +138,8 @@ data Breakdown
     RunawayPrices
   | -- | Hardly any public debt is left for the financial system to work with.
     BondMarketVanished
+  | -- | Nobody buys public debt any more, so the government cannot pay.
+    DebtRepudiated
   | -- | Some quantity is no longer a finite number.
     Ungovernable
   deriving (Show, Eq, Ord, Enum, Bounded, Generic)
@@ -200,6 +202,7 @@ collapseOf regime x
   | regime == Overthrowable && unrest x >= 1 = Just (Overthrown upheaval)
   | abs x.flow.inflation > log 2 = Just (BrokenDown RunawayPrices)
   | publicDebtRatio x < 0.02 = Just (BrokenDown BondMarketVanished)
+  | x.state.doubt >= 1 = Just (BrokenDown DebtRepudiated)
   | otherwise = Nothing
   where
     s = x.state

@@ -85,6 +85,8 @@ data Headline
   | ForeignReservesRanLow
   | UnrestSpread
   | EmergencyDeclared
+  | DebtDoubted
+  | DebtShunned
   | GovernmentFormed
   deriving (Show, Eq, Enum, Bounded)
 
@@ -97,6 +99,8 @@ data Scene
   | ExtraordinaryMeeting
   | WarningMeeting
   | EmergencyMeeting
+  | DebtWarningMeeting
+  | DebtEmergencyMeeting
   | IncidentMeeting
   | ReformMeeting
   deriving (Show, Eq, Enum, Bounded)
@@ -114,6 +118,7 @@ data Finish
   | Revolution
   | RunawayPrices
   | BondMarketVanished
+  | DebtRepudiated
   | Ungovernable
   deriving (Show, Eq, Enum, Bounded)
 

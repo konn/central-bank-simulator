@@ -85,6 +85,7 @@ genNearbyState cal = do
   financeUnrest <- between 0 0.3
   priceUnrest <- between 0 0.3
   jobUnrest <- between 0 0.3
+  doubt <- between 0 0.3
   foreseenTaxes <- between (-0.1) 0.1
   pure
     s
@@ -94,6 +95,7 @@ genNearbyState cal = do
       , financeUnrest
       , priceUnrest
       , jobUnrest
+      , doubt
       , foreseenTaxes
       }
 

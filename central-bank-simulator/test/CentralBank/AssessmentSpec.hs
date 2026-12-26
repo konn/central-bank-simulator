@@ -8,7 +8,7 @@ import Test.Tasty.HUnit (assertFailure, testCase, (@?=))
 import CentralBank.Assessment
 import CentralBank.Economy (Outcome (..))
 import CentralBank.Random (Seed (..))
-import CentralBank.Report (Report (..), publish)
+import CentralBank.Report (Alarm (..), Report (..), publish)
 import CentralBank.Scenarios
 import CentralBank.Simulation
 
@@ -25,6 +25,7 @@ test_assessment =
         graded (\x -> x{inflation = 0.07}) @?= [Poor, Excellent, Excellent, Good]
         graded (\x -> x{unemployment = 0.12}) @?= [Excellent, Poor, Excellent, Good]
         graded (\x -> x{creditSupply = 0.5}) @?= [Excellent, Excellent, Poor, Good]
+        graded (\x -> x{debtAlarm = Warning}) @?= [Excellent, Excellent, Poor, Good]
         graded (\x -> x{workerIncomeShare = x.workerIncomeShare - 0.02 * x.time}) @?= [Excellent, Excellent, Excellent, Poor]
     , testCase "high rates are least fair where the owners earn the interest" $ do
         concentrated <- period concentratedWealth 0.07

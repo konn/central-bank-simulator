@@ -19,7 +19,7 @@ import Data.List.NonEmpty qualified as NonEmpty
 import GHC.Generics (Generic)
 
 import CentralBank.Economy (stepsPerYear)
-import CentralBank.Report (Report (..))
+import CentralBank.Report (Alarm (..), Report (..))
 
 data Field = Prices | Jobs | Finance | Fairness
   deriving (Show, Eq, Ord, Enum, Bounded, Generic)
@@ -42,7 +42,7 @@ data Mark = Mark
 
 The evidence is, in this order: the mean distance of inflation from its target; the
 mean unemployment beyond the usual 5%; the share of time during which banks could not
-lend freely; and by how much the workers' share of income and wealth rose.
+lend freely, or investors turned away from public debt; and by how much the workers' share of income and wealth rose.
 -}
 assess :: NonEmpty Report -> [Mark]
 assess period =
@@ -54,7 +54,8 @@ assess period =
   where
     distance = mean (\x -> abs (x.inflation - 0.02)) period
     joblessness = mean (\x -> max 0 (x.unemployment - 0.05)) period
-    tightness = mean (\x -> if x.creditSupply < 0.99 then 1 else 0) period
+    tightness = mean (\x -> if strained x then 1 else 0) period
+    strained x = x.creditSupply < 0.99 || x.debtAlarm > Quiet
     gain =
       mean share (yearFrom period)
         - mean share (yearFrom (NonEmpty.reverse period))

@@ -12,6 +12,7 @@ module CentralBank.Bubble
   , bubble
   , buddingRate
   , burstingRate
+  , waryYears
 
     -- * Fads
   , Fad (..)
@@ -88,8 +89,9 @@ data Bubble = Bubble
   deriving (Show, Eq)
 
 data Phase
-  = -- | Carries the number of years that have been quiet.
-    Sober !Double
+  = -- | Carries until when people remember the last bubble, and the number of years that
+    -- have been quiet.
+    Sober !Double !Double
   | -- | Carries since when.
     Budding !Double !Fad
   | -- | Carries since when.
@@ -127,7 +129,7 @@ bubble dt volatility gens
   | volatility.bubblesPerYear <= 0 && volatility.incidentsPerYear <= 0 =
       pure (Bubble calm [] Nothing)
   | otherwise =
-      mealy step (Sober 0, [], 0, (gens.bubbleStream, gens.fashionStream))
+      mealy step (Sober 0 0, [], 0, (gens.bubbleStream, gens.fashionStream))
   where
     step (now, seen) (phase, bursts, count, (g, h)) =
       ( Bubble
@@ -148,25 +150,29 @@ bubble dt volatility gens
           volatility.incidentsPerYear > 0 && within v passingFadsPerYear
         settled = maybe False quiet seen
         known = case (phase, next) of
-          (Sober _, Budding _ _) -> count + 1
+          (Sober _ _, Budding _ _) -> count + 1
           _ -> count
         (next, turns, recent) = case phase of
-          Sober quietYears
-            | happens (buddingRate volatility now quietYears) ->
+          Sober wary quietYears
+            | now >= wary && happens (buddingRate volatility now quietYears) ->
                 ( Budding now (Fad count)
                 , [Stir (Fad count) Sprouting]
                 , bursts
                 )
             | otherwise ->
-                (Sober (if settled then quietYears + dt else 0), [], bursts)
+                ( Sober wary (if settled then quietYears + dt else 0)
+                , []
+                , bursts
+                )
           Budding since fad
-            | maybe False rough seen -> (Sober 0, [Stir fad Withering], bursts)
+            | maybe False rough seen ->
+                (Sober now 0, [Stir fad Withering], bursts)
             | now - since > 0.2 && happens 3 ->
                 (Frenzied now fad, [Stir fad Swelling], bursts)
             | otherwise -> (phase, [], bursts)
           Frenzied since fad
             | maybe False (happens . burstingRate (now - since)) seen ->
-                ( Sober 0
+                ( Sober (now + waryYears) 0
                 , [Stir fad Bursting]
                 , Incident
                     { kind = BubbleBurst
@@ -198,6 +204,10 @@ bubble dt volatility gens
       x.flow.creditSupply < 0.9
         || unemployment x > 0.1
         || abs (x.flow.inflation - 0.02) > 0.06
+
+-- | For how many years after a bubble has burst no other one can sprout.
+waryYears :: Double
+waryYears = 4
 
 -- | How often something becomes popular without any consequences.
 passingFadsPerYear :: Double

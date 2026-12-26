@@ -54,6 +54,17 @@ test_bubble =
           | (t, fad, ys) <- began
           ]
           @?= True
+    , testCase "people remember a burst bubble for years" $ do
+        let courses = [stirring (Seed n) | n <- [1 .. 24]]
+            rests =
+              [ s - t
+              | ys <- courses
+              , (t, x) <- ys
+              , x.turn == Bursting
+              , (s, _) : _ <- [[y | y@(s, z) <- ys, s > t, z.turn == Sprouting]]
+              ]
+        assertBool "some come back" (length rests > 2)
+        assertBool "not soon" (minimum rests >= waryYears - 1e-6)
     , testCase "without bubbles and escalation, events do not change as years go by" $ do
         let gaps v = zipWith (-) (drop 1 (moments v)) (moments v)
             moments v = [x.begins | x <- take 2000 (events v)]

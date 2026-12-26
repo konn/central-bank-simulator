@@ -226,6 +226,8 @@ data Flows = Flows
   { longRate, loanRate, depositRate :: !Double
   , debtPremium :: !Double
     -- ^ The part of the long rate that makes up for the risk of public debt.
+  , debtStrain :: !Double
+    -- ^ How much public debt worries investors, from 0 to 1.
   , realDemand, realCapacity, realOutput :: !Double
   , workerConsumption, ownerConsumption :: !Double
     -- ^ Real.
@@ -322,7 +324,9 @@ flows q cal Inputs{policy, fiscal, disturbance, outlook} s = Flows{..}
     -- What standard economics adds (§5.15).
     debtPremium =
       q.doctrine.riskPremium
-        * max (-0.01) (min 0.1 (0.04 * excessDebt / (p * normalOutput)))
+        * ( max (-0.01) (min 0.1 (0.04 * excessDebt / (p * normalOutput)))
+              + 0.12 * s.doubt * s.doubt
+          )
     excessDebt = s.publicDebt - q.initialPublicDebt * p * normalOutput
     animalSpirits = 1 - 0.8 * q.doctrine.composure
     -- What people who look ahead make of the coming demand (§5.16).
@@ -545,6 +549,19 @@ flows q cal Inputs{policy, fiscal, disturbance, outlook} s = Flows{..}
         + publicInterest
         - fiscal.taxRate * (workerIncome + ownerIncome)
     debtIssue = deficit + capitalInjection - stakeRepayment
+    -- Investors look at the debt, half of which does not count if the central bank holds
+    -- it, at what it costs, and at where it is heading (§5.18).
+    debtStrain = clip ((burden - 0.3) / 0.7)
+    burden =
+      ( excessDebt
+          - 0.5 * (s.centralBankBonds - normalBondShare * s.publicDebt)
+          + 5
+            * ( publicInterest
+                  - neutralRate * q.initialPublicDebt * p * normalOutput
+              )
+          + 4 * (deficit - nominalGrowth * s.publicDebt)
+      )
+        / (p * normalOutput)
     -- Portfolios (§5.5): shares, not amounts, adjust towards their targets.
     centralBankShare = s.centralBankBonds / s.publicDebt
     centralBankShareChange = min 0.9 policy.bondShareTarget - centralBankShare
@@ -589,6 +606,7 @@ flows q cal Inputs{policy, fiscal, disturbance, outlook} s = Flows{..}
         + 2 * intervening / nominalOutput
         + disturbance.outflow
         + distrust
+        + 0.3 * q.doctrine.riskPremium * s.doubt
     distrust =
       q.currencyFragility
         * (0.2 * max 0 (0.5 - s.priceTrust) + 0.15 * depletion)
@@ -665,7 +683,10 @@ derivative q cal inputs s =
     , expectedInflation =
         0.5
           * ( divided
-                (anchor * inflationTarget + (1 - anchor) * f.inflation)
+                ( anchor * inflationTarget
+                    + (1 - anchor) * f.inflation
+                    + suspicion
+                )
                 (consensus (.inflationAhead) inputs.outlook)
                 - s.expectedInflation
             )
@@ -681,8 +702,17 @@ derivative q cal inputs s =
     , financeUnrest = unrest financeDistress s.financeUnrest
     , priceUnrest = unrest priceDistress s.priceUnrest
     , jobUnrest = unrest jobDistress s.jobUnrest
+    , doubt =
+        0.5 * q.doctrine.riskPremium * f.debtStrain * (1.5 - f.trust)
+          - 0.3 * (1 - f.debtStrain) * s.doubt
     }
   where
+    -- Buying bonds that nobody else wants looks like printing money (§5.18).
+    suspicion =
+      0.2
+        * q.doctrine.riskPremium
+        * s.doubt
+        * max 0 (s.centralBankBonds / s.publicDebt - normalBondShare)
     f = flows q cal inputs s
     employed = f.employmentRate + f.guaranteedShare
     expecting actual expected =

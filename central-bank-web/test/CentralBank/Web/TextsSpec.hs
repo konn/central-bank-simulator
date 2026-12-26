@@ -43,12 +43,14 @@ test_texts =
                 <> [BanksFailed, ReservesRanShort, ReservesRestored]
                 <> [ForeignReservesRanLow]
                 <> map AlarmRaised [minBound ..]
+                <> map DebtDoubted [minBound ..]
                 <> map Happened (filter (`notElem` [Mania, BubbleBurst]) [minBound ..])
                 <> [Raving (Fad n) craze | n <- [0 .. 40], craze <- crazes]
                 <> map GovernmentFormed [minBound ..]
             occasions =
               [Inaugural, Regular, Extraordinary]
                 <> map Alarmed [minBound ..]
+                <> map Mistrusted [minBound ..]
                 <> map Prompted (filter (`notElem` [Mania, BubbleBurst]) [minBound ..])
                 <> [Gripped (Fad n) craze | n <- [0 .. 9], craze <- [Began, Burst]]
                 <> map Reformed [minBound ..]

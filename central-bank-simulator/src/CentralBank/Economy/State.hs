@@ -57,6 +57,8 @@ data State a = State
   , financeUnrest :: !a
   , priceUnrest :: !a
   , jobUnrest :: !a
+  , doubt :: !a
+    -- ^ How far investors have lost faith in public debt. Nobody buys it at 1.
   }
   deriving (Show, Eq, Functor, Foldable, Traversable, Generic, Generic1)
   deriving anyclass (NFData)

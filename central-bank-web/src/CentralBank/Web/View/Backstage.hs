@@ -23,6 +23,7 @@ import CentralBank.Economy.Dynamics
   , Quote (..)
   )
 import CentralBank.Economy.Params (Doctrine (..), Params (..), baseline, opened)
+import CentralBank.Economy.State (State (..))
 import CentralBank.Fiscal (Authority (..), Temperament (..), moderate)
 import CentralBank.Game (setup)
 import CentralBank.Game qualified as Game
@@ -170,6 +171,7 @@ backstage texts c pointedAt h =
              [ alternatives "%" "インフレ率" (.flow.inflation) (0, 4)
              , alternatives "%" "失業率" unemployment (2, 8)
              , alternatives "%" "社会の安定度" (max 0 . (1 -) . unrest) (60, 100)
+             , alternatives "%" "国債の信用" (max 0 . (1 -) . (.state.doubt)) (60, 100)
              ]
          , H.div_ [HP.class_ "table"] [results]
          , formulas world.params

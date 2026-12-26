@@ -67,6 +67,7 @@ test_simulation =
         assertBool "it runs" (not (null (credit deep)))
         assertBool "ruined" (last (credit deep) < 0.6)
         assertBool "spared" (minimum (credit timely) > 0.99)
+      -- A default is a defeat like an overthrow. The other breakdowns end calculations.
     , testProperty "sensible governance may lose, but the economy never breaks down" $ do
         drawn <- gen genParams
         investmentRateSensitivity <- gen (between 0.12 0.3)
@@ -75,7 +76,7 @@ test_simulation =
         seed <- anySeed
         case play baselineScenario{params} seed attentive 30 of
           Left _ -> discard
-          Right outcomes -> check "sound" (null [why | Collapsed (BrokenDown why) _ <- outcomes])
+          Right outcomes -> check "sound" (null [why | Collapsed (BrokenDown why) _ <- outcomes, why /= DebtRepudiated])
     ]
 
 {- | The rule of thumb, but with an eye on the banks: no high rates while they refuse to

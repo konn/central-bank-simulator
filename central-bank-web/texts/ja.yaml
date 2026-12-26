@@ -179,6 +179,8 @@ headlines:
   ForeignReservesRanLow: 外貨準備が底をつく、通貨を買い支える余力なし
   UnrestSpread: 各地で抗議のデモ、社会不安が広がる
   EmergencyDeclared: 政府、非常事態を宣言
+  DebtDoubted: 国債の入札が不調、投資家に広がる警戒
+  DebtShunned: 国債の買い手が消える、長期金利が急騰
   # {party}: 政権の名前
   GovernmentFormed: 選挙で政権交代、{party}の新政府が発足
 
@@ -287,6 +289,12 @@ scenes:
   EmergencyMeeting:
     name: 緊急会合
     story: 安定度が40%を割り、非常事態が宣言されました。このままでは体制がもちません。
+  DebtWarningMeeting:
+    name: 緊急会合
+    story: 国債の信用が70%を割り、会合が招集されました。長期金利が上がり、利払いがさらに膨らみかねません。
+  DebtEmergencyMeeting:
+    name: 緊急会合
+    story: 国債の信用が40%を割りました。このままでは、政府が支払いに行き詰まります。
   # {name}・{story}: 起きた出来事の、上の incidents の文章
   IncidentMeeting:
     name: "{name}"
@@ -331,6 +339,10 @@ endings:
   BondMarketVanished:
     name: 経済が破綻、国際機関の管理下へ
     story: 国債がほとんど姿を消し、銀行も家計も安全な資産を失った。
+  # 国債の信用が0%になったとき
+  DebtRepudiated:
+    name: 政府が債務不履行、国際機関の管理下へ
+    story: 国債を買う者がいなくなり、政府は給与も年金も払えなくなった。総裁は責任を問われて解任された。
   Ungovernable:
     name: 経済が破綻、国際機関の管理下へ
     story: もはや誰にも、経済の状態を測ることができない。
@@ -345,6 +357,7 @@ finales:
   Revolution: 群衆が官邸になだれ込む、総裁は夜の便で出国
   RunawayPrices: パン1つに札束1台分、国際機関が通貨の管理へ
   BondMarketVanished: 国債市場が消滅、国際機関が財政の管理へ
+  DebtRepudiated: 国債が紙くず同然に、役所の窓口に長蛇の列
   Ungovernable: 経済統計の公表が無期限停止、国際機関が乗り出す
 
 # 大きな出来事がないときの、他愛もないニュース。2か月ごとに替わり、一巡するまで

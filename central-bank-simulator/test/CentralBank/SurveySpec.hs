@@ -28,7 +28,7 @@ test_survey =
     , testProperty "figures that need no survey are always exact" $ do
         xs <- observations
         let prompt x =
-              ([x.time, x.policyRate, x.longRate, x.loanRate, x.capitalAdequacy, x.creditSupply, x.trust, x.unrestOverBanks, x.unrestOverPrices, x.unrestOverJobs], x.alarm)
+              ([x.time, x.policyRate, x.longRate, x.loanRate, x.capitalAdequacy, x.creditSupply, x.trust, x.unrestOverBanks, x.unrestOverPrices, x.unrestOverJobs, x.debtCredit], (x.alarm, x.debtAlarm))
         check "same" (fmap prompt (known Surveyed xs) == fmap prompt (known Exact xs))
     , testProperty "the alarm follows from the published levels of unrest" $ do
         xs <- observations

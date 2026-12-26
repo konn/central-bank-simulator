@@ -18,6 +18,8 @@ data Statistic
   | Deficit
   | PublicInterest
   | PublicDebt
+  | -- | What is left until nobody buys public debt.
+    DebtCredit
   | FirmDebt
   | CapitalAdequacy
   | BondShare
@@ -54,6 +56,7 @@ measure statistic x =
     Deficit -> x.deficit
     PublicInterest -> x.publicInterest
     PublicDebt -> x.publicDebt
+    DebtCredit -> x.debtCredit
     FirmDebt -> x.firmDebt
     CapitalAdequacy -> x.capitalAdequacy
     BondShare -> x.centralBankBondShare

@@ -10,6 +10,10 @@
   --accent: #1f4e46;
   --on-accent: #ffffff;
   --accent-wash: #e6efec;
+  --special: #4b3fb5;
+  --on-special: #ffffff;
+  --special-wash: #eceafd;
+  --critical-wash: #fdeae8;
   --s1: #257de0;
   --s2: #f47230;
   --s3: #00b894;
@@ -32,6 +36,10 @@
     --accent: #8fc7b9;
     --on-accent: #10211d;
     --accent-wash: #1e2d29;
+    --special: #b3abff;
+    --on-special: #17133a;
+    --special-wash: #242044;
+    --critical-wash: #3d1a18;
     --s1: #338ced;
     --s2: #e76624;
     --s3: #00a888;
@@ -133,10 +141,14 @@ legend { font-weight: 600; margin-bottom: 0.6rem; padding: 0; }
 .playing > header h1 { font-size: 1.15rem; }
 /* Whose turn it is: filled while the game waits for the player. */
 .status { font-size: 0.85rem; padding: 0.15rem 0.8rem; border-radius: 99px; border: 1px solid var(--hairline); color: var(--ink-2); }
-[data-moment="meeting"] .status, [data-moment="incident"] .status, [data-moment="offer"] .status { background: var(--accent); border-color: var(--accent); color: var(--on-accent); font-weight: 600; }
+[data-moment="meeting"] .status, [data-moment="offer"] .status { background: var(--accent); border-color: var(--accent); color: var(--on-accent); font-weight: 600; }
+[data-moment="summoned"] .status, [data-moment="incident"] .status { background: var(--special); border-color: var(--special); color: var(--on-special); font-weight: 600; }
 [data-moment="alarm"] .status { background: var(--critical-fill); border-color: var(--critical-fill); color: #fff; font-weight: 600; }
-[data-moment="meeting"] .panel, [data-moment="incident"] .panel, [data-moment="offer"] .panel { border-color: var(--accent); box-shadow: 0 0 0 1px var(--accent); }
-[data-moment="alarm"] .panel { border-color: var(--critical-fill); box-shadow: 0 0 0 1px var(--critical-fill); }
+[data-moment="meeting"] .panel, [data-moment="offer"] .panel { border-color: var(--accent); box-shadow: 0 0 0 1px var(--accent); }
+/* Meetings off the calendar colour the whole panel, so that they are not taken for a
+   regular one. */
+[data-moment="summoned"] .panel, [data-moment="incident"] .panel { --surface: var(--special-wash); border-color: var(--special); box-shadow: 0 0 0 1px var(--special); }
+[data-moment="alarm"] .panel { --surface: var(--critical-wash); border-color: var(--critical-fill); box-shadow: 0 0 0 1px var(--critical-fill); }
 .date { font-weight: 600; min-width: 7.5em; font-variant-numeric: tabular-nums; }
 .playing > header .mandate { color: var(--ink-2); font-size: 0.87rem; margin-right: auto; }
 .switch { display: grid; gap: 0.25rem; }
@@ -295,6 +307,9 @@ legend { font-weight: 600; margin-bottom: 0.6rem; padding: 0; }
 .tabs .notable { color: var(--warning); }
 .tabs .alarming { color: var(--critical); }
 .charts { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 1rem; }
+@media (min-width: 87.5rem) {
+  .charts:has(> :nth-child(3):last-child) { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+}
 .chart { background: var(--surface); border: 1px solid var(--hairline); border-radius: 8px; padding: 0.8rem 0.9rem 0.4rem; }
 .chart figcaption { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 0 1rem; }
 .chart h3 small { margin-left: 0.4em; font-weight: 400; }

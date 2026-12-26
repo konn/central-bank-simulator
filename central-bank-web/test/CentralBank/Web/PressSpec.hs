@@ -25,6 +25,12 @@ test_press =
         lead (at 3 Warning) [alarmed] @?= Newsworthy alarmed
         lead (at 3 Emergency) [alarmed] @?= Newsworthy alarmed
         isPastime (lead (at 3 Quiet) [alarmed])
+    , testCase "doubt about public debt stays on the front page until it fades" $ do
+        calm <- quietReport
+        let doubted = News{time = 1, event = DebtDoubted Warning}
+            at debtAlarm = calm{time = 3, alarm = Quiet, debtAlarm} :: Report
+        lead (at Warning) [doubted] @?= Newsworthy doubted
+        isPastime (lead (at Quiet) [doubted])
     , testCase "a crisis returns to the front page after fresher news" $ do
         calm <- quietReport
         let alarmed = News{time = 1, event = AlarmRaised Warning}
