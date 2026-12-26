@@ -5,6 +5,7 @@ import Data.Foldable (toList)
 import Data.Maybe (isJust)
 import Miso (Attribute, text)
 import Miso qualified
+import Miso.CSS qualified as CSS
 import Miso.Html.Element qualified as H
 import Miso.Html.Event qualified as HE
 import Miso.Html.Property qualified as HP
@@ -13,19 +14,26 @@ import Text.Read (readMaybe)
 
 import CentralBank.Countries
 import CentralBank.Economy (Collapse, Regime (..), stepsPerYear)
+import CentralBank.Economy.Dynamics (financeWeight, jobWeight, priceWeight)
 import CentralBank.Game
 import CentralBank.Report
+import CentralBank.Web.Briefing
 import CentralBank.Web.Dial
+import CentralBank.Web.Influence
 import CentralBank.Web.Model
+import CentralBank.Web.Statistic
 import CentralBank.Web.View.Chart
+import CentralBank.Web.View.Glossary
 import CentralBank.Web.View.Words
 
 type View context props = Miso.View context props Model Message
 
 view :: Model -> View context props
-view model = case model.screen of
-  Choosing problem -> choosing model.choice (isJust problem)
-  Playing s -> playing model.choice s
+view model
+  | model.readsGuide = guide model.choice.mandate
+  | otherwise = case model.screen of
+      Choosing problem -> choosing model.choice (isJust problem)
+      Playing s -> playing model.audible model.choice s
 
 -- * Before the game
 
@@ -37,6 +45,7 @@ choosing c failed =
         []
         [ H.h1_ [] [text "中央銀行総裁"]
         , H.p_ [] [text "金利と国債を動かして、ひとつの国の経済を預かる。任期のない箱庭で、何度でも試せます。"]
+        , H.button_ [HE.onClick (ReadGuide True)] [text "はじめての方へ: 手引きを読む"]
         ]
     , H.fieldset_
         []
@@ -55,7 +64,7 @@ choosing c failed =
     , H.fieldset_
         [HP.class_ "options"]
         [ H.legend_ [] [text "条件"]
-        , toggle c.fluctuating "景気の揺らぎを入れる" (ChooseFluctuating (not c.fluctuating))
+        , toggle c.fluctuating "景気の揺らぎと、突然の出来事を入れる" (ChooseFluctuating (not c.fluctuating))
         , toggle
             (c.regime == Overthrowable)
             "社会不安が限界に達したら、体制が崩壊して終わる"
@@ -104,33 +113,126 @@ toggle on label message =
     , text label
     ]
 
+-- * The guide
+
+guide :: Mandate -> View context props
+guide mandate =
+  H.main_
+    [HP.class_ "guide"]
+    [ H.header_
+        []
+        [ H.h1_ [] [text "総裁の手引き"]
+        , H.button_ [HP.class_ "primary", HE.onClick (ReadGuide False)] [text "手引きを閉じる"]
+        ]
+    , H.section_
+        []
+        [ H.h2_ [] [text "あなたの仕事"]
+        , H.p_ [] [text "国の経済を安定させることです。見るべきものは、大きく4つあります。"]
+        , H.ul_
+            [HP.class_ "goals"]
+            [ H.li_ [] [term (Figure s), H.span_ [] [text (guideline s)]]
+            | s <- [Inflation, Unemployment, CapitalAdequacy, FirmDebt]
+            ]
+        , H.p_ [] [text "点線の付いた言葉は、マウスを重ねるか、タップすると説明が出ます。"]
+        ]
+    , H.section_
+        []
+        [ H.h2_ [] [text "会合の進め方"]
+        , H.ol_
+            []
+            [ H.li_ [] [text "「事務局の報告」で、目安から外れている指標を探します。"]
+            , H.li_ [] [text "つまみを動かします。迷ったら、現状維持でも構いません。"]
+            , H.li_ [] [text "決定すると時間が進みます。次の会合や大きな出来事で、自動的に止まります。"]
+            , H.li_ [] [text "効果が出そろうまで数年かかります。すぐに変わらなくても、慌てて動かしすぎないのがこつです。"]
+            , H.li_ [] [text "社会不安が広がると、画面が黄色(警告)、赤(非常事態)に変わり、音でも知らせます。早めに手を打ってください。"]
+            ]
+        ]
+    , H.section_
+        []
+        ( [ H.h2_ [] [text "操作すると何が起きるか"]
+          , H.p_ [] [text "ほかに何も起きない「ふつうの国」で、つまみを上げたままにしたときの目安です。下げると、おおむね逆になります。"]
+          ]
+            <> map lever (dialsFor mandate)
+        )
+    , H.section_
+        []
+        [ H.h2_ [] [text "よくある場面"]
+        , H.table_
+            []
+            [ H.tbody_
+                []
+                [ H.tr_ [] [H.th_ [] [text scene], H.td_ [] [text answer]]
+                | (scene, answer) <- scenes
+                ]
+            ]
+        ]
+    , H.section_
+        []
+        [ H.h2_ [] [text "教科書どおりとは限りません"]
+        , H.p_ [] [text "ここに書いたのは一般論です。金利の効き方も、利子を受け取るのが誰かも、国によって違います。数字が思ったとおりに動かないときは、その国の事情を疑ってください。"]
+        ]
+    , H.button_ [HP.class_ "primary", HE.onClick (ReadGuide False)] [text "手引きを閉じる"]
+    ]
+  where
+    scenes =
+      [ ("物価が高く、失業が少ない", "景気が熱くなりすぎています。利上げで冷まします。")
+      , ("物価が低く、失業が多い", "景気が冷えています。利下げで支えます。金利が0%に近ければ、国債の買い増しも使います。")
+      , ("物価が高く、失業も多い", "資源高などでよく起きます。原因が一時的なら、待つのも選択肢です。")
+      , ("企業の債務が多い", "急な利上げは倒産と銀行の危機を招きます。動かすなら少しずつにします。")
+      ]
+    lever dial =
+      H.article_
+        [HP.class_ "lever"]
+        [ H.h3_ [] [term (Instrument dial), text (raised dial)]
+        , H.p_ [] [text (dialStory dial)]
+        , H.ul_
+            [HP.class_ "influences"]
+            [ H.li_
+                []
+                [ H.b_ [] [text (arrow (i.change > 0))]
+                , term (Figure i.on)
+                , H.span_ [] [text (delay i.after <> " 約" <> signed 1 i.change <> "ポイント")]
+                ]
+            | i <- influences dial
+            ]
+        ]
+    raised = \case
+      BankSupport -> "を増やすと"
+      dial -> "を" <> fixed 0 (unitOf dial) <> "ポイント上げると"
+
+arrow :: Bool -> MisoString
+arrow up = if up then "↑" else "↓"
+
 -- * During the game
 
-playing :: Choice -> Session -> View context props
-playing c s =
+playing :: Bool -> Choice -> Session -> View context props
+playing audible c s =
   H.main_
-    [HP.class_ "playing"]
+    [ HP.class_ "playing"
+    , HP.data_ "moment" (momentKey (moment s))
+    , HP.data_ "alarm" (alarmKey now.alarm)
+    , HP.data_ "sound" (if audible then "on" else "off")
+    ]
     [ H.header_
         []
         [ H.h1_ [] [text (countryName c.country)]
         , H.p_ [HP.class_ "date"] [text (date now.time)]
-        , H.p_ [HP.class_ "mandate"] [text (mandateName c.mandate)]
-        , H.div_
-            [HP.class_ "speeds", HP.role_ "group", HP.aria_ "label" "時間の速さ"]
-            [ H.button_
-                [HP.aria_ "pressed" (if v == s.speed then "true" else "false"), HE.onClick (SetSpeed v)]
-                [text (speedName v)]
-            | v <- [minBound .. maxBound]
-            ]
-        , toggle s.skipsMeetings "定例会合を省く" (SkipMeetings (not s.skipsMeetings))
+        , H.p_ [HP.class_ "status"] [text (momentName (moment s))]
+        , H.p_
+            [HP.class_ "mandate"]
+            [text (mandateName c.mandate)]
+        , toggle audible "音" (SetAudible (not audible))
+        , H.button_ [HE.onClick (ReadGuide True)] [text "手引き"]
         , H.button_ [HE.onClick Leave] [text "国を選び直す"]
         ]
     , H.div_
         [HP.class_ "desk"]
-        [ H.section_ [HP.class_ "panel"] (panel c s)
+        [ H.section_ [HP.classList_ [("panel", True), ("long", c.mandate == WholeGovernment)]] (panel c s)
         , H.section_
             [HP.class_ "board"]
-            [ conditions now
+            [ briefing s
+            , standingWithPublic (reference s) now
+            , conditions (reference s) now
             , H.div_
                 [HP.class_ "charts", HE.onPointerLeave (const (PointAt Nothing))]
                 (map (chart reports s.pointedAt) charts)
@@ -141,6 +243,17 @@ playing c s =
   where
     now = latestReport s.game
     reports = history s.game
+    -- These keys are read by static/sound.mjs and static/style.css.
+    momentKey = \case
+      Passing -> "running"
+      Meeting -> "meeting"
+      Shaken -> "incident"
+      Alerted -> "alarm"
+      Lost -> "over"
+    alarmKey = \case
+      Quiet -> "quiet"
+      Warning -> "warning"
+      Emergency -> "emergency"
 
 panel :: Choice -> Session -> [View context props]
 panel c s = case phase s.game of
@@ -153,13 +266,15 @@ panel c s = case phase s.game of
              [HP.class_ "primary", HE.onClick Conclude]
              [text (if s.draft == standing s.game then "現状維持で進める" else "この内容で決定する")]
          ]
+      <> pace
       <> government
   Underway ->
     [ H.h2_ [] [text "政策を実施中"]
     , H.p_ [] [text ("次の定例会合まで、あと" <> weeks <> "週")]
     ]
       <> dials False
-      <> [H.button_ [HE.onClick CallMeeting] [text "臨時会合を開く"]]
+      <> [H.button_ [HE.onClick CallMeeting] [text "時間を止めて臨時会合を開く"]]
+      <> pace
       <> government
   Over why -> downfall why now.time
   where
@@ -174,6 +289,20 @@ panel c s = case phase s.game of
             )
             :: Int
         )
+    pace =
+      [ H.h3_ [] [text "時間の進み方"]
+      , switch
+          "速さ"
+          [ (speedName v, speedDetail v, v == s.speed, SetSpeed v)
+          | v <- [minBound .. maxBound]
+          ]
+      , switch
+          "定例会合に出る"
+          [ (cadenceName v, "", v == s.cadence, SetCadence v)
+          | v <- [minBound .. maxBound]
+          ]
+      , toggle s.heedsIncidents "大きな出来事が起きたら止まる" (HeedIncidents (not s.heedsIncidents))
+      ]
     dials open =
       [ knob open (standing s.game) s.draft (awaitingApproval s.game) d
       | d <- dialsFor c.mandate
@@ -193,9 +322,9 @@ panel c s = case phase s.game of
     knob open old new pending dial =
       H.div_
         [HP.classList_ [("dial", True), ("changed", before /= after)]]
-        ( [ H.label_
-              []
-              [ H.span_ [] [text (dialName dial)]
+        ( [ H.div_
+              [HP.class_ "setting"]
+              [ term (Instrument dial)
               , H.output_
                   []
                   [ text $
@@ -205,6 +334,7 @@ panel c s = case phase s.game of
                   ]
               , H.input_ $
                   [ HP.type_ "range"
+                  , HP.aria_ "label" (dialName dial)
                   , HP.min_ (fixed 2 range.lowest)
                   , HP.max_ (fixed 2 range.highest)
                   , HP.step_ (fixed 2 range.notch)
@@ -215,6 +345,23 @@ panel c s = case phase s.game of
               ]
           , H.small_ [] [text (dialHelp dial)]
           ]
+            <> [ H.p_
+                   [HP.class_ "expected"]
+                   ( text "一般には"
+                       : [ H.span_
+                             []
+                             [ text
+                                 ( statisticName i.on
+                                     <> arrow
+                                       ((i.change > 0) == (after > before))
+                                 )
+                             ]
+                         | i <- influences dial
+                         ]
+                   )
+               | before /= after
+               , not (null (influences dial))
+               ]
             <> [ H.small_
                    [HP.class_ "pending"]
                    [ text
@@ -233,6 +380,24 @@ panel c s = case phase s.game of
         before = reading dial old
         after = reading dial new
 
+-- | A row of buttons, of which one is pressed.
+switch
+  :: MisoString
+  -> [(MisoString, MisoString, Bool, Message)]
+  -> View context props
+switch label options =
+  H.div_
+    [HP.class_ "switch", HP.role_ "group", HP.aria_ "label" label]
+    [ H.small_ [] [text label]
+    , H.div_
+        []
+        [ H.button_
+            [HP.aria_ "pressed" (if on then "true" else "false"), HE.onClick message]
+            ([text name] <> [H.small_ [] [text detail] | detail /= ""])
+        | (name, detail, on, message) <- options
+        ]
+    ]
+
 downfall :: Collapse -> Double -> [View context props]
 downfall why t =
   [ H.article_
@@ -247,20 +412,107 @@ downfall why t =
 
 -- * Statistics
 
-conditions :: Report -> View context props
-conditions now =
-  H.dl_
-    [HP.class_ "conditions"]
-    [ item [HP.class_ (mood now.alarm)] "社会情勢" (icon now.alarm <> alarmName now.alarm)
-    , item [] "総裁への信頼" (fixed 0 (100 * now.trust) <> " / 100")
-    , item [] "長期金利" (percent 1 now.longRate)
-    , item [] "貸出金利" (percent 1 now.loanRate)
-    , item [] "財政赤字" (percent 1 now.deficit)
-    , item [] "国債の利払い" (percent 1 now.publicInterest)
-    , item [] "中央銀行の国債保有" (percent 0 now.centralBankBondShare)
-    , item [] "銀行の貸出姿勢" lending
+-- | What the staff reports: how the most important figures compare with the usual ones.
+briefing :: Session -> View context props
+briefing s =
+  H.section_
+    [HP.class_ "briefing"]
+    [ H.h3_
+        []
+        [ text "事務局の報告"
+        , H.small_ [] [text ("( )内は" <> since <> "からの変化")]
+        ]
+    , H.div_ [HP.class_ "findings"] (map finding (findings now))
+    , H.p_ [HP.class_ "advice"] [text (advice (advise now (100 * now.policyRate)))]
     ]
   where
+    now = latestReport s.game
+    old = reference s
+    since = if s.lastDecision == Nothing then "1年前" else "前回の決定"
+    finding f =
+      H.div_
+        [HP.class_ (mood f.verdict)]
+        [ term (Figure f.statistic)
+        , H.p_
+            [HP.class_ "value"]
+            [ text (fixed 1 (measure f.statistic now) <> "%")
+            , H.small_ [] [text (difference f.statistic old now)]
+            ]
+        , H.p_ [HP.class_ "guideline"] [text (guideline f.statistic)]
+        , H.p_ [] [text (icon f.verdict <> remark f)]
+        ]
+    mood = \case
+      Normal -> "normal"
+      Notable -> "notable"
+      Alarming -> "alarming"
+    icon = \case Normal -> "○ "; Notable -> "▲ "; Alarming -> "■ "
+
+difference :: Statistic -> Report -> Report -> MisoString
+difference statistic old new =
+  "(" <> signed 1 (measure statistic new - measure statistic old) <> ")"
+
+-- | The trust in the governor, as points in the three fields that make it up.
+standingWithPublic :: Report -> Report -> View context props
+standingWithPublic old now =
+  H.section_
+    [HP.class_ "trust"]
+    [ H.h3_
+        []
+        [ term (Figure Trust)
+        , H.b_ [] [text (fixed 0 (measure Trust now))]
+        , H.small_ [] [text ("/ 100点 " <> difference Trust old now)]
+        ]
+    , H.div_
+        [HP.class_ "fields"]
+        [ H.div_
+            []
+            [ H.p_
+                []
+                [ term (Figure field)
+                , H.b_ [] [text (fixed 0 (measure field now))]
+                , H.small_ [] [text ("/ " <> fixed 0 (100 * full) <> " " <> difference field old now)]
+                ]
+            , H.div_
+                [HP.class_ "track", HP.role_ "presentation"]
+                [ H.div_
+                    [CSS.style_ [CSS.width (fixed 1 (measure field now / full) <> "%")]]
+                    []
+                ]
+            ]
+        | (field, full) <-
+            [ (TrustInPrices, priceWeight)
+            , (TrustInJobs, jobWeight)
+            , (TrustInFinance, financeWeight)
+            ]
+        ]
+    ]
+
+conditions :: Report -> Report -> View context props
+conditions old now =
+  H.dl_
+    [HP.class_ "conditions"]
+    [ entry [HP.class_ (mood now.alarm)] SocialMood (icon now.alarm <> alarmName now.alarm) ""
+    , figure PublicStake 1 "%"
+    , figure LongRate 1 "%"
+    , figure LoanRate 1 "%"
+    , figure Deficit 1 "%"
+    , figure PublicInterest 1 "%"
+    , figure BondShare 0 "%"
+    , entry [] LendingMood lending ""
+    ]
+  where
+    figure statistic digits unit =
+      entry
+        []
+        (Figure statistic)
+        (fixed digits (measure statistic now) <> unit)
+        (difference statistic old now)
+    entry attributes subject content change =
+      H.div_
+        attributes
+        [ H.dt_ [] [term subject]
+        , H.dd_ [] [text content, H.small_ [] [text change]]
+        ]
     mood = \case
       Quiet -> "quiet"
       Warning -> "warning"
@@ -286,8 +538,8 @@ charts =
   [ Chart
       { title = "物価と金利"
       , series =
-          [ Series "インフレ率" (percentOf (.inflation))
-          , Series "政策金利" (percentOf (.policyRate))
+          [ figure Inflation
+          , Series (Instrument PolicyRate) ((100 *) . (.policyRate))
           ]
       , reference = Just (2, "物価目標 2%")
       , atLeast = (0, 6)
@@ -295,8 +547,8 @@ charts =
   , Chart
       { title = "雇用と生産"
       , series =
-          [ Series "失業率" (percentOf (.unemployment))
-          , Series "GDPギャップ" (percentOf (.outputGap))
+          [ figure Unemployment
+          , figure OutputGap
           ]
       , reference = Nothing
       , atLeast = (-4, 8)
@@ -304,21 +556,21 @@ charts =
   , Chart
       { title = "債務(GDP比)"
       , series =
-          [ Series "政府" (percentOf (.publicDebt))
-          , Series "企業" (percentOf (.firmDebt))
+          [ figure PublicDebt
+          , figure FirmDebt
           ]
       , reference = Nothing
       , atLeast = (0, 100)
       }
   , Chart
-      { title = "銀行の自己資本比率"
-      , series = [Series "自己資本比率" (percentOf (.capitalAdequacy))]
+      { title = "銀行の体力"
+      , series = [figure CapitalAdequacy]
       , reference = Just (7, "これを割ると貸し渋り")
       , atLeast = (0, 12)
       }
   ]
   where
-    percentOf f x = 100 * f x
+    figure statistic = Series (Figure statistic) (measure statistic)
 
 press :: Session -> View context props
 press s =
@@ -330,7 +582,7 @@ press s =
         recent ->
           H.ol_
             []
-            [H.li_ [] [H.time_ [] [text (date n.time)], text (headline n.event)] | n <- recent]
+            [H.li_ [HE.onPointerOver (const (PointAt (Just n.time))), HE.onPointerLeave (const (PointAt Nothing))] [H.time_ [] [text (date n.time)], text (headline n.event)] | n <- recent]
     ]
 
 -- | The numbers behind the charts, one row per quarter.
@@ -341,7 +593,7 @@ table reports =
     [ H.summary_ [] [text "数値を表で見る(四半期ごと)"]
     , H.table_
         []
-        [ H.thead_ [] [H.tr_ [] (H.th_ [] [text "時期"] : [H.th_ [] [text s.name] | s <- columns])]
+        [ H.thead_ [] [H.tr_ [] (H.th_ [] [text "時期"] : [H.th_ [] [text (termName s.subject)] | s <- columns])]
         , H.tbody_
             []
             [ H.tr_ [] (H.th_ [] [text (date x.time)] : [H.td_ [] [text (fixed 1 (s.value x))] | s <- columns])

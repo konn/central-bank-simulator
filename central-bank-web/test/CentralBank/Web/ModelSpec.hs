@@ -16,7 +16,7 @@ test_model =
   testGroup
     "CentralBank.Web.Model"
     [ testCase "the clock runs only between meetings" $ do
-        let opened = after [Start] initial
+        let opened = after [quiet, Start, SetCadence EveryMeeting] initial
         assertBool "stopped in the first meeting" (isNothing (nextBeat opened))
         let running = after [Conclude] opened
         assertBool "running" (isJust (nextBeat running))
@@ -44,21 +44,63 @@ test_model =
         let running = after [Start, Conclude] initial
         assertBool "locked" (after [Turn PolicyRate 5] running == running)
     , testCase "regular meetings can be passed without changes" $ do
-        let running = after [Start, Turn PolicyRate 4, Conclude, SkipMeetings True] initial
+        let running = after [quiet, Start, SetCadence OnlyAlarms, Turn PolicyRate 4, Conclude] initial
         withSession (iterate tick running !! 96) \s -> do
           assertBool "still running" (phase s.game == Underway)
           reading PolicyRate (inForce s.game) @?= 4
           (latestReport s.game).time @?= 2
+    , testCase "the player attends as many regular meetings as wanted" $ do
+        let stops cadence =
+              [ (latestReport s.game).time
+              | Playing s <-
+                  map (.screen) . take 4 . drop 1 $
+                    iterate (untilStopped . after [Conclude]) (after [quiet, Start, SetCadence cadence] initial)
+              ]
+        stops EveryMeeting @?= [1 / 8, 2 / 8, 3 / 8, 4 / 8]
+        stops HalfYearly @?= [1 / 2, 1, 3 / 2, 2]
+        stops Yearly @?= [1, 2, 3, 4]
+    , testCase "incidents stop the game only for those who care" $ do
+        let opened = after [ChooseSeed 3, Start, SetCadence OnlyAlarms] initial
+            stopped = untilStopped (after [Conclude] opened)
+        withSession stopped \s -> case phase s.game of
+          InMeeting (Prompted _) -> pure ()
+          other -> assertFailure (show other)
+        withSession (iterate tick (after [HeedIncidents False, Conclude] opened) !! 96) \s ->
+          phase s.game @?= Underway
+    , testCase "every kind of interruption is announced as what it is" $ do
+        let opened = after [ChooseSeed 3, Start, SetCadence OnlyAlarms] initial
+            running = after [Conclude] opened
+        withSession opened \s -> moment s @?= Meeting
+        withSession running \s -> moment s @?= Passing
+        withSession (untilStopped running) \s -> moment s @?= Shaken
+    , testCase "changes are measured from the last decision, at first from a year ago" $ do
+        let opened = after [quiet, Start] initial
+        withSession opened \s -> (reference s).time @?= -1
+        let later = untilStopped (after [Conclude] (untilStopped (after [Conclude] opened)))
+        withSession later \s ->
+          ((reference s).time, (latestReport s.game).time) @?= (1 / 2, 1)
+    , testCase "time stands still while the guide is open" $ do
+        let running = after [Start, Conclude] initial
+            reading' = after [ReadGuide True] running
+        assertBool "stopped" (isNothing (nextBeat reading'))
+        assertBool "runs again" (isJust (nextBeat (after [ReadGuide False] reading')))
+        case nextBeat running of
+          Just (_, stale) -> assertBool "stale beats are void" (after [stale] reading' == reading')
+          Nothing -> assertFailure "the clock should run"
     , testCase "an austere government cannot be combined with full powers" $
         (after [ChooseCountry Austere, ChooseMandate WholeGovernment] initial).choice.country @?= Ordinary
     , testCase "starting again repeats the same history" $ do
         let seeded = after [ChooseSeed 7, ChooseRegime Overthrowable, Start] initial
-            passing = after [Conclude, SkipMeetings True]
+            passing = after [SetCadence OnlyAlarms, HeedIncidents False, Conclude]
             first = iterate tick (passing seeded) !! 60
             again = iterate tick (passing (after [Start] first)) !! 60
         withSession first \a ->
           withSession again \b -> history a.game @?= history b.game
     ]
+
+-- | Neither fluctuations nor incidents.
+quiet :: Message
+quiet = ChooseFluctuating False
 
 after :: [Message] -> Model -> Model
 after messages model = foldl' (flip respond) model messages

@@ -58,6 +58,11 @@ test_game =
         (take 1 times, minimum times) @?= ([0], fromIntegral (-predecessorYears))
         phase g @?= InMeeting Inaugural
         assertBool "something has happened already" (not (null (news g)))
+    , testProperty "the points in each field add up to the overall trust" $ do
+        g <- anyGame
+        actions <- mapM (const anyAction) [1 .. 16 :: Int]
+        let sums x = x.trustInPrices + x.trustInJobs + x.trustInFinance
+        check "equal" (and [near 1e-9 x.trust (sums x) | x <- map latestReport (playThrough actions g)])
     , testProperty "every incident is reported once, and prompts a meeting" $ do
         g <- anyGame
         actions <- mapM (const anyAction) [1 .. 40 :: Int]

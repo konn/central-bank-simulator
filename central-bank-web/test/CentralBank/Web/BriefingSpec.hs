@@ -1,0 +1,34 @@
+module CentralBank.Web.BriefingSpec (test_briefing) where
+
+import Test.Tasty (TestTree, testGroup)
+import Test.Tasty.HUnit (assertFailure, testCase, (@?=))
+
+import CentralBank.Countries
+import CentralBank.Disturbance (still)
+import CentralBank.Economy (Regime (..))
+import CentralBank.Game
+import CentralBank.Random (Seed (..))
+import CentralBank.Report (Report (..))
+import CentralBank.Web.Briefing
+
+test_briefing :: TestTree
+test_briefing =
+  testGroup
+    "CentralBank.Web.Briefing"
+    [ testCase "an undisturbed ordinary country needs nothing" $ do
+        x <- calmReport
+        map (.verdict) (findings x) @?= replicate 4 Normal
+        advise x 3 @?= Wait
+    , testCase "the advice weighs prices against jobs" $ do
+        x <- calmReport
+        advise x{inflation = 0.04} 3 @?= Tighten
+        advise x{inflation = 0.04, firmDebt = 1.6} 3 @?= TightenGently
+        advise x{unemployment = 0.1} 3 @?= Ease
+        advise x{unemployment = 0.1} 0 @?= EaseWithBonds
+        advise x{inflation = 0.04, unemployment = 0.1} 3 @?= Torn
+    ]
+
+calmReport :: IO Report
+calmReport =
+  either (assertFailure . show) (pure . latestReport) $
+    begin (Setup (sandbox Ordinary CentralBankOnly still Unshakeable) (Seed 0))

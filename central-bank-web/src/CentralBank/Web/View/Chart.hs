@@ -25,6 +25,7 @@ import Miso.Svg.Property qualified as SP
 import CentralBank.Report (Report (..))
 import CentralBank.Web.Model (Message (..))
 import CentralBank.Web.View.Axis (gridLines)
+import CentralBank.Web.View.Glossary (Term, term)
 import CentralBank.Web.View.Words (date, fixed)
 
 data Chart = Chart
@@ -38,7 +39,7 @@ data Chart = Chart
 
 -- | Values are in per cent.
 data Series = Series
-  { name :: !MisoString
+  { subject :: !Term
   , value :: !(Report -> Double)
   }
 
@@ -71,7 +72,7 @@ chart reports pointedAt c =
             [ H.li_
                 []
                 [ H.span_ [HP.class_ ("key s" <> ms n)] []
-                , text s.name
+                , term s.subject
                 , H.b_ [] [text (fixed 1 (s.value shown))]
                 ]
             | (n, s) <- numbered
@@ -85,6 +86,7 @@ chart reports pointedAt c =
         ( map horizontal rows
             <> map vertical years
             <> foldMap referenceLine c.reference
+            <> [line "inauguration" (across 0) top (across 0) bottom | begins < 0]
             <> [ S.path_
                    [HP.class_ ("line s" <> ms n), SP.d_ (path s.value)]
                | (n, s) <- numbered
@@ -106,7 +108,7 @@ chart reports pointedAt c =
   where
     numbered = zip [1 :: Int ..] c.series
     now = (NonEmpty.head reports).time
-    begins = max 0 (now - windowYears)
+    begins = max (NonEmpty.last reports).time (now - windowYears)
     visible = NonEmpty.takeWhile ((>= begins) . (.time)) reports
     shown = case pointedAt of
       Nothing -> NonEmpty.head reports
@@ -142,7 +144,10 @@ chart reports pointedAt c =
     years =
       [ y
       | y <-
-          [2, 4 .. 2 * fromIntegral (floor ((begins + windowYears) / 2) :: Int)]
+          [ -2
+          , 0
+            .. 2 * fromIntegral (floor ((begins + windowYears) / 2) :: Int)
+          ]
       , y >= begins
       ]
     vertical y =
@@ -151,7 +156,8 @@ chart reports pointedAt c =
         , SP.y_ (number (bottom + 17))
         , HP.class_ "column"
         ]
-        [text (fixed 0 y <> "年")]
+        [text (if y == 0 then "就任" else signedYear y <> "年")]
+    signedYear y = if y < 0 then "−" <> fixed 0 (-y) else fixed 0 y
     referenceLine (v, label) =
       [ line "reference" left (up v) right (up v)
       , S.text_

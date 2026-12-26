@@ -10,12 +10,19 @@ module CentralBank.Web.Model
   , Session (..)
   , Speed (..)
   , secondsPerYear
+  , Cadence (..)
+  , reference
+  , Moment (..)
+  , moment
   , Message (..)
   , respond
   , nextBeat
   )
 where
 
+import Data.Foldable (find)
+import Data.List.NonEmpty qualified as NonEmpty
+import Data.Maybe (fromMaybe)
 import Data.Word (Word64)
 
 import CentralBank.Countries
@@ -24,6 +31,7 @@ import CentralBank.Economy (Regime (..), stepsPerYear)
 import CentralBank.Economy.Params (CalibrationError)
 import CentralBank.Game
 import CentralBank.Random (Seed (..))
+import CentralBank.Report (Report (..))
 import CentralBank.Simulation (Action)
 import CentralBank.Web.Dial
 
@@ -32,6 +40,9 @@ data Model = Model
   , screen :: !Screen
   , beat :: !Int
     -- ^ Identifies the latest scheduled tick of the clock. Older ones are void.
+  , readsGuide :: !Bool
+    -- ^ Time stands still while the player reads the guide.
+  , audible :: !Bool
   }
   deriving (Eq)
 
@@ -55,14 +66,23 @@ data Session = Session
   , draft :: !Action
     -- ^ The decision that the player is preparing in a meeting.
   , speed :: !Speed
-  , skipsMeetings :: !Bool
-    -- ^ Pass regular meetings without any change.
+  , cadence :: !Cadence
+  , heedsIncidents :: !Bool
+    -- ^ Hold a meeting whenever something happens.
+  , lastDecision :: !(Maybe Double)
+    -- ^ When the player last concluded a meeting.
   , pointedAt :: !(Maybe Double)
     -- ^ The time that the pointer is showing in the charts.
   }
   deriving (Eq)
 
 data Speed = Slow | Brisk | Fast
+  deriving (Show, Eq, Ord, Enum, Bounded)
+
+{- | Which regular meetings the player attends. The others pass without changes, but
+alarms always stop the game.
+-}
+data Cadence = EveryMeeting | HalfYearly | Yearly | OnlyAlarms
   deriving (Show, Eq, Ord, Enum, Bounded)
 
 secondsPerYear :: Speed -> Double
@@ -84,6 +104,8 @@ initial =
           }
     , screen = Choosing Nothing
     , beat = 0
+    , readsGuide = False
+    , audible = True
     }
 
 data Message
@@ -100,7 +122,10 @@ data Message
   | Conclude
   | CallMeeting
   | SetSpeed !Speed
-  | SkipMeetings !Bool
+  | SetCadence !Cadence
+  | HeedIncidents !Bool
+  | ReadGuide !Bool
+  | SetAudible !Bool
   | PointAt !(Maybe Double)
   | Beat !Int
   deriving (Show, Eq)
@@ -130,10 +155,10 @@ respond message model = case message of
               Session
                 { game
                 , draft = standing game
-                , speed = case model.screen of
-                    Playing old -> old.speed
-                    Choosing _ -> Slow
-                , skipsMeetings = False
+                , speed = kept (.speed) Brisk
+                , cadence = kept (.cadence) HalfYearly
+                , heedsIncidents = kept (.heedsIncidents) True
+                , lastDecision = Nothing
                 , pointedAt = Nothing
                 }
         }
@@ -142,12 +167,18 @@ respond message model = case message of
     InMeeting _ -> s{draft = turn dial value s.draft}
     _ -> s
   Conclude ->
-    restarted $ playing \s -> settle s{game = decide s.draft s.game}
+    restarted $ playing \s ->
+      settle
+        s
+          { game = decide s.draft s.game
+          , lastDecision = Just (latestReport s.game).time
+          }
   CallMeeting -> playing \s -> settle s{game = callMeeting s.game}
   SetSpeed speed -> restarted $ playing \s -> s{speed}
-  SkipMeetings skipsMeetings ->
-    restarted $ playing \s ->
-      if skipsMeetings then settle s{skipsMeetings} else s{skipsMeetings}
+  SetCadence cadence -> playing \s -> s{cadence}
+  HeedIncidents heedsIncidents -> playing \s -> s{heedsIncidents}
+  ReadGuide readsGuide -> restarted model{readsGuide}
+  SetAudible audible -> model{audible}
   PointAt pointedAt -> playing \s -> s{pointedAt}
   Beat n
     | n == model.beat ->
@@ -161,6 +192,10 @@ respond message model = case message of
       Playing s -> model{screen = Playing (f s)}
       Choosing _ -> model
     restarted m = m{beat = model.beat + 1}
+    kept :: (Session -> a) -> a -> a
+    kept field preset = case model.screen of
+      Playing old -> field old
+      Choosing _ -> preset
 
 {- | When the clock should tick next, in seconds, and the message to send then.
 'Nothing' while time stands still.
@@ -168,20 +203,64 @@ respond message model = case message of
 nextBeat :: Model -> Maybe (Double, Message)
 nextBeat model = case model.screen of
   Playing s
-    | Underway <- phase s.game ->
+    | Underway <- phase s.game
+    , not model.readsGuide ->
         Just
           ( secondsPerYear s.speed / fromIntegral stepsPerYear
           , Beat model.beat
           )
   _ -> Nothing
 
--- | Pass a regular meeting if the player wants that, and prepare the next draft.
+{- | The report to compare the latest one with: that of the last decision, or, before
+the first one, that of a year ago.
+-}
+reference :: Session -> Report
+reference s =
+  fromMaybe (NonEmpty.last reports) (find ((<= since + 1e-9) . (.time)) reports)
+  where
+    reports = history s.game
+    since = fromMaybe ((latestReport s.game).time - 1) s.lastDecision
+
+{- | What the game is waiting for. The page turns every change into a sound and shows
+it in the colours.
+-}
+data Moment
+  = Passing
+  | Meeting
+  | Shaken
+  | Alerted
+  | Lost
+  deriving (Show, Eq, Ord, Enum, Bounded)
+
+moment :: Session -> Moment
+moment s = case phase s.game of
+  Underway -> Passing
+  InMeeting (Prompted _) -> Shaken
+  InMeeting (Alarmed _) -> Alerted
+  InMeeting _ -> Meeting
+  Over _ -> Lost
+
+-- | Pass a meeting that the player does not want, and prepare the next draft.
 settle :: Session -> Session
 settle s
-  | s.skipsMeetings
-  , InMeeting Regular <- phase s.game =
+  | unwanted =
       s{game = decide (standing s.game) s.game, draft = standing s.game}
   | otherwise = s{draft = standing s.game}
+  where
+    unwanted = case phase s.game of
+      InMeeting Regular -> not scheduled
+      InMeeting (Prompted _) -> not (s.heedsIncidents || scheduled)
+      _ -> False
+    scheduled =
+      onCalendar && case s.cadence of
+        EveryMeeting -> True
+        HalfYearly -> meetings `mod` 4 == 0
+        Yearly -> meetings `mod` 8 == 0
+        OnlyAlarms -> False
+    ticks =
+      round ((latestReport s.game).time * fromIntegral stepsPerYear) :: Int
+    (meetings, rest) = ticks `divMod` ticksPerMeeting
+    onCalendar = rest == 0
 
 setupOf :: Choice -> Setup
 setupOf c =

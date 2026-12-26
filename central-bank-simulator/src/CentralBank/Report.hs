@@ -44,6 +44,8 @@ data Report = Report
   , creditSupply :: !Double
     -- ^ From 0 (banks do not lend) to 1.
   , trust :: !Double
+  , trustInPrices, trustInJobs, trustInFinance :: !Double
+    -- ^ How much each field contributes to 'trust', which is their sum.
   , alarm :: !Alarm
   , spendingShare, taxRate, workerRelief, ownerRelief :: !Double
   , publicStake :: !Double
@@ -70,6 +72,9 @@ publish x =
     , capitalAdequacy = capitalAdequacy x
     , creditSupply = x.flow.creditSupply
     , trust = x.flow.trust
+    , trustInPrices = priceWeight * x.state.priceTrust
+    , trustInJobs = jobWeight * x.state.jobTrust
+    , trustInFinance = financeWeight * x.state.financeTrust
     , alarm = alarmOf (unrest x)
     , spendingShare = x.inputs.fiscal.spendingShare
     , taxRate = x.inputs.fiscal.taxRate

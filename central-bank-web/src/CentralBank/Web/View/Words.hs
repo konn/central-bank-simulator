@@ -23,7 +23,17 @@ module CentralBank.Web.View.Words
   , dialName
   , dialHelp
   , dialValue
+  , dialStory
+  , momentName
   , speedName
+  , speedDetail
+  , cadenceName
+  , statisticName
+  , guideline
+  , remark
+  , advice
+  , incidentStory
+  , delay
   )
 where
 
@@ -31,12 +41,15 @@ import Miso.String (MisoString, ms)
 import Numeric (showFFloat)
 
 import CentralBank.Countries
+import CentralBank.Disturbance (IncidentKind (..))
 import CentralBank.Economy
 import CentralBank.Fiscal (ReliefKind (..))
 import CentralBank.Game
 import CentralBank.Report
+import CentralBank.Web.Briefing
 import CentralBank.Web.Dial
-import CentralBank.Web.Model (Speed (..))
+import CentralBank.Web.Model (Cadence (..), Moment (..), Speed (..))
+import CentralBank.Web.Statistic
 
 -- | With the given number of decimals, and never "-0.0".
 fixed :: Int -> Double -> MisoString
@@ -47,15 +60,19 @@ fixed digits x = ms (showFFloat (Just digits) (rounded + 0) "")
 
 signed :: Int -> Double -> MisoString
 signed digits x
-  | x > 0 && fixed digits x /= fixed digits 0 = "+" <> fixed digits x
-  | otherwise = fixed digits x
+  | fixed digits x == fixed digits 0 = "±0"
+  | x > 0 = "+" <> fixed digits x
+  | otherwise = "−" <> fixed digits (-x)
 
 -- | From a fraction.
 percent :: Int -> Double -> MisoString
 percent digits x = fixed digits (100 * x) <> "%"
 
 date :: Double -> MisoString
-date t = ms (months `div` 12 + 1) <> "年目 " <> ms (months `mod` 12 + 1) <> "月"
+date t
+  | months < 0 = "就任の" <> ms (-months) <> "か月前"
+  | otherwise =
+      ms (months `div` 12 + 1) <> "年目 " <> ms (months `mod` 12 + 1) <> "月"
   where
     months = floor (12 * t + 1e-6) :: Int
 
@@ -97,14 +114,19 @@ occasionTitle t = \case
   Regular -> "定例会合(" <> meetingNumber t <> ")"
   Extraordinary -> "臨時会合"
   Alarmed _ -> "緊急会合"
+  Prompted kind -> incidentName kind
 
 occasionStory :: Occasion -> MisoString
 occasionStory = \case
-  Inaugural -> "経済はいま落ち着いています。政策を決めると、時間が動き始めます。"
+  Inaugural ->
+    "前任者は"
+      <> ms predecessorYears
+      <> "年間、金利も国債の保有も変えませんでした。右の「事務局の報告」とグラフで、引き継いだ経済を確かめてください。決定すると時間が動き始めます。"
   Regular -> "次の会合までの政策を決めてください。"
   Extraordinary -> "時間を止めています。政策を決め直せます。"
   Alarmed Emergency -> "非常事態が宣言されました。このままでは体制がもちません。"
   Alarmed _ -> "社会不安が広がり、会合が招集されました。"
+  Prompted kind -> incidentStory kind <> "様子を見るか、先に手を打つかを決めてください。"
 
 headline :: Event -> MisoString
 headline = \case
@@ -121,6 +143,35 @@ headline = \case
   BanksFailed -> "大手銀行が破綻処理に、預金者も損失を負担"
   AlarmRaised Emergency -> "政府、非常事態を宣言"
   AlarmRaised _ -> "各地で抗議のデモ、社会不安が広がる"
+  Happened kind -> incidentName kind
+
+incidentName :: IncidentKind -> MisoString
+incidentName = \case
+  CostlyResources -> "資源の価格が急騰"
+  CheapResources -> "資源の価格が急落"
+  PoorHarvest -> "天候不順で農作物が不作"
+  RichHarvest -> "農作物が記録的な豊作"
+  MarketRally -> "株価が最高値を更新"
+  MarketCrash -> "株価が暴落"
+  Invention -> "画期的な新技術が登場"
+  Scandal -> "大企業で不正会計が発覚"
+  Festivity -> "国際的な祭典に国じゅうが沸く"
+  Epidemic -> "感染症が流行"
+  Disaster -> "大規模な災害が発生"
+
+incidentStory :: IncidentKind -> MisoString
+incidentStory = \case
+  CostlyResources -> "企業の費用が増え、しばらく物価を押し上げそうです。"
+  CheapResources -> "企業の費用が減り、しばらく物価を押し下げそうです。"
+  PoorHarvest -> "食料品が値上がりし、しばらく物価を押し上げそうです。"
+  RichHarvest -> "食料品が値下がりし、しばらく物価を押し下げそうです。"
+  MarketRally -> "消費と投資が勢いづき、雇用は増え、物価も上がりやすくなりそうです。"
+  MarketCrash -> "消費と投資が冷え込み、失業が増えそうです。"
+  Invention -> "企業の投資が増え、雇用も増えそうです。"
+  Scandal -> "企業が投資に慎重になり、失業が増えそうです。"
+  Festivity -> "消費が一時的に盛り上がり、雇用も増えそうです。"
+  Epidemic -> "外出が減って消費が落ち込み、失業が増えそうです。"
+  Disaster -> "生産設備が損なわれ、物価が上がりやすくなりそうです。復興のための投資は増える見込みです。"
 
 downfallTitle :: Collapse -> MisoString
 downfallTitle = \case
@@ -176,6 +227,102 @@ dialValue dial x = case dial of
 
 speedName :: Speed -> MisoString
 speedName = \case
+  Slow -> "ゆっくり"
+  Brisk -> "ふつう"
+  Fast -> "速い"
+
+momentName :: Moment -> MisoString
+momentName = \case
+  Passing -> "▶ 時間が進んでいます"
+  Meeting -> "● 決定を待っています"
+  Shaken -> "● 出来事: 決定を待っています"
+  Alerted -> "● 緊急: 決定を待っています"
+  Lost -> "■ 終了"
+
+speedDetail :: Speed -> MisoString
+speedDetail = \case
   Slow -> "1年 = 1分"
   Brisk -> "1年 = 15秒"
   Fast -> "1年 = 4秒"
+
+cadenceName :: Cadence -> MisoString
+cadenceName = \case
+  EveryMeeting -> "毎回"
+  HalfYearly -> "半年ごと"
+  Yearly -> "1年ごと"
+  OnlyAlarms -> "緊急時だけ"
+
+-- | How long something takes, from years.
+delay :: Double -> MisoString
+delay years
+  | years <= 0 = "すぐに"
+  | years < 1 = ms (round (12 * years) :: Int) <> "か月後"
+  | otherwise = fixed 0 years <> "年後"
+
+-- | Why an instrument works the way it generally does.
+dialStory :: Dial -> MisoString
+dialStory = \case
+  PolicyRate ->
+    "お金を借りる費用が増え、企業の投資や家計の買い物が減る。仕事が減って失業が増え、時間をかけて物価の上昇も鈍る。その間、国債の利払いは増える。"
+  BondHoldings -> "中央銀行が国債を買うと、長期の金利が少し下がり、景気をわずかに支える。政策金利に比べると、効果はずっと小さい。"
+  Spending -> "政府が買う分だけ仕事が増え、失業が減る。人手が足りなくなると、物価が上がる。"
+  Tax -> "家計の手取りが減って買い物が減る。失業が増え、時間をかけて物価の上昇も鈍る。"
+  WorkerPayments -> "受け取った人がよく使うので、消費が増えて失業が減る。やがて物価も上がる。"
+  OwnerPayments -> "貯蓄に回る分が多いので、同じ額でも労働者への給付より効果が小さい。"
+  BankSupport -> "銀行の自己資本が足りないときだけ、不足を埋める。貸し渋りや破綻を防ぐ手段で、平時には何も起きない。"
+
+statisticName :: Statistic -> MisoString
+statisticName = \case
+  Inflation -> "インフレ率"
+  Unemployment -> "失業率"
+  OutputGap -> "GDPギャップ"
+  LongRate -> "長期金利"
+  LoanRate -> "貸出金利"
+  Deficit -> "財政赤字"
+  PublicInterest -> "国債の利払い"
+  PublicDebt -> "政府の債務"
+  FirmDebt -> "企業の債務"
+  CapitalAdequacy -> "銀行の自己資本比率"
+  BondShare -> "中央銀行の国債保有"
+  PublicStake -> "銀行に残る公的資金"
+  Trust -> "総裁への信頼"
+  TrustInPrices -> "物価"
+  TrustInJobs -> "雇用"
+  TrustInFinance -> "金融"
+
+-- | What to compare a statistic of the briefing with.
+guideline :: Statistic -> MisoString
+guideline = \case
+  Inflation -> "目標 2%"
+  Unemployment -> "平常 5%前後"
+  CapitalAdequacy -> "平常 10%前後"
+  FirmDebt -> "110%を超えたら注意"
+  _ -> ""
+
+remark :: Finding -> MisoString
+remark f = case (f.statistic, f.verdict, f.side) of
+  (Inflation, Normal, _) -> "目標に近い水準です。"
+  (Inflation, Notable, Above) -> "目標を上回っています。"
+  (Inflation, Alarming, Above) -> "目標を大きく上回り、暮らしを圧迫しています。"
+  (Inflation, Notable, Below) -> "目標を下回っています。"
+  (Inflation, Alarming, Below) -> "物価が下がり始めています。"
+  (Unemployment, Normal, _) -> "平常の範囲です。"
+  (Unemployment, Notable, Above) -> "仕事を探す人が増えています。"
+  (Unemployment, Alarming, Above) -> "深刻な失業です。長引けば社会不安を招きます。"
+  (Unemployment, _, Below) -> "人手不足で、賃金と物価が上がりやすい状態です。"
+  (CapitalAdequacy, Notable, _) -> "損失への備えが薄くなっています。"
+  (CapitalAdequacy, Alarming, _) -> "備えが足りず、貸し渋りが起きています。"
+  (CapitalAdequacy, Normal, _) -> "損失への備えは十分です。"
+  (FirmDebt, Notable, _) -> "借金が多めで、利上げの影響を受けやすい状態です。"
+  (FirmDebt, Alarming, _) -> "借金が重く、急な利上げは連鎖倒産を招きかねません。"
+  (FirmDebt, Normal, _) -> "無理のない水準です。"
+  _ -> ""
+
+advice :: Advice -> MisoString
+advice = \case
+  Tighten -> "教科書どおりなら、利上げを考える場面です。"
+  TightenGently -> "教科書どおりなら利上げを考える場面ですが、借金の多い企業や銀行が耐えられるかに注意が必要です。"
+  Ease -> "教科書どおりなら、利下げを考える場面です。"
+  EaseWithBonds -> "景気を支えたい場面ですが、利下げの余地がほとんどありません。国債の買い増しという手があります。"
+  Wait -> "教科書どおりなら、いま大きく動かす必要はなさそうです。"
+  Torn -> "物価高と失業が重なっています。利上げは失業を、利下げは物価高を悪化させかねず、どちらを優先するかはあなた次第です。"

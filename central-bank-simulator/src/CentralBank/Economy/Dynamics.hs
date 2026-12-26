@@ -19,6 +19,9 @@ module CentralBank.Economy.Dynamics
   , Flows (..)
   , flows
   , derivative
+  , priceWeight
+  , jobWeight
+  , financeWeight
   , Demand (..)
   , solveDemand
 
@@ -319,7 +322,16 @@ flows q cal Inputs{policy, fiscal, disturbance} s = Flows{..}
         share = held / privateBonds
     workerBondPurchases = purchases workerWanted s.workerBonds
     ownerBondPurchases = purchases ownerWanted s.ownerBonds
-    trust = 0.5 * s.priceTrust + 0.3 * s.jobTrust + 0.2 * s.financeTrust
+    trust =
+      priceWeight * s.priceTrust
+        + jobWeight * s.jobTrust
+        + financeWeight * s.financeTrust
+
+-- | How much prices, jobs and finance count in the overall trust (§5.7).
+priceWeight, jobWeight, financeWeight :: Double
+priceWeight = 0.5
+jobWeight = 0.3
+financeWeight = 0.2
 
 derivative :: Params -> Calibration -> Inputs -> State Double -> State Double
 derivative q cal inputs s =
