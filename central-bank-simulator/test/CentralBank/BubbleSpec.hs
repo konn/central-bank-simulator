@@ -54,6 +54,21 @@ test_bubble =
           | (t, fad, ys) <- began
           ]
           @?= True
+    , testCase "only young bubbles settle, and only if banks must hold more capital" $ do
+        let ends requirement =
+              [ (x.turn, t - s)
+              | n <- [1 .. 16]
+              , let ys = stirringUnder requirement (Seed n)
+              , (t, x) <- ys
+              , x.turn `elem` [Bursting, Settling]
+              , (s, y) <- ys
+              , y == Stir x.fad Swelling
+              ]
+            settled requirement = [age | (Settling, age) <- ends requirement]
+        settled 0.1 @?= []
+        assertBool "some settle" (length (settled 0.16) > 2)
+        assertBool "not all" (length (settled 0.16) < length (ends 0.16))
+        assertBool "young" (maximum (settled 0.16) < 2)
     , testCase "people remember a burst bubble for years" $ do
         let courses = [stirring (Seed n) | n <- [1 .. 24]]
             rests =
@@ -77,7 +92,8 @@ test_bubble =
     ]
   where
     -- Everything that becomes of fads within twenty years.
-    stirring seed =
+    stirring = stirringUnder 0.1
+    stirringUnder requirement seed =
       either
         (const [])
         ( \machine ->
@@ -85,16 +101,18 @@ test_bubble =
               ( zipWith
                   tell
                   [0 :: Int ..]
-                  (runIdentity (embed machine (replicate 960 action)))
+                  ( runIdentity
+                      (embed machine (replicate 960 (action requirement)))
+                  )
               )
         )
         (simulate world seed)
     tell n x = [(fromIntegral n / 48 :: Double, y) | y <- x.stirs]
     world = conventional{volatility = ordinary}
-    action =
+    action requirement =
       either
         (error . show)
-        (\cal -> steady cal 0 Nothing)
+        (\cal -> demanding requirement cal 0 Nothing)
         (calibrate world.params)
     at policyRate x =
       let Inputs{policy, fiscal, disturbance, outlook, markets} = x.inputs

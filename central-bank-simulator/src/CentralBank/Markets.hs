@@ -27,18 +27,19 @@ data Appraisal = Appraisal
     -- ^ What speculators pay beyond the worth.
   }
 
-{- | Given the latest state of the economy, how news move the share prices, and for how
-long a bubble has been growing.
+{- | Given the latest state of the economy, how news move the share prices, for how long
+a bubble has been growing, and whether one is losing its air slowly.
 -}
 appraise
   :: Double
   -- ^ Time step, in years.
   -> Fluctuation
   -> SMGen
-  -> MSF Identity (Maybe Snapshot, Double, Maybe Double) Markets
-appraise dt trading luck = proc (seen, mood, frenzy) -> do
+  -> MSF Identity (Maybe Snapshot, Double, Maybe Double, Bool) Markets
+appraise dt trading luck = proc (seen, mood, frenzy, waning) -> do
   noise <- ornsteinUhlenbeck dt trading.persistence trading.deviation luck -< ()
-  (x, spirits) <- mealy step (Nothing, Appraisal 0 0 0 0) -< (seen, frenzy)
+  (x, spirits) <-
+    mealy step (Nothing, Appraisal 0 0 0 0) -< (seen, frenzy, waning)
   returnA
     -<
       Markets
@@ -62,8 +63,9 @@ appraise dt trading luck = proc (seen, mood, frenzy) -> do
         , frenzy
         }
   where
-    step (Nothing, _) old = ((snd old, 0), old)
-    step (Just now, frenzy) (first, x) = ((next, spirits), (Just start, next))
+    step (Nothing, _, _) old = ((snd old, 0), old)
+    step (Just now, frenzy, waning) (first, x) =
+      ((next, spirits), (Just start, next))
       where
         start = maybe (conditions now) id first
         spirits = now.state.confidence - start.confidence
@@ -80,7 +82,8 @@ appraise dt trading luck = proc (seen, mood, frenzy) -> do
                 x.landWorth `towards` bounded (1.5 * gap - 9 * interest) $ 1
             , shareExcess = case frenzy of
                 Just _ -> x.shareExcess + 0.3 * dt
-                Nothing -> x.shareExcess `towards` 0 $ 0.35
+                Nothing ->
+                  x.shareExcess `towards` 0 $ if waning then 1 else 0.35
             , landExcess = x.landExcess `towards` (0.8 * x.shareExcess) $ 0.6
             }
     towards old target years = old + (target - old) * (1 - exp (-(dt / years)))

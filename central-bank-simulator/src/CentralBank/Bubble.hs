@@ -12,6 +12,7 @@ module CentralBank.Bubble
   , bubble
   , buddingRate
   , burstingRate
+  , landingRate
   , waryYears
 
     -- * Fads
@@ -54,9 +55,11 @@ data Turn
   | -- | The times became too bad for a bubble.
     Withering
   | Swelling
-  | -- | Another half a year has passed. Counted from one.
+  | -- | Another four months have passed. Counted from one.
     Heating !Int
   | Bursting
+  | -- | It loses its air slowly, without a crash.
+    Settling
   deriving (Show, Eq, Generic)
   deriving anyclass (NFData)
 
@@ -66,6 +69,7 @@ data Craze
   | Began
   | Overheated !Int
   | Burst
+  | Settled
   deriving (Show, Eq, Generic)
   deriving anyclass (NFData)
 
@@ -78,6 +82,7 @@ visible = \case
   Swelling -> Just Began
   Heating n -> Just (Overheated n)
   Bursting -> Just Burst
+  Settling -> Just Settled
 
 data Bubble = Bubble
   { effect :: !Disturbance
@@ -85,17 +90,22 @@ data Bubble = Bubble
     -- ^ What happened at this very moment.
   , frenzy :: !(Maybe Double)
     -- ^ For how many years a bubble has been growing.
+  , waning :: !Bool
+    -- ^ Whether the last one is still losing its air slowly.
   }
   deriving (Show, Eq)
 
 data Phase
   = -- | Carries until when people remember the last bubble, and the number of years that
-    -- have been quiet.
-    Sober !Double !Double
+    -- have been quiet, and what is left of a bubble that has settled.
+    Sober !Double !Double !(Maybe Remains)
   | -- | Carries since when.
     Budding !Double !Fad
   | -- | Carries since when.
     Frenzied !Double !Fad
+
+-- | Since when a bubble has been losing its air, and how large it was, from 0 to 1.
+data Remains = Remains !Double !Double
 
 {- | The probability per year that a bubble sprouts, given how often it may, the time,
 and for how many years nothing has been wrong. Never under a predecessor.
@@ -118,6 +128,14 @@ burstingRate age x =
     + 15 * max 0 (x.inputs.policy.policyRate - neutralRate)
     + 3 * (1 - x.flow.creditSupply)
 
+{- | The probability per year that a bubble settles without a crash, given its age. This
+takes banks that must hold clearly more capital than usual, while it is young.
+-}
+landingRate :: Double -> Snapshot -> Double
+landingRate age x =
+  max 0 (min 1 ((x.inputs.policy.capitalRequirement - 0.11) / 0.04))
+    * max 0 (1 - age / 2)
+
 -- | Given the time, and the latest state of the economy.
 bubble
   :: Double
@@ -127,17 +145,20 @@ bubble
   -> MSF Identity (Double, Maybe Snapshot) Bubble
 bubble dt volatility gens
   | volatility.bubblesPerYear <= 0 && volatility.incidentsPerYear <= 0 =
-      pure (Bubble calm [] Nothing)
+      pure (Bubble calm [] Nothing False)
   | otherwise =
-      mealy step (Sober 0 0, [], 0, (gens.bubbleStream, gens.fashionStream))
+      mealy
+        step
+        (Sober 0 0 Nothing, [], 0, (gens.bubbleStream, gens.fashionStream))
   where
     step (now, seen) (phase, bursts, count, (g, h)) =
       ( Bubble
-          { effect = aftermath (swelling <> reverse recent) now
+          { effect = aftermath (swelling <> deflating <> reverse recent) now
           , stirs = turns <> [Stir (Fad known) Passing | passing]
           , frenzy = case next of
               Frenzied since _ -> Just (now - since)
               _ -> Nothing
+          , waning = not (null deflating)
           }
       , (next, recent, if passing then known + 1 else known, (g', h'))
       )
@@ -150,29 +171,29 @@ bubble dt volatility gens
           volatility.incidentsPerYear > 0 && within v passingFadsPerYear
         settled = maybe False quiet seen
         known = case (phase, next) of
-          (Sober _ _, Budding _ _) -> count + 1
+          (Sober{}, Budding _ _) -> count + 1
           _ -> count
         (next, turns, recent) = case phase of
-          Sober wary quietYears
+          Sober wary quietYears remains
             | now >= wary && happens (buddingRate volatility now quietYears) ->
                 ( Budding now (Fad count)
                 , [Stir (Fad count) Sprouting]
                 , bursts
                 )
             | otherwise ->
-                ( Sober wary (if settled then quietYears + dt else 0)
+                ( Sober wary (if settled then quietYears + dt else 0) remains
                 , []
                 , bursts
                 )
           Budding since fad
             | maybe False rough seen ->
-                (Sober now 0, [Stir fad Withering], bursts)
+                (Sober now 0 Nothing, [Stir fad Withering], bursts)
             | now - since > 0.2 && happens 3 ->
                 (Frenzied now fad, [Stir fad Swelling], bursts)
             | otherwise -> (phase, [], bursts)
           Frenzied since fad
             | maybe False (happens . burstingRate (now - since)) seen ->
-                ( Sober (now + waryYears) 0
+                ( Sober (now + waryYears) 0 Nothing
                 , [Stir fad Bursting]
                 , Incident
                     { kind = BubbleBurst
@@ -181,19 +202,36 @@ bubble dt volatility gens
                     }
                     : take 3 bursts
                 )
+            -- One number decides about both ends, so that a bubble that nobody
+            -- restrains takes the same course as if it could not settle.
+            | maybe False (happens . ending (now - since)) seen ->
+                ( Sober
+                    (now + waryYears)
+                    0
+                    (Just (Remains now (min 1 (now - since))))
+                , [Stir fad Settling]
+                , bursts
+                )
             | otherwise ->
                 ( phase
-                , [ Stir fad (Heating (halves now))
-                  | halves now > halves (now - dt)
+                , [ Stir fad (Heating (thirds now))
+                  | thirds now > thirds (now - dt)
                   ]
                 , bursts
                 )
             where
-              halves t = floor (2 * (t - since) + 1e-6) :: Int
+              thirds t = floor (3 * (t - since) + 1e-6) :: Int
+              ending age x = burstingRate age x + landingRate age x
         -- It does not fade while it lasts, so it always begins just now.
         swelling =
           [ Incident{kind = Mania, begins = now, severity = min 1 (now - since)}
           | Frenzied since _ <- [next]
+          ]
+        deflating =
+          [ Incident{kind = Mania, begins = now, severity = size * left}
+          | Sober _ _ (Just (Remains since size)) <- [next]
+          , let left = 1 - (now - since) / waningYears
+          , left > 0
           ]
     quiet x =
       x.flow.creditSupply > 0.99
@@ -208,6 +246,10 @@ bubble dt volatility gens
 -- | For how many years after a bubble has burst no other one can sprout.
 waryYears :: Double
 waryYears = 4
+
+-- | How long it takes until nothing is left of a bubble that has settled.
+waningYears :: Double
+waningYears = 1.5
 
 -- | How often something becomes popular without any consequences.
 passingFadsPerYear :: Double

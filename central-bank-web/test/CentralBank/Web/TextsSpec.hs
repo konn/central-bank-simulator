@@ -52,10 +52,10 @@ test_texts =
                 <> map Alarmed [minBound ..]
                 <> map Mistrusted [minBound ..]
                 <> map Prompted (filter (`notElem` [Mania, BubbleBurst]) [minBound ..])
-                <> [Gripped (Fad n) craze | n <- [0 .. 9], craze <- [Began, Burst]]
+                <> [Gripped (Fad n) craze | n <- [0 .. 9], craze <- [Began, Burst, Settled]]
                 <> map Reformed [minBound ..]
             reliefs = [CashPayment, TaxCut]
-            crazes = [Trending, Began, Burst] <> map Overheated [1 .. 9]
+            crazes = [Trending, Began, Burst, Settled] <> map Overheated [1 .. 9]
             scenarios =
               [assign what CentralBankOnly (Seed 1) | what <- [minBound ..]]
         for_ events (complete . headline texts (Seed 5))
@@ -72,8 +72,13 @@ test_texts =
         let names seed = [fadName texts (Seed seed) (Fad n) | n <- [0 .. length texts.fads - 1]]
             written craze = nub [headline texts (Seed n) (Raving (Fad 0) craze) | n <- [0 .. 199]]
         for_ [0 .. 20] $ \seed -> length (nub (names seed)) @?= length texts.fads
-        for_ [Trending, Began, Overheated 1, Overheated 5, Burst] $ \craze ->
+        for_ [Trending, Began, Overheated 1, Overheated 5, Burst, Settled] $ \craze ->
           assertBool (show craze) (length (written craze) > length texts.fads)
+    , testCase "the headlines about one growing bubble all differ" $ do
+        texts <- shipped >>= accepted
+        for_ [0 .. 60] $ \seed -> for_ [0 .. 7] $ \fad -> do
+          let course = [headline texts (Seed seed) (Raving (Fad fad) (Overheated n)) | n <- [1 .. 9]]
+          length (nub course) @?= length course
     , testCase "an entry that is missing is reported"
         $ rejected "parties lacks an entry: Builders"
         $ within "parties" (KeyMap.delete "Builders")

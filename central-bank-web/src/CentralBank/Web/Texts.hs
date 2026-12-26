@@ -102,6 +102,7 @@ data Scene
   | DebtWarningMeeting
   | DebtEmergencyMeeting
   | IncidentMeeting
+  | SoftLandingMeeting
   | ReformMeeting
   deriving (Show, Eq, Enum, Bounded)
 
@@ -159,6 +160,7 @@ instance Key Scene where
     TakingOverCrisis -> ["rate"]
     RegularMeeting -> ["number"]
     IncidentMeeting -> ["name", "story"]
+    SoftLandingMeeting -> aboutFads
     ReformMeeting -> ["name", "story"]
     _ -> []
 
@@ -254,13 +256,17 @@ some place = maybe (failing place "is empty") pure . NonEmpty.nonEmpty
 -- | Headlines that every fad can get. Those about its growth come in steps.
 raves :: Value -> Parser (Craze -> NonEmpty Template)
 raves = withObject "crazes" $ \object' -> do
-  onlyThese "crazes" ["trending", "began", "heating", "burst"] object'
+  onlyThese
+    "crazes"
+    ["trending", "began", "heating", "burst", "settled"]
+    object'
   let several key = do
         input <- object' .: key
         variants ("crazes." <> key) input >>= some ("crazes." <> key)
   trending <- several "trending"
   began <- several "began"
   burst <- several "burst"
+  settled <- several "settled"
   steps <- object' .: "heating"
   heating <-
     traverse
@@ -271,15 +277,25 @@ raves = withObject "crazes" $ \object' -> do
     Trending -> trending
     Began -> began
     Overheated n ->
-      NonEmpty.toList heating !! max 0 (min (length heating) n - 1)
+      NonEmpty.toList heating
+        !! max 0 (min (length heating - 1) ((n - 1) `div` 2))
     Burst -> burst
+    Settled -> settled
 
 fancy :: Value -> Parser Fancy
 fancy = withObject "fads" $ \object' -> do
   name <- object' .: "name"
   let place = "fads." <> name
       known =
-        ["name", "aliases", "goods", "trending", "began", "heating", "burst"]
+        [ "name"
+        , "aliases"
+        , "goods"
+        , "trending"
+        , "began"
+        , "heating"
+        , "burst"
+        , "settled"
+        ]
       optional key = case Map.lookup key object' of
         Nothing -> pure []
         Just input -> variants (place <> "." <> key) input
@@ -292,6 +308,7 @@ fancy = withObject "fads" $ \object' -> do
   began <- optional "began"
   heating <- optional "heating"
   burst <- optional "burst"
+  settled <- optional "settled"
   pure
     Fancy
       { name
@@ -302,6 +319,7 @@ fancy = withObject "fads" $ \object' -> do
           Began -> began
           Overheated _ -> heating
           Burst -> burst
+          Settled -> settled
       }
 
 -- | A list of headlines about fads.

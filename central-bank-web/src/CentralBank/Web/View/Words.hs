@@ -62,6 +62,7 @@ import Data.Bits (shiftR)
 import Data.List (intersperse)
 import Data.List.NonEmpty (NonEmpty)
 import Data.List.NonEmpty qualified as NonEmpty
+import Data.Maybe (fromMaybe)
 import Data.Word (Word64)
 import Miso.String (MisoString, ms)
 import Numeric (showFFloat)
@@ -178,6 +179,8 @@ occasionWords texts scenario seed t = \case
   Mistrusted Emergency -> scene Texts.DebtEmergencyMeeting []
   Mistrusted _ -> scene Texts.DebtWarningMeeting []
   Prompted kind -> scene Texts.IncidentMeeting (about (texts.incidents kind))
+  Gripped fad Settled ->
+    scene Texts.SoftLandingMeeting (fadWords texts seed fad Settled)
   Gripped fad craze ->
     let x = texts.incidents (if craze == Burst then BubbleBurst else Mania)
         words' = fill (fadWords texts seed fad craze)
@@ -239,18 +242,31 @@ fadWords texts seed fad craze =
 
 raveHeadline :: Texts -> Seed -> Fad -> Craze -> MisoString
 raveHeadline texts seed fad craze =
-  fill
-    (fadWords texts seed fad craze)
-    (variant candidates seed fad craze)
+  fill (fadWords texts seed fad craze) (chosen craze)
   where
-    common = texts.crazes craze
+    -- A long bubble gets new words every time, as long as there are any.
+    chosen = \case
+      Overheated n -> last (foldl' another [] (map Overheated [1 .. n]))
+      other -> variant (candidatesFor other) seed fad other
+    another used now =
+      used
+        <> [ variant
+               ( fromMaybe
+                   (candidatesFor now)
+                   ( NonEmpty.nonEmpty
+                       (NonEmpty.filter (`notElem` used) (candidatesFor now))
+                   )
+               )
+               seed
+               fad
+               now
+           ]
     -- Its own headlines come up as often as all others together.
-    candidates = case (fancyOf texts seed fad).own craze of
-      [] -> common
+    candidatesFor now = case (fancyOf texts seed fad).own now of
+      [] -> texts.crazes now
       mine ->
-        NonEmpty.appendList
-          common
-          (take (length common) (cycle mine))
+        let common = texts.crazes now
+         in NonEmpty.appendList common (take (length common) (cycle mine))
 
 -- | Always the same one for the same moment of the same fad.
 variant :: NonEmpty a -> Seed -> Fad -> Craze -> a
@@ -263,6 +279,7 @@ variant xs (Seed seed) (Fad n) craze = rotate xs scrambled (5 * n + rank)
       Began -> 1
       Overheated k -> 1 + k
       Burst -> 4
+      Settled -> 3
 
 {- | What the newspapers print when nothing serious is going on, given the seed and the
 number of the issue. No story returns before all others have been told.

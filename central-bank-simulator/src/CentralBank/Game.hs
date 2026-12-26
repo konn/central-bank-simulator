@@ -125,7 +125,7 @@ data Occasion
     Mistrusted !Alarm
   | -- | Something happened that may call for a reaction.
     Prompted !IncidentKind
-  | -- | A bubble began or burst.
+  | -- | A bubble began or ended.
     Gripped !Fad !Craze
   | -- | Another party came to power.
     Reformed !Party
@@ -429,7 +429,8 @@ advance g = case g.phase of
       | alarm > g.alerted = Just (Alarmed alarm)
       | doubt > g.mistrusted = Just (Mistrusted doubt)
       | Just party <- reform = Just (Reformed party)
-      | (fad, craze) : _ <- filter ((`elem` [Began, Burst]) . snd) crazes =
+      | (fad, craze) : _ <-
+          filter ((`elem` [Began, Burst, Settled]) . snd) crazes =
           Just (Gripped fad craze)
       | x : _ <- struck = Just (Prompted x.kind)
       | tick `mod` ticksPerMeeting == 0 = Just Regular

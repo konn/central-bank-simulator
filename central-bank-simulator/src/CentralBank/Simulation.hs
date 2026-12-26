@@ -159,7 +159,7 @@ game scenario seed cal = feedback Nothing $ proc (action, seen) -> do
   markets <-
     appraise timeStep scenario.volatility.shareTrading gens.tradingStream
       -<
-        (seen, usual.marketMood, bubbly.frenzy)
+        (seen, usual.marketMood, bubbly.frenzy, bubbly.waning)
   outcome <-
     economy scenario.regime scenario.params cal first start
       -<

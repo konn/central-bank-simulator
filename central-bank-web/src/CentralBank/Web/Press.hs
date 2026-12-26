@@ -6,7 +6,6 @@ module CentralBank.Web.Press
   )
 where
 
-import Control.Applicative ((<|>))
 import Data.List (find)
 
 import CentralBank.Bubble (Craze (..))
@@ -26,17 +25,16 @@ data Lead
 
 {- | The front page, given how the game ended if it did, the latest report, and the news,
 newest first. Nothing displaces the end of a governor. A crisis returns to the front page
-once fresher news have grown old, and a fad does not displace it. Without a crisis, a
-bubble stays there while it grows.
+once fresher news have grown old, and a fad does not displace it.
 -}
 lead :: Maybe Ending -> Report -> [News] -> Lead
 lead (Just why) now _ = Final now.time why
 lead Nothing now news =
-  case find (\x -> weighty x || crisis x) news <|> find (growing news) news of
+  case find (\x -> weighty x || crisis x) news of
     Just x -> Newsworthy x
     Nothing -> Pastime (fromIntegral issue / issuesPerYear) issue
   where
-    fresh x = now.time - x.time < 0.25
+    fresh x = now.time - x.time < 1 / 6
     weighty x = fresh x && not (light x && any crisis news)
     crisis = ongoing now news
     light x = case x.event of
@@ -57,20 +55,15 @@ ongoing now news x = case x.event of
     now.foreignReserves < scarceReserves && now.exchangeRate > 1.1
   ShortageBegan ->
     null [() | y <- news, y.event == ShortageEnded, y.time > x.time]
-  Raving _ Burst -> now.time - x.time < (impactOf BubbleBurst).fading
+  Raving _ Burst -> strong BubbleBurst
   Happened kind
-    | dire kind -> now.time - x.time < (impactOf kind).fading
+    | dire kind -> strong kind
   _ -> False
   where
     tight = now.creditSupply < 0.9
-
--- | Whether it is about a bubble that has not burst. The first argument is all the news.
-growing :: [News] -> News -> Bool
-growing news x = case x.event of
-  Raving _ Trending -> False
-  Raving fad craze ->
-    craze /= Burst && null [() | y <- news, y.event == Raving fad Burst]
-  _ -> False
+    -- Things that happen once are old news long before their effects are gone.
+    -- Otherwise hardly any room would be left for light stories.
+    strong kind = now.time - x.time < 0.3 * (impactOf kind).fading
 
 dire :: IncidentKind -> Bool
 dire = \case

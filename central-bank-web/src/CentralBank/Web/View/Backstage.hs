@@ -133,7 +133,7 @@ backstage texts c pointedAt h =
          ]
       <> [ section
              "流行とバブル"
-             "「実力」は、企業の利益や金利に見合う値段です。株価と地価がそこから離れるほど、弾けたときの落差が大きくなります。流行の大半は何も起こさずに終わりますが、平穏な時期に現れたものの一部はバブルの芽でした。弾ける確率は、長引くほど、利上げするほど上がります。"
+             "「実力」は、企業の利益や金利に見合う値段です。株価と地価がそこから離れるほど、弾けたときの落差が大きくなります。流行の大半は何も起こさずに終わりますが、平穏な時期に現れたものの一部はバブルの芽でした。弾ける確率は、長引くほど、利上げするほど上がります。銀行の自己資本の基準を11%より高くしておくと、始まって2年以内のバブルは静かにしぼむことがあります。"
              (drawing (.time) actual)
              ( [ Chart
                    { title = name <> "指数"
@@ -151,9 +151,12 @@ backstage texts c pointedAt h =
                    ]
                ]
                  <> [ Chart
-                        { title = "バブルが1年以内に弾ける確率"
+                        { title = "バブルが1年以内に終わる確率"
                         , unit = "%"
-                        , series = [line "確率" burstRisk]
+                        , series =
+                            [ line "弾ける" burstRisk
+                            , line "静かにしぼむ" landingChance
+                            ]
                         , reference = Nothing
                         , atLeast = (0, 100)
                         }
@@ -262,6 +265,8 @@ backstage texts c pointedAt h =
       Withered -> "バブルの芽。景気が乱れて枯れた"
       Growing began -> date began <> "からバブルが膨張中"
       Bursted began ended -> date began <> "からバブルになり、" <> date ended <> "に崩壊"
+      Landed began ended ->
+        date began <> "からバブルになり、" <> date ended <> "から静かにしぼんだ"
     results =
       H.table_
         []

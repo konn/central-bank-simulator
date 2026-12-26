@@ -38,6 +38,12 @@ test_press =
             at t = calm{time = t, alarm = Warning} :: Report
         lead (at 2.1) [harvest, alarmed] @?= Newsworthy harvest
         lead (at 2.5) [harvest, alarmed] @?= Newsworthy alarmed
+    , testCase "a disaster is old news after some months" $ do
+        calm <- quietReport
+        let crash = News{time = 1, event = Happened MarketCrash}
+            at t = calm{time = t, alarm = Quiet} :: Report
+        lead (at 1.1) [crash] @?= Newsworthy crash
+        isPastime (lead (at 1.5) [crash])
     , testCase "a shortage lasts until it ends" $ do
         calm <- quietReport
         let began = News{time = 1, event = ShortageBegan}
@@ -60,14 +66,16 @@ test_press =
         lead (at 0.01 1.5) [empty] @?= Newsworthy empty
         isPastime (lead (at 0.1 1.5) [empty])
         isPastime (lead (at 0.01 1) [empty])
-    , testCase "a bubble stays on the front page while it grows, unless there is a crisis" $ do
+    , testCase "a growing bubble leaves the front page between its headlines" $ do
         calm <- quietReport
         let rave t craze = News{time = t, event = Raving (Fad 1) craze}
             at t alarm = calm{time = t, alarm} :: Report
             alarmed = News{time = 0.5, event = AlarmRaised Warning}
-        lead (at 1.5 Quiet) [rave 1 Began] @?= Newsworthy (rave 1 Began)
+        lead (at 1.1 Quiet) [rave 1 (Overheated 1)] @?= Newsworthy (rave 1 (Overheated 1))
+        isPastime (lead (at 1.2 Quiet) [rave 1 (Overheated 1)])
+        isPastime (lead (at 1.5 Quiet) [rave 1 Began])
         lead (at 1.5 Warning) [rave 1 Began, alarmed] @?= Newsworthy alarmed
-        lead (at 3 Quiet) [rave 2 Burst, rave 1 Began] @?= Newsworthy (rave 2 Burst)
+        lead (at 2.3 Quiet) [rave 2 Burst, rave 1 Began] @?= Newsworthy (rave 2 Burst)
         isPastime (lead (at 4 Quiet) [rave 2 Burst, rave 1 Began])
     , testCase "a mere fad is soon forgotten, and never displaces a crisis" $ do
         calm <- quietReport
