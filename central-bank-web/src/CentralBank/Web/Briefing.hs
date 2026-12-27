@@ -12,6 +12,9 @@ module CentralBank.Web.Briefing
   , marketFindings
   , Advice (..)
   , advise
+  , Counsel (..)
+  , Suspicion (..)
+  , counsel
   , shortOfReserves
   , Strain (..)
   , reserveStrain
@@ -28,9 +31,9 @@ where
 import Data.List.NonEmpty (NonEmpty (..))
 import Data.List.NonEmpty qualified as NonEmpty
 
-import CentralBank.Council (bookRate)
+import CentralBank.Council (Claim (..), Demand (..), bookRate, excess, obeying)
 import CentralBank.Economy (stepsPerYear)
-import CentralBank.Economy.Dynamics (cripplingShortage)
+import CentralBank.Economy.Dynamics (PolicyInput (..), cripplingShortage)
 import CentralBank.Report (Alarm (..), Report (..), scarceReserves)
 import CentralBank.Simulation (Action)
 import CentralBank.Survey (monthly)
@@ -50,6 +53,50 @@ data Verdict = Normal | Notable | Alarming
 -- | On which side of its normal level a statistic is.
 data Side = Below | Above
   deriving (Show, Eq, Ord, Enum, Bounded)
+
+-- | How obedient the governor would look by meeting a demand.
+data Suspicion = Harmless | Doubtful | Servile
+  deriving (Show, Eq, Ord, Enum, Bounded)
+
+-- | What the staff thinks of a demand about the policy rate or the bonds.
+data Counsel = Counsel
+  { guide :: !Double
+    -- ^ The 'bookRate'.
+  , resulting :: !Double
+    -- ^ The policy rate if the demand is met.
+  , suspicion :: !Suspicion
+  , curable :: !Bool
+    -- ^ Whether bonds could be traded as demanded without harm, if the policy rate
+    -- moved to the guide.
+  }
+  deriving (Show, Eq)
+
+-- | Nobody minds what the central bank does about demands that concern the banks.
+counsel :: Demand -> PolicyInput -> Report -> Maybe Counsel
+counsel d planned x
+  | d.claim `elem` [LooserBanks, StricterBanks, LeanerReserves] = Nothing
+  | otherwise =
+      Just
+        Counsel
+          { guide
+          , resulting = met.policyRate
+          , suspicion
+          , curable =
+              d.claim `elem` [MoreBonds, FewerBonds]
+                && suspicion /= Harmless
+                && guide >= range.lowest / 100 - unnoticed
+                && guide <= range.highest / 100 + unnoticed
+          }
+  where
+    guide = bookRate x.inflation x.unemployment
+    met = obeying d planned
+    range = rangeOf PolicyRate
+    gap = excess d.claim guide met
+    unnoticed = 0.0025
+    suspicion
+      | gap <= unnoticed = Harmless
+      | gap < 0.01 = Doubtful
+      | otherwise = Servile
 
 -- | Prices, jobs, banks, and the debts of firms.
 findings :: Report -> [Finding]

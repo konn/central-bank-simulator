@@ -4,10 +4,12 @@ import Data.List.NonEmpty (NonEmpty (..))
 import Test.Tasty (TestTree, testGroup)
 import Test.Tasty.HUnit (assertBool, assertFailure, testCase, (@?=))
 
+import CentralBank.Council (Claim (..), Demand (..))
 import CentralBank.Countries
 import CentralBank.Disturbance (Incident (..), IncidentKind (..), still)
 import CentralBank.Economy (Outcome (..), Regime (..))
 import CentralBank.Economy.Dynamics (FiscalInput (..), neutralPolicy)
+import CentralBank.Economy.Dynamics qualified as Dynamics
 import CentralBank.Game
 import CentralBank.Random (Seed (..))
 import CentralBank.Report (Alarm (..), Report (..), publish)
@@ -43,6 +45,22 @@ test_briefing =
         advise [] (atRate 3) x{inflation = 0.04, firmDebt = 1.6} @?= TightenGently
         advise [] (atRate 3) x{unemployment = 0.1} @?= Ease
         advise [] (atRate 3) x{inflation = 0.04, unemployment = 0.1} @?= Torn
+    , testCase "the staff judges demands by the policy rate, and names the way out" $ do
+        x <- calmReport
+        let judged claim before level rate y =
+              (\c -> (c.suspicion, c.curable))
+                <$> counsel (asking claim before level) neutralPolicy{Dynamics.policyRate = rate} y
+            slump = x{inflation = 0.02, unemployment = 0.06}
+        -- The guide is near 2%, so that a rate of 4.25% is already too tight.
+        judged FewerBonds 0.25 0.2 0.0425 slump @?= Just (Servile, True)
+        judged FewerBonds 0.25 0.2 0.02 slump @?= Just (Harmless, False)
+        judged MoreBonds 0.25 0.35 0.0425 slump @?= Just (Harmless, False)
+        judged LowerRate 0.0425 0.0225 0.0425 slump @?= Just (Harmless, False)
+        judged HigherRate 0.0425 0.05 0.0425 slump @?= Just (Servile, False)
+        judged StricterBanks 0.1 0.12 0.0425 slump @?= Nothing
+        -- No rate is low enough here.
+        judged FewerBonds 0.25 0.2 0 x{inflation = 0, unemployment = 0.12}
+          @?= Just (Servile, False)
     , testCase "without room for rate cuts, only means that are left are named" $ do
         slump <- (\x -> x{unemployment = 0.1}) <$> calmReport
         let alone = dialsFor True CentralBankOnly
@@ -127,3 +145,18 @@ calmReport =
           Endless
           Exact
       )
+
+asking :: Claim -> Double -> Double -> Demand
+asking claim before level =
+  Demand
+    { claim
+    , before
+    , level
+    , weight = 1
+    , since = 0
+    , due = 48
+    , promised = False
+    , instants = 0
+    , totalSetting = 0
+    , totalExcess = 0
+    }

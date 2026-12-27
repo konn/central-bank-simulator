@@ -1031,19 +1031,12 @@ demandOf' texts s fresh d =
     deadline = date (yearsOf d.due)
     halfway = date (yearsOf ((d.since + d.due) `div` 2))
     yearsOf ticks = fromIntegral ticks / fromIntegral stepsPerYear
-    book = bookRate now.inflation now.unemployment
-    gap = excess d.claim book (obeying d s.draft.policy)
-    warning
-      | d.claim `elem` [LooserBanks, StricterBanks, LeanerReserves] =
-          "事務局: 銀行についての要求なので、応じても独立性の評判には響きません。"
-      | gap <= 0.0025 =
-          standard <> "応じても、独立性の評判は傷つきません。"
-      | gap < 0.01 =
-          standard <> "応じると、独立性の評判が少し下がります。"
-      | otherwise =
-          standard <> "応じると言いなりと見られ、独立性の評判が大きく下がります。"
-    standard =
-      "事務局: いまの物価と失業から見た金利の目安は、" <> percent 1 book <> "です。"
+    warning =
+      "事務局: "
+        <> maybe
+          "銀行についての要求なので、応じても独立性の評判には響きません。"
+          (counselStory d.claim)
+          (counsel d s.draft.policy now)
     met = compliance d (settingOf d.claim s.draft.policy)
     progress =
       H.div_

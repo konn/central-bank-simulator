@@ -29,6 +29,7 @@ module CentralBank.Web.View.Words
   , partyName
   , claimName
   , claimStory
+  , counselStory
   , partyStory
   , offerStory
   , endingTitle
@@ -73,7 +74,7 @@ import Numeric (showFFloat)
 import CentralBank.Assessment
 import CentralBank.Assignments
 import CentralBank.Bubble (Craze (..), Fad (..))
-import CentralBank.Council (Claim, Demand (..), Turn (..))
+import CentralBank.Council (Claim (..), Demand (..), Turn (..))
 import CentralBank.Countries
 import CentralBank.Disturbance (IncidentKind (..))
 import CentralBank.Economy
@@ -339,6 +340,62 @@ claimStory texts d =
     (NonEmpty.head (texts.demands d.claim).story)
   where
     shownAs = dialValue (dialOf d.claim) . (100 *)
+
+-- | What the staff says about meeting a demand on the policy rate or the bonds.
+counselStory :: Claim -> Counsel -> MisoString
+counselStory claim c = case claim of
+  LowerRate -> ofRate "下げすぎ"
+  HigherRate -> ofRate "上げすぎ"
+  MoreBonds -> ofBonds "増やす" "緩和" "低" "上げて"
+  FewerBonds -> ofBonds "減らす" "引き締め" "高" "下げて"
+  _ -> ""
+  where
+    ofRate beyond =
+      "応じると、政策金利は"
+        <> rate
+        <> "になります。いまの物価と失業から見た目安は"
+        <> guide
+        <> case c.suspicion of
+          Harmless -> "なので、" <> beyond <> "にはならず、独立性の評判は傷つきません。"
+          Doubtful -> "なので、少し" <> beyond <> "です。" <> blame
+          Servile -> "なので、" <> beyond <> "です。" <> blame
+    ofBonds trade direction side remedy =
+      "国債を"
+        <> trade
+        <> "のは、金融の"
+        <> direction
+        <> "に当たります。いまの物価と失業から見た金利の目安は"
+        <> guide
+        <> case c.suspicion of
+          Harmless ->
+            "で、政策金利"
+              <> rate
+              <> "は"
+              <> side
+              <> "すぎません。応じても、独立性の評判は傷つきません。"
+          Doubtful -> already "気味"
+          Servile -> already "すぎ"
+      where
+        already degree =
+          "で、政策金利"
+            <> rate
+            <> "はすでに"
+            <> direction
+            <> degree
+            <> "です。このまま"
+            <> blame
+            <> ( if c.curable
+                   then
+                     "金利を目安の近くまで"
+                       <> remedy
+                       <> "おけば、応じても評判は傷つきません。"
+                   else ""
+               )
+    blame = case c.suspicion of
+      Servile -> "応じると、政府の言いなりと見られ、独立性の評判が大きく下がります。"
+      _ -> "応じると、独立性の評判が少し下がります。"
+    rate = percent 2 c.resulting
+    guide = percent 1 c.guide
 
 offerStory :: Texts -> Mandate -> MisoString
 offerStory texts =
