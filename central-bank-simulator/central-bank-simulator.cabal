@@ -68,6 +68,7 @@ library
     CentralBank.Fiscal
     CentralBank.Foresight
     CentralBank.Game
+    CentralBank.Habits
     CentralBank.Hindsight
     CentralBank.Markets
     CentralBank.Random
@@ -120,6 +121,7 @@ test-suite central-bank-simulator-test
     CentralBank.FiscalSpec
     CentralBank.ForesightSpec
     CentralBank.GameSpec
+    CentralBank.HabitsSpec
     CentralBank.HindsightSpec
     CentralBank.MarketsSpec
     CentralBank.RandomSpec

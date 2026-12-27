@@ -62,12 +62,14 @@ test_archive =
         assertBool "refused" (isNothing (reopen usual changed))
         let skipped = details{course = details.course{decisions = []}}
         assertBool "refused" (isNothing (reopen usual skipped))
-    , testCase "a game from before the council goes on without demands" $ do
-        let calm = usual{pressing = False}
+    , testCase "a game from before the council goes on without demands, and with a country that never changes" $ do
+        let calm = usual{pressing = False, learning = False}
             former = summarise "旧作" calm sample
-            old = without "\"pressing\":false,"
+            old = without "\"pressing\":false," . without "\"learning\":false,"
         fmap (.conditions) (decodeSummary (old (encodeSummary former))) @?= Just calm
         (setupOf calm).scenario.authority @?= PersuadableGovernment moderate
+        (setupOf calm).scenario.learning @?= False
+        (setupOf usual).scenario.learning @?= True
         (setupOf usual).scenario.authority @?= BargainingGovernment moderate
     , testCase "what cannot be read is reported, and the rest is kept" $ do
         let good = encodeSummary summary
@@ -137,6 +139,7 @@ anyChoice = gen $ do
   eventful <- oneOf
   trading <- oneOf
   pressing <- oneOf
+  learning <- oneOf
   taxForesight <- share
   riskPremium <- share
   budgetRule <- share

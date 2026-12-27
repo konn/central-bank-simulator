@@ -9,6 +9,7 @@ import Test.Tasty.HUnit (assertBool, testCase, (@?=))
 
 import CentralBank.Assignments
 import CentralBank.Countries
+import CentralBank.Economy.Dynamics (unshaped)
 import CentralBank.Economy.Params
 import CentralBank.Random (Seed (..))
 import CentralBank.Scenarios (conventional)
@@ -21,10 +22,10 @@ test_traits =
     "CentralBank.Web.Traits"
     [ testCase "the ordinary country does not differ from itself" $
         for_ [conventional, trading conventional] \world ->
-          assertBool "no contrast" (all (isNothing . (.contrast)) (traitsOf world))
+          assertBool "no contrast" (all (isNothing . (.contrast)) (traitsOf unshaped world))
     , testCase "every difference is told by comparison with the ordinary country" $
         for_ [assign a CentralBankOnly (Seed n) | a <- assignmentsFor CentralBankOnly, n <- [0 .. 4]] \world -> do
-          let stories = [fromMisoString s | Just s <- map (.contrast) (traitsOf world)] :: [String]
+          let stories = [fromMisoString s | Just s <- map (.contrast) (traitsOf unshaped world)] :: [String]
           assertBool "some difference" (not (null stories))
           for_ stories \story ->
             assertBool story ("ふつうの国" `isInfixOf` story || "ほとんどゼロ" `isInfixOf` story)
@@ -39,7 +40,7 @@ test_traits =
                       , openness = factor * 0.15
                       }
                 }
-            told factor = [(t.name, t.contrast) | t <- traitsOf (world factor), isJust t.contrast]
+            told factor = [(t.name, t.contrast) | t <- traitsOf unshaped (world factor), isJust t.contrast]
         map fst (told 0.5) @?= map fst (told 2)
         length (told 2) @?= 4
         for_ (zip (told 0.5) (told 2)) \((name, less), (_, more)) ->

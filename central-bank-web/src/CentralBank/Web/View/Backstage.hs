@@ -15,11 +15,16 @@ import CentralBank.Assessment
 import CentralBank.Economy
 import CentralBank.Economy.Dynamics
   ( Flows (..)
+  , Habit (..)
+  , Habits (..)
   , Inputs (..)
   , Markets (..)
   , Opinion (..)
   , Outlook (..)
   , Quote (..)
+  , degreeOf
+  , plasticity
+  , shaped
   )
 import CentralBank.Economy.Params (Doctrine (..), Params (..))
 import CentralBank.Economy.State (State (..))
@@ -52,7 +57,7 @@ backstage texts c pointedAt h =
           , H.button_ [HP.class_ "primary", HE.onClick (Peek False)] [text "閉じて戻る"]
           ]
       , H.p_ [] [text "ここには、総裁には知らされない数字も載っています。見ている間、時間は止まります。"]
-      , nature world
+      , nature habits world
       ]
       <> [ section
              "統計と本当の値"
@@ -81,6 +86,29 @@ backstage texts c pointedAt h =
                  , atLeast = (-1, 3)
                  }
              ]
+         ]
+      <> [ section
+             "経験が変えた気質"
+             "就任したときの性質を100%として、その後の経験でどれだけ変わったかを示します。変わる幅は±25%までです。「過熱しやすさ」は、平穏と低金利が続くとゆっくり上がり、銀行危機、大量の失業、バブルの崩壊で下がります。ほかの3つは、危機で1〜2年のうちに上がり、落ち着いた時期が続くと8年ほどかけて下がります。どちらでもない間は、そのまま残ります。前任者が残した危機では、それより悪化したときだけ変わります。"
+             (drawing (.time) actual)
+             [ Chart
+                 { title = "気質の変化(就任時 = 100%)"
+                 , unit = "%"
+                 , series =
+                     [ line name (Just . (\x -> 1 + plasticity * degreeOf habit x.inputs.habits))
+                     | (name, habit, relevant) <-
+                         [ ("過熱しやすさ", Boldness, True)
+                         , ("先を読む人", Alertness, world.params.doctrine.foresight > 0)
+                         , ("通貨の売られやすさ", Flightiness, world.params.openness > 0)
+                         , ("社会の脆さ", Brittleness, True)
+                         ]
+                     , relevant
+                     ]
+                 , reference = Nothing
+                 , atLeast = (80, 120)
+                 }
+             ]
+         | world.learning
          ]
       <> [ section
              "3人の予測者"
@@ -176,10 +204,11 @@ backstage texts c pointedAt h =
              , alternatives "%" "国債の信用" (max 0 . (1 -) . (.state.doubt)) (60, 100)
              ]
          , H.div_ [HP.class_ "table"] [results]
-         , formulas world.params
+         , formulas (shaped habits world.params)
          ]
   where
     world = (setup (game h)).scenario
+    habits = (NonEmpty.head actual).inputs.habits
     forces = priceForces world.params
     actual = truth h
     now = (NonEmpty.head actual).time
@@ -335,8 +364,8 @@ alternativeName = \case
 
 -- * The nature of the country
 
-nature :: Scenario -> View context props model Message
-nature world =
+nature :: Habits -> Scenario -> View context props model Message
+nature habits world =
   H.section_
     []
     $ [ H.h2_ [] [text "この国の本当の性質"]
@@ -349,14 +378,14 @@ nature world =
          | not (null common)
          ]
   where
-    (special, common) = partition (isJust . (.contrast)) (traitsOf world)
+    (special, common) = partition (isJust . (.contrast)) (traitsOf habits world)
     listing rows = H.ul_ [HP.class_ "traits"] (map item rows)
     item t =
       H.li_ [] $
         [ H.h3_ [] [text t.name]
         , H.span_
             [HP.class_ "values"]
-            [H.b_ [] [text t.here], text (" / ふつうの国 " <> t.usual)]
+            [H.b_ [] [text (t.here <> foldMap (" → いま " <>) t.nowadays)], text (" / ふつうの国 " <> t.usual)]
         ]
           <> [H.p_ [] [text story] | Just story <- [t.contrast]]
           <> [H.small_ [] [text t.meaning]]

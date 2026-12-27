@@ -212,6 +212,15 @@ headlines:
   DemandDefied: 財務相が中央銀行に不満、「{demand}になぜ応じないのか」
   PromiseBroken: 総裁、政府との約束を破る　財務相「二度と信用しない」
   GovernmentObeyed: 野党が批判、「中央銀行は政府の言いなりだ」
+  # 経験で変わる国の気質。2つずつ、強まったときと弱まったとき
+  FirmsGrewBold: 経営者の7割「不況はもう来ない」、強気の借り入れ広がる
+  FirmsGrewWary: 「石橋をたたいて渡らない」、企業に広がる慎重姿勢
+  PricesWatched: 家計簿アプリが大流行、物価の先行きに国民が敏感に
+  PricesForgotten: 街頭調査「物価？　そういえば気にしていない」
+  MoneyGrewFlighty: 投資家、通貨の動きに神経質　わずかな噂でも売り
+  MoneySettledDown: 通貨の安定に投資家が安心、「安全な預け先」との声も
+  PatienceRanThin: 国民の我慢が限界に、小さな騒ぎも抗議に発展
+  PatienceReturned: 町内会の活動が復活、隣近所の助け合い広がる
 
 # 連絡会議で、政府が中央銀行に求めること。name は見出しにも使われる
 # {now}: 要求したときの設定 / {level}: 求める水準。例: 3.00%

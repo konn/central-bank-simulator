@@ -162,12 +162,19 @@ data Event
   | GovernmentFormed !Party
   | -- | In the council with the government.
     Negotiated !Turn
+  | -- | People have changed because of what they went through (§5.20). Tells whether the
+    -- habit has become stronger than it was at first, or weaker.
+    Changed !Habit !Bool
   deriving (Show, Eq, Generic)
   deriving anyclass (NFData)
 
 -- | Foreign reserves, relative to GDP, below which the newspapers worry.
 scarceReserves :: Double
 scarceReserves = 0.03
+
+-- | How far a habit has to change before people notice.
+noticed :: Double
+noticed = 0.5
 
 {- | What the newspapers write about, given two successive states. Incidents and
 changes of government are not included, because a state does not reveal them.
@@ -189,6 +196,15 @@ happenings authority shocks old new =
     , [ReservesRanShort | not (illiquid old), illiquid new]
     , [ReservesRestored | illiquid old, not (illiquid new)]
     , [ForeignReservesRanLow | not (depleted old), depleted new]
+    , [ Changed habit stronger
+      | habit <- [minBound .. maxBound]
+      , stronger <- [True, False]
+      , let reached x =
+              (if stronger then id else negate) (degreeOf habit x.inputs.habits)
+                >= noticed
+      , not (reached old)
+      , reached new
+      ]
     ]
   where
     short x = shortageAt shocks x.time

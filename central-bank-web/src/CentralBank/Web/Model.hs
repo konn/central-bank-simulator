@@ -40,7 +40,7 @@ import Miso.String qualified as MS
 
 import CentralBank.Assignments
 import CentralBank.Council (Demand (..), Relations (..))
-import CentralBank.Countries hiding (trading)
+import CentralBank.Countries hiding (learning, trading)
 import CentralBank.Economy (Regime (..), stepsPerYear)
 import CentralBank.Economy.Params (CalibrationError, Doctrine)
 import CentralBank.Fiscal (Appeal (..))
@@ -165,6 +165,7 @@ data Message
   | ChooseEventful !Bool
   | ChooseTrading !Bool
   | ChoosePressing !Bool
+  | ChooseLearning !Bool
   | ChooseDoctrine !Doctrine
   | ChooseRegime !Regime
   | ChooseTenure !Tenure
@@ -237,6 +238,7 @@ respond message model = case message of
   ChooseEventful eventful -> choosing \c -> c{eventful}
   ChooseTrading trading -> choosing \c -> c{trading}
   ChoosePressing pressing -> choosing \c -> c{pressing}
+  ChooseLearning learning -> choosing \c -> c{learning}
   ChooseDoctrine doctrine -> choosing \c -> c{doctrine}
   ChooseRegime regime -> choosing \c -> c{regime}
   ChooseTenure tenured -> choosing \c -> c{tenured}
@@ -366,8 +368,9 @@ respond message model = case message of
     chosen = case model.screen of
       Reviewing r -> r.entry.summary.conditions
       Choosing _
-        -- Only games from before the council go on without demands.
-        | Assigned <- model.choice.venture -> model.choice{pressing = True}
+        -- Only older games go on without demands, and with countries that never change.
+        | Assigned <- model.choice.venture ->
+            model.choice{pressing = True, learning = True}
       _ -> model.choice
     restarted m = m{beat = model.beat + 1}
     opening choice game =

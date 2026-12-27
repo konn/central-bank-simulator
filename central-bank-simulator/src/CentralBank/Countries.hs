@@ -9,6 +9,7 @@ module CentralBank.Countries
   , empowered
   , trading
   , bargaining
+  , learning
   , following
   , predecessorYears
   )
@@ -102,6 +103,10 @@ empowered mandate x = x{authority}
       IndependentGovernment mind -> mind
       PersuadableGovernment mind -> mind
       BargainingGovernment mind -> mind
+
+-- | Let experience change the nature of a country (§5.20).
+learning :: Scenario -> Scenario
+learning x = x{learning = True}
 
 -- | Let a government that listens to the governor want something in return (§5.19).
 bargaining :: Scenario -> Scenario

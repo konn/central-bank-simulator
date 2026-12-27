@@ -140,6 +140,12 @@ genInputs = do
       <*> quote
       <*> Gen.choose (pure Nothing) (Just <$> between 0 9)
   independence <- between 0 1
+  habits <-
+    Habits
+      <$> between (-1) 1
+      <*> between (-1) 1
+      <*> between (-1) 1
+      <*> between (-1) 1
   pure Inputs{..}
 
 genOpinion :: Gen Opinion
@@ -177,6 +183,7 @@ genScenario = do
   strikes <- between (if kind == BankRumour then 0 else -3) 10
   severity <- between 0 1.5
   politicalTurnover <- between 0 5
+  learning <- Gen.elem (False :| [True])
   blunder <-
     Gen.choose
       (pure Nothing)

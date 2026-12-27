@@ -1,7 +1,7 @@
 {- | Reproduces the experiments of docs/DESIGN.md §6.
 
 Usage: @central-bank-simulator [assignments|difficulty|council|situations|incidents|levers|parties|governance|survival]@.
-Without an argument, everything is printed.
+Without an argument, everything is printed. After @assignments@ and @difficulty@, names of countries may follow.
 -}
 module Main (main) where
 
@@ -23,7 +23,7 @@ import CentralBank.Economy.State (State (..))
 import CentralBank.Fiscal
 import CentralBank.Game
 import CentralBank.Random (Seed (..))
-import CentralBank.Report (Event (..), Report (time))
+import CentralBank.Report (Event (..), Report (time), happenings)
 import CentralBank.Scenarios
 import CentralBank.Simulation
 import CentralBank.Survey (Observation (..), Precision (..))
@@ -32,8 +32,8 @@ main :: IO ()
 main =
   getArgs >>= \case
     [] ->
-      assignments
-        >> difficulty
+      assignments []
+        >> difficulty []
         >> council
         >> situations
         >> incidents
@@ -41,8 +41,8 @@ main =
         >> parties
         >> governance
         >> survival
-    ["assignments"] -> assignments
-    ["difficulty"] -> difficulty
+    "assignments" : names -> assignments names
+    "difficulty" : names -> difficulty names
     ["council"] -> council
     ["situations"] -> situations
     ["incidents"] -> incidents
@@ -109,13 +109,13 @@ report name scenario strategy years moments = do
         (unrest x)
 
 {- | How often a governor who follows the rule of thumb stays in office for two terms,
-with and without the escalation of events. This is the yardstick for the difficulty.
+with and without the escalation of events, and if experience changes the country. This is the yardstick for the difficulty.
 -}
-difficulty :: IO ()
-difficulty =
+difficulty :: [String] -> IO ()
+difficulty names =
   sequence_
     [ printf
-        "%-20s %-10s lost %3d of %d; two terms %3.0f%%; bubbles %.1f; lowest capital %4.1f%%; worst jobless %4.1f%%\n"
+        "%-20s %-10s lost %3d of %d; two terms %3.0f%%; bubbles %.1f; lowest capital %4.1f%%; worst jobless %4.1f%%; news %s; habits %s\n"
         name
         events
         (length [() | r <- runs, defeated r])
@@ -127,10 +127,38 @@ difficulty =
         (mean [fromIntegral (bursts r) | r <- runs])
         (100 * median [minimum (map capitalAdequacy (inOffice r)) | r <- runs])
         (100 * median [maximum (map unemployment (inOffice r)) | r <- runs])
+        ( unwords
+            [ printf
+                "%.1f"
+                ( mean
+                    [ fromIntegral (length (filter (== (habit, up)) (shifts r)))
+                    | r <- runs
+                    ]
+                )
+            | habit <- [minBound .. maxBound]
+            , up <- [True, False]
+            ]
+        )
+        ( unwords
+            [ printf
+                "%+.2f"
+                ( mean
+                    [ degreeOf habit (last (inOffice r)).inputs.habits
+                    | r <- runs
+                    , not (null (inOffice r))
+                    ]
+                )
+            | habit <- [minBound .. maxBound]
+            ]
+        )
     | (name, world) <- worlds
-    , (events, scaled) <-
-        [("plain", uneventful), ("eventful", id)]
-          :: [(String, Volatility -> Volatility)]
+    , null names || name `elem` names
+    , (events, scaled, taught) <-
+        [ ("plain", uneventful, id)
+        , ("eventful", id, id)
+        , ("learning", id, learning)
+        ]
+          :: [(String, Volatility -> Volatility, Scenario -> Scenario)]
     , let runs =
             [ either
                 (error . show)
@@ -143,7 +171,7 @@ difficulty =
                 )
             | n <- [1 .. 60]
             , let y = world (Seed n)
-                  x = y{volatility = scaled y.volatility}
+                  x = taught y{volatility = scaled y.volatility}
             ]
     ]
   where
@@ -157,6 +185,11 @@ difficulty =
         <> [ (show what, assign what CentralBankOnly)
            | what <- [minBound .. maxBound]
            ]
+    shifts r =
+      [ (habit, up)
+      | (x, y) <- zip (inOffice r) (drop 1 (inOffice r))
+      , Changed habit up <- happenings (IndependentGovernment moderate) [] x y
+      ]
     defeated r = not (null [() | Collapsed _ _ <- r])
     inOffice r = [x | Running x <- r, x.time >= 0]
     renewal t r =
@@ -290,8 +323,8 @@ council =
 
 -- | How often the governor of each assignment is overthrown within a first term and
 -- within ten years, by strategy.
-assignments :: IO ()
-assignments =
+assignments :: [String] -> IO ()
+assignments names =
   sequence_
     [ printf
         "%-16s %-24s %-12s lost in 5 years %3d, in 10 years %3d of %d; emergencies %3d\n"
@@ -303,8 +336,12 @@ assignments =
         (length runs)
         (length [() | (True, _) <- runs])
     | what <- [minBound .. maxBound]
+    , null names || show what `elem` names
     , mandate <- [CentralBankOnly]
-    , let worlds = [(Seed n, assign what mandate (Seed n)) | n <- [1 .. 100]]
+    , let worlds =
+            [ (Seed n, learning (assign what mandate (Seed n)))
+            | n <- [1 .. 100]
+            ]
     , (name, strategy) <-
         [ ("predecessor", predecessor)
         , ("neutral", const steady)

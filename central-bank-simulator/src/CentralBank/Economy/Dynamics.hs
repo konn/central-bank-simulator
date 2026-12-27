@@ -20,6 +20,13 @@ module CentralBank.Economy.Dynamics
   , Outlook (..)
   , usualOutlook
   , consensus
+  , Habits (..)
+  , Habit (..)
+  , unshaped
+  , degreeOf
+  , habitsOf
+  , plasticity
+  , shaped
   , Quote (..)
   , Markets (..)
   , usualMarkets
@@ -190,6 +197,64 @@ usualOutlook = Outlook{record = usual, promise = usual, debt = usual}
 consensus :: (Opinion -> Double) -> Outlook -> Double
 consensus f x = sum [y.audience * f y | y <- [x.record, x.promise, x.debt]]
 
+{- | What experience has made of the nature of a country (§5.20), each from -1 to 1. Zero is
+how it was when the player took office.
+-}
+data Habits = Habits
+  { boldness :: !Double
+    -- ^ How easily a boom makes firms confident and lets them speculate.
+  , alertness :: !Double
+    -- ^ How many people look ahead.
+  , flightiness :: !Double
+    -- ^ How readily money leaves the country.
+  , brittleness :: !Double
+    -- ^ How little it takes to unsettle society.
+  }
+  deriving (Show, Eq, Generic)
+  deriving anyclass (NFData)
+
+data Habit = Boldness | Alertness | Flightiness | Brittleness
+  deriving (Show, Eq, Ord, Enum, Bounded, Generic)
+  deriving anyclass (NFData)
+
+unshaped :: Habits
+unshaped = Habits 0 0 0 0
+
+degreeOf :: Habit -> Habits -> Double
+degreeOf = \case
+  Boldness -> (.boldness)
+  Alertness -> (.alertness)
+  Flightiness -> (.flightiness)
+  Brittleness -> (.brittleness)
+
+habitsOf :: (Habit -> Double) -> Habits
+habitsOf f =
+  Habits
+    { boldness = f Boldness
+    , alertness = f Alertness
+    , flightiness = f Flightiness
+    , brittleness = f Brittleness
+    }
+
+-- | How far experience can change a coefficient, relative to what it was.
+plasticity :: Double
+plasticity = 0.25
+
+-- | The coefficients of a country with these habits.
+shaped :: Habits -> Params -> Params
+shaped h q =
+  q
+    { confidenceProfitWeight = by h.boldness q.confidenceProfitWeight
+    , confidenceUtilisationWeight = by h.boldness q.confidenceUtilisationWeight
+    , speculation = by h.boldness q.speculation
+    , currencyFragility = by h.flightiness q.currencyFragility
+    , socialFragility = by h.brittleness q.socialFragility
+    , doctrine =
+        q.doctrine{foresight = min 1 (by h.alertness q.doctrine.foresight)}
+    }
+  where
+    by degree x = (1 + plasticity * degree) * x
+
 -- | A price, and what it would be if nobody speculated. One is the usual level.
 data Quote = Quote{price, worth :: !Double}
   deriving (Show, Eq, Generic)
@@ -218,6 +283,7 @@ data Inputs = Inputs
   , independence :: !Double
     -- ^ How far people believe that the central bank makes up its own mind (§5.19), from 0
     -- to 1.
+  , habits :: !Habits
   }
   deriving (Show, Eq, Generic)
   deriving anyclass (NFData)
@@ -314,8 +380,10 @@ solveDemand d
     upperRoot = (b + sqrt discriminant) / (2 * a)
 
 flows :: Params -> Calibration -> Inputs -> State Double -> Flows
-flows q cal Inputs{policy, fiscal, disturbance, outlook} s = Flows{..}
+flows native cal Inputs{policy, fiscal, disturbance, outlook, habits} s =
+  Flows{..}
   where
+    q = shaped habits native
     p = s.priceLevel
     r = policy.policyRate
     -- Interest rates (§5.1).
@@ -635,7 +703,7 @@ jobWeight = 0.3
 financeWeight = 0.2
 
 derivative :: Params -> Calibration -> Inputs -> State Double -> State Double
-derivative q cal inputs s =
+derivative native cal inputs s =
   State
     { capital = f.realInvestment - depreciation * s.capital
     , productivity = productivityGrowth * s.productivity
@@ -716,7 +784,8 @@ derivative q cal inputs s =
         * q.doctrine.riskPremium
         * s.doubt
         * max 0 (s.centralBankBonds / s.publicDebt - normalBondShare)
-    f = flows q cal inputs s
+    q = shaped inputs.habits native
+    f = flows native cal inputs s
     employed = f.employmentRate + f.guaranteedShare
     expecting actual expected =
       2 * (actual - expected) + (realGrowth + s.expectedInflation) * expected

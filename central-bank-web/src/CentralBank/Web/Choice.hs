@@ -11,7 +11,7 @@ where
 import Data.Word (Word64)
 
 import CentralBank.Assignments
-import CentralBank.Countries hiding (trading)
+import CentralBank.Countries hiding (learning, trading)
 import CentralBank.Countries qualified as Countries
 import CentralBank.Disturbance (ordinary, still, uneventful)
 import CentralBank.Economy (Regime (..))
@@ -40,6 +40,8 @@ data Choice = Choice
     -- ^ Whether the country of the sandbox trades with others. Those of the scenarios do.
   , pressing :: !Bool
     -- ^ Whether a government that listens to the governor also makes demands.
+  , learning :: !Bool
+    -- ^ Whether experience changes the nature of the country.
   , doctrine :: !Doctrine
     -- ^ How far the country of the sandbox follows standard economics. Scenarios hide theirs.
   , regime :: !Regime
@@ -61,6 +63,7 @@ usual =
     , eventful = True
     , trading = True
     , pressing = True
+    , learning = True
     , doctrine = leaning 0
     , regime = Unshakeable
     , tenured = Terms
@@ -78,7 +81,7 @@ setupOf :: Choice -> Setup
 setupOf c = case c.venture of
   Assigned ->
     Setup
-      { scenario = pressed (assign c.assignment c.mandate seed)
+      { scenario = conditioned (assign c.assignment c.mandate seed)
       , seed
       , tenure = Terms
       , precision = Surveyed
@@ -86,7 +89,7 @@ setupOf c = case c.venture of
   FreePlay ->
     Setup
       { scenario =
-          pressed . following c.doctrine . (if c.trading then Countries.trading else id) $
+          conditioned . following c.doctrine . (if c.trading then Countries.trading else id) $
             sandbox
               c.country
               c.mandate
@@ -101,5 +104,7 @@ setupOf c = case c.venture of
       , precision = c.surveying
       }
   where
-    pressed = if c.pressing then bargaining else id
+    conditioned =
+      (if c.pressing then bargaining else id)
+        . (if c.learning then Countries.learning else id)
     seed = Seed c.seedNumber

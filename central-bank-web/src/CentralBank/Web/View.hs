@@ -186,6 +186,10 @@ choosing texts archive c failed =
            | c.mandate == CentralBankWithInfluence
            ]
         <> [ toggle
+               c.learning
+               "企業や国民の気質が、経験によって少しずつ変わる"
+               (ChooseLearning (not c.learning))
+           , toggle
                (c.tenured == Terms)
                ("任期を" <> ms yearsPerTerm <> "年とし、信頼が低いと再任されない")
                (ChooseTenure (if c.tenured == Terms then Endless else Terms))
@@ -495,6 +499,12 @@ guide texts c =
                      | (scene, answer) <- scenes
                      ]
                  ]
+             ]
+         , H.section_
+             []
+             [ H.h2_ [] [text "国は経験から変わる"]
+             , H.p_ [] [text "企業や国民の気質は、あなたの在任中に少しずつ変わります。平穏や低金利が長く続くと、企業は危険に慣れて、好況で羽目を外しやすくなります。危機を経験すると慎重になります。物価の乱れ、通貨危機、社会不安の傷は1〜2年で深まり、癒えるには8年ほどかかります。"]
+             , H.p_ [] [text "変わる幅は、もとの性質の4分の1までです。大きな変化は、報道と事務局の報告で伝えられます。"]
              ]
          , H.section_
              []
@@ -1167,6 +1177,9 @@ briefing trading mandate s =
                  "▲ 銀行の自己資本が減っています。マイナス金利は銀行の利ざやを削るので、このまま続けると貸し渋りを招きます。0%以上に戻すことを考える場面です。"
              ]
          | marginsSqueezed now
+         ]
+      <> [ H.p_ [] [text (habitStory habit stronger)]
+         | (habit, stronger) <- noticedLately now (news s.game)
          ]
       <> [ H.p_
              [HP.classList_ [("urgent", now.debtAlarm == Emergency)]]

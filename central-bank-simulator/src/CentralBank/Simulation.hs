@@ -36,6 +36,7 @@ import CentralBank.Economy.Params
 import CentralBank.Economy.State (State (..))
 import CentralBank.Fiscal
 import CentralBank.Foresight (foresee)
+import CentralBank.Habits (accustom)
 import CentralBank.Markets (appraise)
 import CentralBank.Random
 
@@ -52,6 +53,8 @@ data Scenario = Scenario
   , initialConfidence :: !Double
   , blunder :: !(Maybe Blunder)
     -- ^ What the predecessor did, other than leaving everything as it was.
+  , learning :: !Bool
+    -- ^ Whether experience changes the nature of the country (§5.20).
   }
   deriving (Show, Eq, Generic)
   deriving anyclass (NFData)
@@ -81,6 +84,7 @@ baselineScenario =
     , priorYears = 0
     , initialConfidence = 0
     , blunder = Nothing
+    , learning = False
     }
 
 -- | What the player sets at each instant.
@@ -174,6 +178,7 @@ game scenario seed cal = feedback Nothing $ proc ((action, rapport), seen) -> do
     appraise timeStep scenario.volatility.shareTrading gens.tradingStream
       -<
         (seen, usual.marketMood, bubbly.frenzy, bubbly.waning)
+  habits <- remembered -< (now, seen)
   outcome <-
     economy scenario.regime scenario.params cal first start
       -<
@@ -184,6 +189,7 @@ game scenario seed cal = feedback Nothing $ proc ((action, rapport), seen) -> do
           , outlook
           , markets
           , independence = rapport.repute
+          , habits
           }
   returnA
     -<
@@ -192,6 +198,9 @@ game scenario seed cal = feedback Nothing $ proc ((action, rapport), seen) -> do
       )
   where
     first = -scenario.priorYears * stepsPerYear
+    remembered
+      | scenario.learning = accustom scenario.params
+      | otherwise = pure unshaped
     gens = streams seed
     start = cal.initialState{confidence = scenario.initialConfidence}
 

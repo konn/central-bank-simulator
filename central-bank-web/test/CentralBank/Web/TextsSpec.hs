@@ -50,6 +50,7 @@ test_texts =
                 <> map GovernmentFormed [minBound ..]
                 <> [Negotiated (turn claim) | turn <- [Demanded, Complied, Defied], claim <- [minBound ..]]
                 <> map Negotiated [PromiseBroken, Obeyed]
+                <> [Changed habit stronger | habit <- [minBound ..], stronger <- [True, False]]
             occasions =
               [Inaugural, Regular, Extraordinary]
                 <> map Alarmed [minBound ..]

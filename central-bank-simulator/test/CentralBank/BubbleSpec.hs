@@ -115,7 +115,7 @@ test_bubble =
         (\cal -> demanding requirement cal 0 Nothing)
         (calibrate world.params)
     at policyRate x =
-      let Inputs{policy, fiscal, disturbance, outlook, markets, independence} =
+      let Inputs{policy, fiscal, disturbance, outlook, markets, independence, habits} =
             x.inputs
        in x
             { inputs =
@@ -126,6 +126,7 @@ test_bubble =
                   , outlook
                   , markets
                   , independence
+                  , habits
                   }
             }
             :: Snapshot

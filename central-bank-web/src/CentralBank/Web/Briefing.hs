@@ -15,6 +15,7 @@ module CentralBank.Web.Briefing
   , Counsel (..)
   , Suspicion (..)
   , counsel
+  , noticedLately
   , shortOfReserves
   , Strain (..)
   , reserveStrain
@@ -33,8 +34,9 @@ import Data.List.NonEmpty qualified as NonEmpty
 
 import CentralBank.Council (Claim (..), Demand (..), bookRate, excess, obeying)
 import CentralBank.Economy (stepsPerYear)
-import CentralBank.Economy.Dynamics (PolicyInput (..), cripplingShortage)
-import CentralBank.Report (Alarm (..), Report (..), scarceReserves)
+import CentralBank.Economy.Dynamics (Habit, PolicyInput (..), cripplingShortage)
+import CentralBank.Game (News (..))
+import CentralBank.Report (Alarm (..), Event (..), Report (..), scarceReserves)
 import CentralBank.Simulation (Action)
 import CentralBank.Survey (monthly)
 import CentralBank.Web.Dial
@@ -97,6 +99,22 @@ counsel d planned x
       | gap <= unnoticed = Harmless
       | gap < 0.01 = Doubtful
       | otherwise = Servile
+
+{- | How the country has changed according to the news of the last two years, given newest
+first. Only the latest about each habit counts.
+-}
+noticedLately :: Report -> [News] -> [(Habit, Bool)]
+noticedLately now news =
+  [ found
+  | habit <- [minBound .. maxBound]
+  , found : _ <- [[(h, up) | (h, up) <- recent, h == habit]]
+  ]
+  where
+    recent =
+      [ (habit, up)
+      | x <- takeWhile ((>= now.time - 2) . (.time)) news
+      , Changed habit up <- [x.event]
+      ]
 
 -- | Prices, jobs, banks, and the debts of firms.
 findings :: Report -> [Finding]

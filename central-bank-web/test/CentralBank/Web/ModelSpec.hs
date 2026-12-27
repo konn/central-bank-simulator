@@ -182,7 +182,7 @@ test_model =
         withSession started \s -> do
           let chosen = setup s.game
           (chosen.tenure, chosen.precision) @?= (Terms, Surveyed)
-          chosen.scenario @?= bargaining (assign IndebtedState CentralBankWithInfluence (Seed 5))
+          chosen.scenario @?= learning (bargaining (assign IndebtedState CentralBankWithInfluence (Seed 5)))
         (after [ChooseVenture Assigned, ChooseAssignment ThriftyState, ChooseMandate WholeGovernment] initial).choice.assignment
           @?= IndebtedState
     , testCase "a country of the sandbox trades only if the player wants it" $ do
@@ -217,6 +217,10 @@ test_model =
           fmap (.promised) (relations s.game >>= (.demand)) @?= Just True
         withSession (after [Pledge True, Ask Tax Nothing, Conclude] answer) \s ->
           fmap (.promised) (relations s.game >>= (.demand)) @?= Just False
+    , testCase "the sandbox can keep the nature of a country fixed" $ do
+        let learns s = (setup s.game).scenario.learning
+        withSession (after [Start] initial) (\s -> learns s @?= True)
+        withSession (after [ChooseLearning False, Start] initial) (\s -> learns s @?= False)
     , testCase "the sandbox can do without demands" $
         withSession (after [ChooseMandate CentralBankWithInfluence, ChoosePressing False, Start] initial) \s ->
           isNothing (relations s.game) @?= True

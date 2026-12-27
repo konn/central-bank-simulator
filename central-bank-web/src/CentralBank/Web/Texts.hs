@@ -99,6 +99,14 @@ data Headline
   | DemandDefied
   | PromiseBroken
   | GovernmentObeyed
+  | FirmsGrewBold
+  | FirmsGrewWary
+  | PricesWatched
+  | PricesForgotten
+  | MoneyGrewFlighty
+  | MoneySettledDown
+  | PatienceRanThin
+  | PatienceReturned
   deriving (Show, Eq, Enum, Bounded)
 
 data Scene

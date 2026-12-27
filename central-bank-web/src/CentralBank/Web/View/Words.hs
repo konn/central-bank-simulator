@@ -30,6 +30,7 @@ module CentralBank.Web.View.Words
   , claimName
   , claimStory
   , counselStory
+  , habitStory
   , partyStory
   , offerStory
   , endingTitle
@@ -78,6 +79,7 @@ import CentralBank.Council (Claim (..), Demand (..), Turn (..))
 import CentralBank.Countries
 import CentralBank.Disturbance (IncidentKind (..))
 import CentralBank.Economy
+import CentralBank.Economy.Dynamics (Habit (..))
 import CentralBank.Economy.Params (Doctrine (..))
 import CentralBank.Fiscal (Party, ReliefKind (..))
 import CentralBank.Game
@@ -236,6 +238,15 @@ headline texts seed = \case
   Raving fad craze -> raveHeadline texts seed fad craze
   GovernmentFormed party ->
     says Texts.GovernmentFormed [("party", partyName texts party)]
+  Changed habit stronger -> case (habit, stronger) of
+    (Boldness, True) -> says Texts.FirmsGrewBold []
+    (Boldness, False) -> says Texts.FirmsGrewWary []
+    (Alertness, True) -> says Texts.PricesWatched []
+    (Alertness, False) -> says Texts.PricesForgotten []
+    (Flightiness, True) -> says Texts.MoneyGrewFlighty []
+    (Flightiness, False) -> says Texts.MoneySettledDown []
+    (Brittleness, True) -> says Texts.PatienceRanThin []
+    (Brittleness, False) -> says Texts.PatienceReturned []
   Negotiated what -> case what of
     Demanded claim -> says Texts.DemandMade (about claim)
     Complied claim -> says Texts.DemandMet (about claim)
@@ -396,6 +407,21 @@ counselStory claim c = case claim of
       _ -> "応じると、独立性の評判が少し下がります。"
     rate = percent 2 c.resulting
     guide = percent 1 c.guide
+
+-- | What the staff makes of a habit that has become stronger, or weaker.
+habitStory :: Habit -> Bool -> MisoString
+habitStory habit stronger = case (habit, stronger) of
+  (Boldness, True) -> "平穏が続いて、企業が危険に慣れてきたようです。次の好況では、前より強気に借金を増やすかもしれません。"
+  (Boldness, False) ->
+    "痛い目を見た企業が、慎重になっているようです。しばらくは過熱しにくい代わりに、金融を緩めても勢いがつきにくいかもしれません。"
+  (Alertness, True) ->
+    "物価の見通しを気にする人が増えたようです。信頼があれば物価は早く落ち着きますが、疑われると予想が崩れやすくなります。"
+  (Alertness, False) ->
+    "物価の見通しを気にする人が減ったようです。予想は動きにくくなりますが、約束だけで予想を導くのも難しくなります。"
+  (Flightiness, True) -> "投資家が、この国の通貨を手放しやすくなったようです。外貨準備を厚めに保つと安心です。"
+  (Flightiness, False) -> "投資家が、この国の通貨を落ち着いて持つようになったようです。"
+  (Brittleness, True) -> "国民の我慢が、限界に近づいているようです。次に危機が起きると、社会の安定度は前より速く下がりそうです。"
+  (Brittleness, False) -> "安定した暮らしが続き、社会に粘り強さが出てきたようです。"
 
 offerStory :: Texts -> Mandate -> MisoString
 offerStory texts =

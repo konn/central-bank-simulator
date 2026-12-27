@@ -39,6 +39,7 @@ lead Nothing now news =
     crisis = ongoing now news
     light x = case x.event of
       Raving _ Trending -> True
+      Changed _ _ -> True
       _ -> False
     issue = floor (now.time * issuesPerYear + 1e-6)
     issuesPerYear = 6

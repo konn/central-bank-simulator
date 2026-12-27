@@ -9,6 +9,7 @@ module CentralBank.Web.Traits (Trait (..), traitsOf) where
 import Miso.String (MisoString)
 
 import CentralBank.Disturbance (SupplyShock (..))
+import CentralBank.Economy.Dynamics (Habits, shaped)
 import CentralBank.Economy.Params
 import CentralBank.Fiscal (Authority (..), Temperament (..), moderate)
 import CentralBank.Simulation (Scenario (..))
@@ -17,6 +18,8 @@ import CentralBank.Web.View.Words
 data Trait = Trait
   { name :: !MisoString
   , here, usual :: !MisoString
+  , nowadays :: !(Maybe MisoString)
+    -- ^ What experience has made of it, if that shows (docs/DESIGN.md §5.20).
   , contrast :: !(Maybe MisoString)
     -- ^ What is different from the ordinary country, unless they are about the same.
   , meaning :: !MisoString
@@ -24,11 +27,11 @@ data Trait = Trait
   }
   deriving (Show, Eq)
 
-traitsOf :: Scenario -> [Trait]
-traitsOf world = economy world <> politics world <> scarcity world
+traitsOf :: Habits -> Scenario -> [Trait]
+traitsOf habits world = economy habits world <> politics world <> scarcity world
 
-economy :: Scenario -> [Trait]
-economy world =
+economy :: Habits -> Scenario -> [Trait]
+economy habits world =
   [ number
       2
       "投資の金利への反応"
@@ -193,6 +196,7 @@ economy world =
     <> [ Trait
            { name
            , here = fixed 2 degree
+           , nowadays = changed (fixed 2) (degreeOf' p) (degreeOf' present)
            , usual = fixed 2 (0 :: Double)
            , contrast =
                if degree < 0.05
@@ -200,9 +204,10 @@ economy world =
                  else Just (standardEconomics name degree)
            , meaning = "0ならMMT寄り、1なら標準的な経済学寄り。" <> explanation
            }
-       | (name, explanation, degreeOf, _, always) <- doctrineItems
+       | (name, explanation, itemOf, _, always) <- doctrineItems
        , always || world.authority /= ConsolidatedGovernment
-       , let degree = degreeOf p.doctrine
+       , let degreeOf' q = itemOf q.doctrine
+       , let degree = degreeOf' p
        ]
     <> [ x
        | p.openness > 0
@@ -244,6 +249,11 @@ economy world =
        ]
   where
     p = world.params
+    present = shaped habits p
+    changed :: (Double -> MisoString) -> Double -> Double -> Maybe MisoString
+    changed display before after
+      | display before == display after = Nothing
+      | otherwise = Just (display after)
     typical = if p.openness > 0 then opened baseline else baseline
     number digits = trait (fixed digits)
     share = trait (percent 0)
@@ -251,6 +261,7 @@ economy world =
       Trait
         { name
         , here = display (f p)
+        , nowadays = changed display (f p) (f present)
         , usual = display (f typical)
         , contrast =
             if abs (f p - f typical) > 0.15 * f typical
@@ -346,6 +357,7 @@ politics world = case world.authority of
       [ Trait
           { name = "就任時の政府の倹約ぶり"
           , here = fixed 2 mind.austerity
+          , nowadays = Nothing
           , usual = fixed 2 moderate.austerity
           , contrast =
               if mind.austerity > moderate.austerity
@@ -363,6 +375,7 @@ politics world = case world.authority of
       , Trait
           { name = "就任時の政府の気前のよさ"
           , here = fixed 1 mind.generosity
+          , nowadays = Nothing
           , usual = fixed 1 moderate.generosity
           , contrast =
               if mind.generosity == moderate.generosity
@@ -387,6 +400,7 @@ scarcity world =
       { name = "資源の不足"
       , here = date s.begins <> "から" <> duration (s.ends - s.begins)
       , usual = "なし"
+      , nowadays = Nothing
       , contrast =
           Just
             ( "この間は、作れる量が"
