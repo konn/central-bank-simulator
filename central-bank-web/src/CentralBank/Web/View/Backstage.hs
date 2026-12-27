@@ -12,7 +12,6 @@ import Miso.Html.Property qualified as HP
 import Miso.String (MisoString)
 
 import CentralBank.Assessment
-import CentralBank.Disturbance (SupplyShock (..))
 import CentralBank.Economy
 import CentralBank.Economy.Dynamics
   ( Flows (..)
@@ -22,9 +21,8 @@ import CentralBank.Economy.Dynamics
   , Outlook (..)
   , Quote (..)
   )
-import CentralBank.Economy.Params (Doctrine (..), Params (..), baseline, opened)
+import CentralBank.Economy.Params (Doctrine (..), Params (..))
 import CentralBank.Economy.State (State (..))
-import CentralBank.Fiscal (Authority (..), Temperament (..), moderate)
 import CentralBank.Game (setup)
 import CentralBank.Game qualified as Game
 import CentralBank.Hindsight
@@ -34,6 +32,7 @@ import CentralBank.Survey (Precision (..))
 import CentralBank.Web.Briefing (since)
 import CentralBank.Web.Model (Choice, Message (..))
 import CentralBank.Web.Texts (Texts)
+import CentralBank.Web.Traits (Trait (..), traitsOf)
 import CentralBank.Web.View.Chart
 import CentralBank.Web.View.Words
 
@@ -336,127 +335,31 @@ alternativeName = \case
 
 -- * The nature of the country
 
-data Trait = Trait
-  { name :: !MisoString
-  , here, usual :: !MisoString
-  , differs :: !Bool
-  , meaning :: !MisoString
-  }
-
 nature :: Scenario -> View context props model Message
 nature world =
   H.section_
     []
     $ [ H.h2_ [] [text "この国の本当の性質"]
-      , if null special
-          then H.p_ [] [text "「ふつうの国」と変わるところはありません。"]
-          else H.p_ [] [text "「ふつうの国」と違うところです。"]
+      , H.p_ [] [text (if null special then "「ふつうの国」と変わるところはありません。" else "「ふつうの国」と違うところです。")]
       ]
       <> [listing special | not (null special)]
       <> [ H.details_
-             [HP.class_ "table"]
+             []
              [H.summary_ [] [text "ふつうの国とほぼ同じ性質も見る"], listing common]
          | not (null common)
          ]
   where
-    (special, common) =
-      partition
-        (.differs)
-        (traits world <> politics world <> scarcity world)
-    listing rows =
-      H.div_
-        [HP.class_ "table"]
-        [ H.table_
-            [HP.class_ "traits"]
-            [ H.thead_ [] [H.tr_ [] [H.th_ [] [text x] | x <- ["性質", "この国", "ふつうの国", "どう効くか"]]]
-            , H.tbody_
-                []
-                [ H.tr_ [] [H.th_ [] [text t.name], H.td_ [] [text t.here], H.td_ [] [text t.usual], H.td_ [] [text t.meaning]]
-                | t <- rows
-                ]
-            ]
+    (special, common) = partition (isJust . (.contrast)) (traitsOf world)
+    listing rows = H.ul_ [HP.class_ "traits"] (map item rows)
+    item t =
+      H.li_ [] $
+        [ H.h3_ [] [text t.name]
+        , H.span_
+            [HP.class_ "values"]
+            [H.b_ [] [text t.here], text (" / ふつうの国 " <> t.usual)]
         ]
-
-traits :: Scenario -> [Trait]
-traits world =
-  [ number 2 "投資の金利への反応" (.investmentRateSensitivity) "大きいほど、利上げで企業の投資が減る。小さい国では金利が効きにくい。"
-  , number 2 "消費の金利への反応" (.consumptionRateSensitivity) "大きいほど、利上げで家計が買い物を控える。"
-  , share "労働者が持つ国債" (.workerBondShare) "家計が持つ国債のうちの割合。高いほど、利上げで増えた利子が買い物に回り、引き締めが弱まる。"
-  , share "労働者が持つ預金" (.workerDepositShare) "高いほど、預金の利子が広く行き渡る。"
-  , number 3 "資産から使う割合(労働者)" (.workerWealthSpending) "資産が増えたとき、1年にどれだけ買い物に回すか。"
-  , number 3 "資産から使う割合(資産層)" (.ownerWealthSpending) "資産が増えたとき、1年にどれだけ買い物に回すか。"
-  , number 2 "投資の利益への反応" (.investmentProfitSensitivity) "大きいほど、もうかると投資が増え、景気の波が大きくなる。"
-  , number 2 "投資の稼働率への反応" (.investmentUtilisationSensitivity) "大きいほど、設備が忙しくなると投資が増える。"
-  , number 3 "投資の強気への反応" (.investmentConfidenceSensitivity) "大きいほど、楽観と悲観が投資を振り回す。"
-  , number 2 "利益が生む強気" (.confidenceProfitWeight) "大きいほど、好況が強気を呼び、強気が好況を呼ぶ。"
-  , number 2 "忙しさが生む強気" (.confidenceUtilisationWeight) "大きいほど、好況が強気を呼び、強気が好況を呼ぶ。"
-  , number 2 "返済の重さが冷ます強気" (.confidenceDebtWeight) "大きいほど、借金が重くなると早く弱気に転じる。"
-  , number 1 "気分が変わるまでの年数" (.confidenceLag) "短いほど、強気と弱気が急に入れ替わる。"
-  , number 3 "投機のための借入" (.speculation) "大きいほど、強気のときに借金が膨らむ。"
-  , number 1 "倒産の連鎖しやすさ" (.defaultSensitivity) "大きいほど、返済が重くなったとき倒産が一気に増え、銀行が傷む。"
-  , number 2 "社会の脆さ" (.socialFragility) "大きいほど、同じ危機でも社会の安定度が速く下がる。"
-  , share "就任前の政府の債務" (.initialPublicDebt) "GDP比。多いほど、利上げで民間が受け取る利子も増える。"
-  , share "就任前の企業の債務" (.initialFirmDebt) "GDP比。多いほど、利上げと不況に弱い。"
-  ]
-    <> [ number
-           2
-           name
-           (degree . (.doctrine))
-           ("0ならMMT寄り、1なら標準的な経済学寄り。" <> meaning)
-       | (name, meaning, degree, _, always) <- doctrineItems
-       , always || world.authority /= ConsolidatedGovernment
-       ]
-    <> [ x
-       | p.openness > 0
-       , x <-
-           [ share "貿易の大きさ" (.openness) "平常時の輸出と輸入の、GDP比。大きいほど、為替レートと外国の景気に振り回される。"
-           , share "平常の外貨準備" (.initialForeignReserves) "GDP比。この半分を割ると、投資家が不安になって通貨を売る。"
-           , number 1 "通貨の売られやすさ" (.currencyFragility) "大きいほど、物価への信頼や外貨準備を失ったときに、通貨が大きく売られる。"
-           ]
-       ]
-  where
-    p = world.params
-    typical = if p.openness > 0 then opened baseline else baseline
-    number digits = trait (fixed digits)
-    share = trait (percent 0)
-    trait display name f meaning =
-      Trait
-        { name
-        , here = display (f p)
-        , usual = display (f typical)
-        , differs = abs (f p - f typical) > 0.15 * f typical
-        , meaning
-        }
-
-politics :: Scenario -> [Trait]
-politics world = case world.authority of
-  ConsolidatedGovernment -> []
-  IndependentGovernment mind -> temper mind
-  PersuadableGovernment mind -> temper mind
-  BargainingGovernment mind -> temper mind
-  where
-    temper mind =
-      [ row "就任時の政府の倹約ぶり" (fixed 2 mind.austerity) (fixed 2 moderate.austerity) (mind.austerity /= moderate.austerity) $
-          "0なら景気に合わせて支出する。大きいほど、赤字を減らすために支出を削る。"
-            <> (if mind.austerity > 0 then "この国では" <> date mind.austerityBegins <> "から、赤字をGDPの" <> percent 1 mind.targetDeficit <> "にしようとする。" else "")
-      , row "就任時の政府の気前のよさ" (fixed 1 mind.generosity) (fixed 1 moderate.generosity) (mind.generosity /= moderate.generosity) "大きいほど、不況のときに給付や減税をしやすい。"
-      ]
-    row name here usual differs meaning = Trait{..}
-
-scarcity :: Scenario -> [Trait]
-scarcity world =
-  [ Trait
-      { name = "資源の不足"
-      , here = date s.begins <> "から" <> duration (s.ends - s.begins)
-      , usual = "なし"
-      , differs = True
-      , meaning =
-          "生産能力が"
-            <> percent 0 s.capacityLoss
-            <> "減り、費用が上がる。終わりが近いなら待てるが、長引くと予想インフレ率に根づく。"
-      }
-  | s <- world.shocks
-  ]
+          <> [H.p_ [] [text story] | Just story <- [t.contrast]]
+          <> [H.small_ [] [text t.meaning]]
 
 -- * Equations
 

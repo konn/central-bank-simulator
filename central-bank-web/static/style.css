@@ -418,8 +418,14 @@ circle.s4 { fill: var(--s4); }
 .backstage section > p { max-width: 44em; }
 .backstage .table table { width: auto; min-width: 40rem; }
 .backstage .table th, .backstage .table td { text-align: left; padding-right: 1.4rem; }
-.backstage .traits td:last-child { white-space: normal; min-width: 16rem; }
-.backstage .traits td:nth-child(2), .traits td:nth-child(3) { text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.traits { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 24rem), 1fr)); gap: 0.9rem 2.2rem; }
+.traits li { border-top: 1px solid var(--grid); padding-top: 0.6rem; display: grid; grid-template-columns: 1fr auto; column-gap: 1rem; row-gap: 0.3rem; align-content: start; align-items: baseline; }
+.traits h3 { font-size: 0.95rem; }
+.traits .values { font-size: 0.84rem; color: var(--ink-2); font-variant-numeric: tabular-nums; }
+.traits .values b { color: var(--ink); }
+.traits p, .traits small { grid-column: 1 / -1; margin: 0; }
+.traits small { color: var(--ink-2); line-height: 1.5; }
+.backstage details > .traits { margin-top: 0.8rem; }
 .formulas { display: grid; gap: 1rem; }
 .formulas dt { font-weight: 600; }
 .formulas .formula { font-family: var(--serif); font-size: 1.05rem; background: var(--surface); border: 1px solid var(--hairline); border-radius: 6px; padding: 0.5rem 0.9rem; margin: 0.25rem 0; overflow-x: auto; }

@@ -70,6 +70,7 @@ library
     CentralBank.Web.Statistic
     CentralBank.Web.Tab
     CentralBank.Web.Texts
+    CentralBank.Web.Traits
     CentralBank.Web.View
     CentralBank.Web.View.Axis
     CentralBank.Web.View.Backstage
@@ -128,6 +129,7 @@ test-suite central-bank-web-test
     CentralBank.Web.PressSpec
     CentralBank.Web.TabSpec
     CentralBank.Web.TextsSpec
+    CentralBank.Web.TraitsSpec
     CentralBank.Web.View.AxisSpec
 
   ghc-options:
