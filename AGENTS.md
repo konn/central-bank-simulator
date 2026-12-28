@@ -66,7 +66,7 @@ Package `central-bank-web`, the browser UI, under `src/CentralBank/Web`:
 - `View.Words`, `View.Glossary`: labels of controls and figures, numbers in words, and the explanations of terms
 - `static/`: page, styles, the Wasm loader, `theme.js`, which runs before the first paint, `sound.mjs`, which turns the `data-*` attributes of `<main>` into sounds, `scroll.mjs`, which shows new screens and panes from their beginning, and `archive.mjs`, which keeps games in the local storage. `ci/scripts/assemble-web.sh` puts all of it, except the page, into a folder of `_site/` named after the contents, so that browsers never mix the cached files of two versions
 
-`cabal run central-bank-simulator -- assignments|difficulty|council|situations|incidents|levers|parties|governance|survival` reproduces the numbers in `docs/DESIGN.md` §6. `assignments` and `difficulty` accept names of countries, such as `difficulty Ordinary CurrencyCrisis`, so that several can run at the same time. After changing an equation or coefficient, run it and update the tables.
+`cabal run central-bank-simulator -- assignments|difficulty|council|situations|incidents|levers|parties|governance|survival` reproduces the numbers in `docs/DESIGN.md` §6. `assignments`, `difficulty` and `council` accept names of countries, such as `difficulty Ordinary CurrencyCrisis`, so that several can run at the same time. After changing an equation or coefficient, run it and update the tables.
 
 ## Architecture rules
 

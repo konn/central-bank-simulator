@@ -24,6 +24,7 @@ module CentralBank.Fiscal
   , Platform (..)
   , platformOf
   , turnoverProbability
+  , usualTurnover
   , successors
   , electionWithinYear
 
@@ -166,10 +167,14 @@ It rises with social unrest, unemployment and inflation (docs/DESIGN.md §5.6).
 turnoverProbability :: Snapshot -> Double
 turnoverProbability x =
   min 0.9 $
-    0.08
+    usualTurnover
       + 1.5 * unrest x
       + 2 * joblessness x
       + 2 * dearness x
+
+-- | The probability in good times.
+usualTurnover :: Double
+usualTurnover = 0.08
 
 {- | Who may come next, with their relative chances. Voters who lack work want the
 state to spend, and voters who suffer from inflation want it to save.

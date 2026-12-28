@@ -64,7 +64,7 @@ import Data.Foldable (toList)
 import Data.Functor.Identity (Identity)
 import Data.List.NonEmpty (NonEmpty (..))
 import Data.List.NonEmpty qualified as NonEmpty
-import Data.Maybe (isJust)
+import Data.Maybe (fromMaybe, isJust)
 import Data.MonadicStreamFunction (MSF)
 import GHC.Generics (Generic)
 import System.Random.SplitMix (nextDouble)
@@ -241,7 +241,8 @@ rapport g = maybe unattached rapportOf g.relations
 
 -- | How many people support the government, according to the opinion polls.
 popularity :: Game -> Double
-popularity g = approval g.current
+popularity g =
+  approval (turnoverProbability g.current) (fromMaybe strangers g.relations)
 
 latestReport :: Game -> Report
 latestReport g = NonEmpty.head (history g)
@@ -470,7 +471,7 @@ advance g = case g.phase of
                       , policy = applied.policy
                       , book = bookRate figures.inflation figures.unemployment
                       , trust = now.flow.trust
-                      , support = approval now
+                      , risk = turnoverProbability now
                       , conceded = favours
                       }
                     old

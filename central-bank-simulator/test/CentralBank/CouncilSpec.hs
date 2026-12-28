@@ -79,6 +79,27 @@ test_council =
             (new, turns) = proceed (moment 60){elected = True, party = Centrists, voting = False} old
         assertBool "distrust" (new.favour < -0.1 && new.favour > -0.16)
         (new.demand, new.spurned, turns) @?= (Nothing, False, [])
+    , testCase "a new government is popular in bad times, but not for long" $ do
+        let bad = (moment 60){risk = 0.72, party = Centrists, voting = False}
+            start = fst (proceed bad{elected = True} strangers)
+            later years =
+              iterate (fst . proceed bad) start !! (years * stepsPerYear `div` 2)
+            support = approval 0.72
+            seasoned = support strangers
+        assertBool "without blame" (abs (support start - approval usualTurnover start) < 1e-9)
+        assertBool "half a year" (support (later 1) > 0.35 && support (later 1) < 0.45)
+        assertBool "a year" (support (later 2) > 0.25 && support (later 2) < 0.35)
+        assertBool "the next election" (support (later 4) < seasoned + 0.04)
+        assertBool "never below" (support (later 20) >= seasoned)
+    , testCase "in good times it makes no difference how new a government is" $
+        approval usualTurnover strangers{grace = 1} @?= approval usualTurnover strangers
+    , testCase "the demands of a new government weigh more than those of a discredited one" $ do
+        let bad = (moment 60){risk = 0.72, elected = True, party = Builders}
+            weightIn r = (.weight) <$> (r.demand :: Maybe Demand)
+            new = weightIn (fst (proceed bad strangers))
+            old = weightIn (fst (proceed (moment 90){risk = 0.72, party = Builders} strangers))
+        assertBool "asks" (new /= Nothing && old /= Nothing)
+        assertBool "heavier" (new > fmap (* 2) old)
     , testProperty "relations stay in range, whatever the governor does" $ do
         course <- anyCourse
         let every p = all (maybe True p . relations) course
@@ -170,7 +191,7 @@ test_council =
         , policy = neutralPolicy
         , book = 0.03
         , trust = 0.6
-        , support = 0.6
+        , risk = usualTurnover
         , conceded = 0
         }
     -- A whole year in which the government wants 1% instead of 3%.

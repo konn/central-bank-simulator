@@ -36,7 +36,7 @@ import Control.DeepSeq (NFData)
 import Data.Maybe (isNothing, listToMaybe)
 import GHC.Generics (Generic)
 
-import CentralBank.Economy (Snapshot, stepsPerYear, timeStep)
+import CentralBank.Economy (stepsPerYear, timeStep)
 import CentralBank.Economy.Dynamics (PolicyInput (..))
 import CentralBank.Economy.Params
   ( inflationTarget
@@ -173,6 +173,9 @@ data Relations = Relations
   , demand :: !(Maybe Demand)
   , spurned :: !Bool
     -- ^ Whether the governor broke a promise to this government. It offers no more bargains.
+  , grace :: !Double
+    -- ^ How far people still spare the government the blame for the state of the
+    -- country, from 0 to 1. It is new if this is 1.
   }
   deriving (Show, Eq, Generic)
   deriving anyclass (NFData)
@@ -180,7 +183,13 @@ data Relations = Relations
 -- | Nobody owes anybody anything.
 strangers :: Relations
 strangers =
-  Relations{favour = 0, independence = 1, demand = Nothing, spurned = False}
+  Relations
+    { favour = 0
+    , independence = 1
+    , demand = Nothing
+    , spurned = False
+    , grace = 0
+    }
 
 rapportOf :: Relations -> Rapport
 rapportOf r =
@@ -190,9 +199,12 @@ rapportOf r =
     , repute = r.independence
     }
 
--- | How many people support the government, from 0 to 1.
-approval :: Snapshot -> Double
-approval x = 0.65 * (1 - turnoverProbability x)
+{- | How many people support the government, from 0 to 1, given the 'turnoverProbability'. A
+new government is as popular as in good times, whatever it has inherited.
+-}
+approval :: Double -> Relations -> Double
+approval risk r =
+  0.65 * (1 - usualTurnover - (1 - r.grace) * (risk - usualTurnover))
 
 -- | Promise to meet the demand that was made just now, if the government still listens.
 promise :: Int -> Relations -> Relations
@@ -213,8 +225,8 @@ data Moment = Moment
   , book :: !Double
     -- ^ The 'bookRate' according to the published statistics.
   , trust :: !Double
-  , support :: !Double
-    -- ^ See 'approval'.
+  , risk :: !Double
+    -- ^ The 'turnoverProbability'.
   , conceded :: !Double
     -- ^ How much the government does at the request of the governor.
   }
@@ -242,6 +254,7 @@ proceed m old = (final, verdict <> [Demanded d.claim | Just d <- [fresh]])
               (old.favour - timeStep * (0.5 * old.favour + 0.4 * m.conceded))
         , independence =
             old.independence + timeStep * (1 - old.independence) / 3
+        , grace = old.grace * exp (-(timeStep / patience))
         }
     received
       | m.elected =
@@ -250,6 +263,7 @@ proceed m old = (final, verdict <> [Demanded d.claim | Just d <- [fresh]])
             { favour = -(0.3 * drifted.favour)
             , demand = Nothing
             , spurned = False
+            , grace = 1
             }
       | otherwise = drifted{demand = witness m <$> drifted.demand}
     (settled, verdict) = case received.demand of
@@ -257,9 +271,13 @@ proceed m old = (final, verdict <> [Demanded d.claim | Just d <- [fresh]])
       _ -> (received, [])
     fresh
       | isNothing settled.demand && (m.elected || budgetCouncil m.tick) =
-          propose m
+          propose (approval m.risk settled) m
       | otherwise = Nothing
     final = maybe settled (\d -> settled{demand = Just d}) fresh
+
+-- | How many years it takes until two thirds of the 'grace' are gone.
+patience :: Double
+patience = 0.75
 
 within :: Double -> Double
 within = max (-1) . min 1
@@ -270,8 +288,9 @@ budgetCouncil :: Int -> Bool
 budgetCouncil tick =
   tick > 0 && tick `mod` stepsPerYear == stepsPerYear - stepsPerYear `div` 8
 
-propose :: Moment -> Maybe Demand
-propose m = do
+-- | Given the support for the government.
+propose :: Double -> Moment -> Maybe Demand
+propose support m = do
   (claim, level) <- demandOf m.party m.voting m.book m.policy
   pure
     Demand
@@ -279,7 +298,7 @@ propose m = do
       , before = settingOf claim m.policy
       , level
       , weight =
-          max 0 (min 1 (m.support / 0.6)) * (if m.voting then 1 else 0.6)
+          max 0 (min 1 (support / 0.6)) * (if m.voting then 1 else 0.6)
       , since = m.tick
       , due =
           head' [t | t <- [m.tick + stepsPerYear `div` 2 ..], budgetCouncil t]

@@ -1,7 +1,7 @@
 {- | Reproduces the experiments of docs/DESIGN.md §6.
 
 Usage: @central-bank-simulator [assignments|difficulty|council|situations|incidents|levers|parties|governance|survival]@.
-Without an argument, everything is printed. After @assignments@ and @difficulty@, names of countries may follow.
+Without an argument, everything is printed. After @assignments@, @difficulty@ and @council@, names of countries may follow.
 -}
 module Main (main) where
 
@@ -34,7 +34,7 @@ main =
     [] ->
       assignments []
         >> difficulty []
-        >> council
+        >> council []
         >> situations
         >> incidents
         >> levers
@@ -43,7 +43,7 @@ main =
         >> survival
     "assignments" : names -> assignments names
     "difficulty" : names -> difficulty names
-    ["council"] -> council
+    "council" : names -> council names
     ["situations"] -> situations
     ["incidents"] -> incidents
     ["levers"] -> levers
@@ -212,8 +212,8 @@ difficulty names =
 government (§5.19) differently: the chance of two full terms, and how they stand after ten
 years.
 -}
-council :: IO ()
-council =
+council :: [String] -> IO ()
+council names =
   sequence_
     [ printf
         "%-20s %-8s lost %2d of %d; two terms %3.0f%%; favour %5.2f; independence %.2f; demands %.1f, met %3.0f%%\n"
@@ -231,6 +231,7 @@ council =
             :: Double
         )
     | (name, world) <- worlds
+    , null names || name `elem` names
     , (habit, pressed, heeds) <-
         [ ("alone", id, \_ _ -> False)
         , ("refuse", bargaining, \_ _ -> False)
