@@ -1419,7 +1419,7 @@ standingWithPublic termed g old now =
              | (name, value, hint) <-
                  [ ("政府との貸し借り", debtOfHonour r.favour, "要求に応じると貸しが増え、要望を聞いてもらうと借りが増えます。放っておくと、少しずつ忘れられます。要望の通りやすさと再任に響きます。")
                  , ("独立性の評判", percent 0 r.independence, "経済の状況に逆らって政府に従うと下がり、数年かけて戻ります。低いと、物価の目標が信じられにくくなります。")
-                 , ("内閣支持率", percent 0 (popularity g), "支持の厚い政府ほど、要求を断ったときも応じたときも、関係が大きく動きます。政権が代わった直後は期待で高く、1年ほどで、物価や雇用に見合う水準へ近づきます。")
+                 , ("内閣支持率", maybe "—" (percent 0) now.approval, "支持の厚い政府ほど、要求を断ったときも応じたときも、関係が大きく動きます。政権が代わった直後は期待で高く、1年ほどで、物価や雇用に見合う水準へ近づきます。")
                  ]
              ]
          | Just r <- [relations g]
@@ -1605,16 +1605,28 @@ evidence x =
           )
     shown =
       [ c
-      | (tab, c) <- charts x.trading x.precision
+      | (tab, c) <- charts x.trading (isJust now.approval) x.precision
       , x.tab `elem` [tab, Everything]
       ]
 
-charts :: Bool -> Precision -> [(Tab, Chart Report)]
-charts trading precision =
+-- | The arguments are whether the country trades, and whether the polls ask about the
+-- government.
+charts :: Bool -> Bool -> Precision -> [(Tab, Chart Report)]
+charts trading polling precision =
   zip [Activity, Activity, Money, Money, Money, People, People] domestic
     <> map (Assets,) assetCharts
+    <> [(People, support) | polling]
     <> (if trading then map (Abroad,) foreignCharts else [])
   where
+    support =
+      Chart
+        { title = "内閣支持率"
+        , unit = "%"
+        , series =
+            [Series (Explained CabinetApproval) (fmap (100 *) . (.approval)) 0]
+        , reference = Just (60, "平時の水準")
+        , atLeast = (0, 80)
+        }
     domestic =
       [ Chart
           { title = "物価と金利"
@@ -1779,7 +1791,10 @@ table trading precision reports =
         ]
     ]
   where
-    columns = concatMap ((.series) . snd) (charts trading precision)
+    columns =
+      concatMap
+        ((.series) . snd)
+        (charts trading (any (isJust . (.approval)) (take 1 reports)) precision)
     now = maximum (map (.time) (take 1 reports))
     entry s x
       | x.time > now - fromIntegral s.delay / fromIntegral stepsPerYear + 1e-9 =

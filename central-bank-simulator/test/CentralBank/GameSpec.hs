@@ -60,7 +60,11 @@ test_game =
             world = (setup g).scenario
             expected machine =
               [publish x | World{outcome = Running x} <- runIdentity (embed machine (zip applied relating))]
-            survived = reverse (toList (history (NonEmpty.last (g :| course))))
+            -- The simulation does not know the polls.
+            survived =
+              [ x{approval = Nothing}
+              | x <- reverse (toList (history (NonEmpty.last (g :| course))))
+              ]
             -- Nobody bargains before the player takes office.
             relating = replicate (lead + 1) unattached <> map rapport (g : course)
         case negotiate (setup g).scenario (setup g).seed of

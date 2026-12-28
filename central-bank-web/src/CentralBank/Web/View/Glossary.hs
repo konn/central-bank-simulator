@@ -19,6 +19,7 @@ data Term
   = Figure !Statistic
   | Instrument !Dial
   | LendingMood
+  | CabinetApproval
   deriving (Show, Eq)
 
 termName :: Term -> MisoString
@@ -26,6 +27,7 @@ termName = \case
   Figure statistic -> statisticName statistic
   Instrument dial -> dialName dial
   LendingMood -> "銀行の貸出姿勢"
+  CabinetApproval -> "内閣支持率"
 
 -- | The name of a term, with its explanation on demand.
 term :: Term -> View context props model message
@@ -38,6 +40,8 @@ term x =
 
 meaning :: Term -> MisoString
 meaning = \case
+  CabinetApproval ->
+    "世論調査で、いまの政府を支持する人の割合。暮らし向きがよいと高く、平時は60%ほど。政権が代わると期待で上がり、1年ほどで実情に見合う水準へ近づく。"
   LendingMood -> "銀行がどれだけ貸し出しに応じているか。自己資本が足りなくなると貸し渋り、企業は投資できなくなる。"
   Instrument dial -> case dial of
     PolicyRate ->

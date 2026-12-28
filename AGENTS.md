@@ -52,7 +52,7 @@ Package `central-bank-web`, the browser UI, under `src/CentralBank/Web`:
 - `Model`: the UI state and its pure reaction to messages. Put logic here and test it on native GHC
 - `Choice`: what the player picks before a game. A new field needs a default in `usual`, and a line in `Archive`
 - `Pace`: how fast the time runs and which meetings the player attends. The browser remembers it for all games, apart from the archive
-- `Archive`: the JSON of kept games (`docs/DESIGN.md` §8.8). Add things with a default for games that lack them; a new figure of `Report` belongs into `blank` and `columns`. Raise `format` only if old games cannot be read at all
+- `Archive`: the JSON of kept games (`docs/DESIGN.md` §8.8). Add things with a default for games that lack them; a new figure of `Report` belongs into `blank` and `columns`, as a `Maybe` that is `Nothing` in `blank`, or games that lack it cannot be resumed. Raise `format` only if old games cannot be read at all
 - `Dial`, `Statistic`: the instruments and the published figures that the UI talks about
 - `Briefing`: the staff's textbook judgement, from published statistics only
 - `Press`: what is on the front page: fresh news, a crisis that goes on, or a light story

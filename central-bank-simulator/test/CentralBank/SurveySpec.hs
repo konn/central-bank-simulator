@@ -22,9 +22,13 @@ test_survey :: TestTree
 test_survey =
   testGroup
     "CentralBank.Survey"
-    [ testProperty "exact statistics are the published state itself" $ do
+    [ testProperty "exact statistics are the published state itself, and the polls" $ do
         xs <- observations
-        check "same" (known Exact xs == fmap (publish . (.snapshot)) xs)
+        let polled x = (publish x.snapshot){approval = x.polls}
+        check "same" (known Exact xs == fmap polled xs)
+    , testProperty "the polls are never late or wrong" $ do
+        xs <- observations
+        check "same" (fmap (.approval) (known Surveyed xs) == fmap (.polls) xs)
     , testProperty "figures that need no survey are always exact" $ do
         xs <- observations
         let prompt x =
@@ -61,7 +65,9 @@ observations = do
     Seed . fromIntegral
       <$> gen (Gen.inRange (Range.inclusive (0, 1000000 :: Int)))
   ticks <- gen (Gen.inRange (Range.inclusive (1, 144)))
-  let errors =
+  -- What the polls say here does not depend on the course of events.
+  let polls = map (Just . (/ 150) . fromIntegral) [0 .. ticks]
+      errors =
         runIdentity (embed (measurement (streams seed)) (replicate ticks ()))
   case play
     scenario
@@ -71,4 +77,4 @@ observations = do
     Left _ -> discard
     Right outcomes ->
       maybe discard pure . NonEmpty.nonEmpty . reverse $
-        zipWith Observation [x | Running x <- outcomes] errors
+        zipWith3 Observation [x | Running x <- outcomes] errors polls

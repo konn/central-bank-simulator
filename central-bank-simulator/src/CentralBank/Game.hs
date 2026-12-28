@@ -55,7 +55,6 @@ module CentralBank.Game
   , rulers
   , relations
   , rapport
-  , popularity
   )
 where
 
@@ -64,7 +63,7 @@ import Data.Foldable (toList)
 import Data.Functor.Identity (Identity)
 import Data.List.NonEmpty (NonEmpty (..))
 import Data.List.NonEmpty qualified as NonEmpty
-import Data.Maybe (fromMaybe, isJust)
+import Data.Maybe (isJust)
 import Data.MonadicStreamFunction (MSF)
 import GHC.Generics (Generic)
 import System.Random.SplitMix (nextDouble)
@@ -239,11 +238,6 @@ relations g = g.relations
 rapport :: Game -> Rapport
 rapport g = maybe unattached rapportOf g.relations
 
--- | How many people support the government, according to the opinion polls.
-popularity :: Game -> Double
-popularity g =
-  approval (turnoverProbability g.current) (fromMaybe strangers g.relations)
-
 latestReport :: Game -> Report
 latestReport g = NonEmpty.head (history g)
 
@@ -368,10 +362,14 @@ begin chosen = do
                 (incidentsOf chosen.scenario chosen.seed)
           , current
           , rulers = governing
-          , relations = case chosen.scenario.authority of
-              BargainingGovernment _ -> Just strangers
-              _ -> Nothing
-          , observations = Observation{snapshot = current, errors} :| []
+          , relations = bargainers
+          , observations =
+              Observation
+                { snapshot = current
+                , errors
+                , polls = polled current bargainers
+                }
+                :| []
           , news = []
           , stirs = []
           , decisions = []
@@ -383,6 +381,9 @@ begin chosen = do
     )
   where
     lead = chosen.scenario.priorYears * stepsPerYear
+    bargainers = case chosen.scenario.authority of
+      BargainingGovernment _ -> Just strangers
+      _ -> Nothing
     isOver g = case g.phase of
       Over _ -> True
       _ -> False
@@ -417,6 +418,10 @@ autopilot chosen strategy final = do
         <> later g
     )
 
+-- | What the opinion polls say about the government.
+polled :: Snapshot -> Maybe Relations -> Maybe Double
+polled x = fmap (approval (turnoverProbability x))
+
 snapshotOf :: Outcome -> Snapshot
 snapshotOf (Running x) = x
 snapshotOf (Collapsed _ x) = x
@@ -436,7 +441,7 @@ advance g = case g.phase of
         , alerted = standingAlarm g.alerted (unrest now)
         , mistrusted = standingAlarm g.mistrusted now.state.doubt
         , office
-        , observations = observed
+        , observations = observed (polled now between)
         }
     -- The last sound snapshot is already on record.
     Collapsed why _ -> g{machine, tick, phase = Over (Defeated why)}
@@ -452,13 +457,16 @@ advance g = case g.phase of
       step g.machine (applied, rapport g)
     (errors, office) = step g.office ()
     now = snapshotOf outcome
-    observed =
-      NonEmpty.cons Observation{snapshot = now, errors} g.observations
+    observed support =
+      NonEmpty.cons
+        Observation{snapshot = now, errors, polls = support}
+        g.observations
     reform = if governing == g.rulers then Nothing else governing
     (between, turns) = case (g.relations, governing) of
       (Just old, Just party)
         | tick > 0 ->
-            let figures = NonEmpty.head (known g.setup.precision observed)
+            let figures =
+                  NonEmpty.head (known g.setup.precision (observed Nothing))
                 (new, happened) =
                   proceed
                     Moment

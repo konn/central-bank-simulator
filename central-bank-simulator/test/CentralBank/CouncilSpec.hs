@@ -1,9 +1,10 @@
 module CentralBank.CouncilSpec (test_council) where
 
+import Data.Foldable (toList)
 import Data.Functor.Identity (runIdentity)
 import Data.List (sortOn, unfoldr)
 import Data.List.NonEmpty (NonEmpty (..))
-import Data.Maybe (isNothing)
+import Data.Maybe (isJust, isNothing)
 import Data.MonadicStreamFunction (embed)
 import Test.Falsify (Property, discard, gen)
 import Test.Falsify.Generator qualified as Gen
@@ -13,6 +14,7 @@ import Test.Tasty.Falsify (testProperty)
 import Test.Tasty.HUnit (assertBool, testCase, (@?=))
 
 import CentralBank.Arbitrary
+import CentralBank.Assignments (Assignment (..), assign)
 import CentralBank.Council
 import CentralBank.Countries
 import CentralBank.Disturbance (ordinary)
@@ -178,6 +180,28 @@ test_council =
         check "favours help" (chance (abs credit) level Quiet >= chance 0 level Quiet)
         check "trust prevails" (chance credit 0.8 Quiet == 1)
         check "emergency" (chance credit level Emergency == 0)
+    , testProperty "the polls ask about governments that bargain, and about no others" $ do
+        g <- anyGame
+        n <- gen (Gen.inRange (Range.inclusive (0, 200 :: Int)))
+        let polls = map (.approval) (toList (history (iterate onward g !! n)))
+        check "all or none" (all ((== isJust (relations g)) . isJust) polls)
+        check "shares" (and [p >= 0 && p <= 0.65 | Just p <- polls])
+    , testCase "the polls remember that a new government was welcome in a wrecked country" $ do
+        let world seed =
+              begin . (\x -> Setup x (Seed seed) Endless Exact) . welcoming . bargaining $
+                assign RunawayInflation CentralBankWithInfluence (Seed seed)
+            polls g =
+              [ (before, after)
+              | (new, old) <- zip (toList (history g)) (drop 1 (toList (history g)))
+              , or [n.time == new.time | n <- news g, GovernmentFormed _ <- [n.event]]
+              , new.time > 0
+              , Just after <- [new.approval]
+              , Just before <- [old.approval]
+              ]
+            changes = concat [polls (iterate onward g !! 400) | Right g <- map world [1 .. 6]]
+        assertBool "governments change" (length changes >= 3)
+        assertBool "some were unpopular" (any ((< 0.4) . fst) changes)
+        assertBool (show changes) (all ((> 0.55) . snd) changes)
     , testCase "only a bargaining government has relations with the governor" $ do
         let with x = relations <$> begin (Setup x (Seed 1) Terms Exact)
             country mandate = sandbox Ordinary mandate ordinary Overthrowable
@@ -228,6 +252,13 @@ test_council =
     at rate = turnedTo rate neutralPolicy
       where
         turnedTo policyRate PolicyInput{policyRate = _, ..} = PolicyInput{..}
+
+-- | Changes nothing, whatever happens.
+onward :: Game -> Game
+onward g = case phase g of
+  InMeeting _ -> advance (decide (standing g) g)
+  Reappointed _ -> stay g
+  _ -> advance g
 
 isMeeting :: Game -> Bool
 isMeeting g = case phase g of

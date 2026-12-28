@@ -151,9 +151,10 @@ alike xs ys =
   length xs == length ys
     && and (NonEmpty.zipWith (\x y -> all (agree x y) columns) xs ys)
   where
-    agree x y c =
-      -- Not an equation, so that numbers which are not finite never agree.
-      abs (c.get x - c.get y) <= 1e-4 * abs (c.get x) + 1e-6
+    -- A figure that one of them lacks is newer than the kept game.
+    agree x y c = fromMaybe True (close <$> c.get x <*> c.get y)
+    -- Not an equation, so that numbers which are not finite never agree.
+    close a b = abs (a - b) <= 1e-4 * abs a + 1e-6
 
 {- | One report per month, or fewer after many years. The newest is always there, and so is
 the one from the first day in office.
@@ -168,7 +169,10 @@ excerpt (latest :| earlier) =
       x : _ -> x
       [] -> stepsPerYear
     tidy x =
-      foldl' (\r c -> c.set (rounded (c.get x)) r) (blankAt (tickOf x)) columns
+      foldl'
+        (\r c -> maybe r (\figure -> c.set (rounded figure) r) (c.get x))
+        (blankAt (tickOf x))
+        columns
 
 blankAt :: Int -> Report
 blankAt t = blank{time = fromIntegral t / fromIntegral stepsPerYear}
@@ -191,7 +195,8 @@ rounded x
 -- | A figure of a 'Report', other than the time.
 data Column = Column
   { name :: !MisoString
-  , get :: !(Report -> Double)
+  , get :: !(Report -> Maybe Double)
+    -- ^ 'Nothing' if there is no such figure in this game.
   , set :: !(Double -> Report -> Report)
   }
 
@@ -240,52 +245,55 @@ blank =
     , landPrices = 1
     , workerIncomeShare = 0
     , workerWealthShare = 0
+    , approval = Nothing
     }
 
 columns :: [Column]
 columns =
-  [ Column "policyRate" (.policyRate) \x r -> r{policyRate = x}
-  , Column "longRate" (.longRate) \x r -> r{longRate = x}
-  , Column "loanRate" (.loanRate) \x r -> r{loanRate = x}
-  , Column "centralBankBondShare" (.centralBankBondShare) \x r -> r{centralBankBondShare = x}
-  , Column "inflation" (.inflation) \x r -> r{inflation = x}
-  , Column "unemployment" (.unemployment) \x r -> r{unemployment = x}
-  , Column "outputGap" (.outputGap) \x r -> r{outputGap = x}
-  , Column "publicDebt" (.publicDebt) \x r -> r{publicDebt = x}
-  , Column "deficit" (.deficit) \x r -> r{deficit = x}
-  , Column "publicInterest" (.publicInterest) \x r -> r{publicInterest = x}
-  , Column "firmDebt" (.firmDebt) \x r -> r{firmDebt = x}
-  , Column "capitalAdequacy" (.capitalAdequacy) \x r -> r{capitalAdequacy = x}
-  , Column "creditSupply" (.creditSupply) \x r -> r{creditSupply = x}
-  , Column "trust" (.trust) \x r -> r{trust = x}
-  , Column "trustInPrices" (.trustInPrices) \x r -> r{trustInPrices = x}
-  , Column "trustInJobs" (.trustInJobs) \x r -> r{trustInJobs = x}
-  , Column "trustInFinance" (.trustInFinance) \x r -> r{trustInFinance = x}
-  , Column "unrestOverBanks" (.unrestOverBanks) \x r -> r{unrestOverBanks = x}
-  , Column "unrestOverPrices" (.unrestOverPrices) \x r -> r{unrestOverPrices = x}
-  , Column "unrestOverJobs" (.unrestOverJobs) \x r -> r{unrestOverJobs = x}
-  , Column "alarm" (level . (.alarm)) \x r -> r{alarm = alarmAt x}
-  , Column "debtCredit" (.debtCredit) \x r -> r{debtCredit = x}
-  , Column "debtAlarm" (level . (.debtAlarm)) \x r -> r{debtAlarm = alarmAt x}
-  , Column "spendingShare" (.spendingShare) \x r -> r{spendingShare = x}
-  , Column "taxRate" (.taxRate) \x r -> r{taxRate = x}
-  , Column "workerRelief" (.workerRelief) \x r -> r{workerRelief = x}
-  , Column "ownerRelief" (.ownerRelief) \x r -> r{ownerRelief = x}
-  , Column "investmentSupport" (.investmentSupport) \x r -> r{investmentSupport = x}
-  , Column "publicStake" (.publicStake) \x r -> r{publicStake = x}
-  , Column "reserveCover" (.reserveCover) \x r -> r{reserveCover = x}
-  , Column "emergencyLoans" (.emergencyLoans) \x r -> r{emergencyLoans = x}
-  , Column "jobGuarantee" (.jobGuarantee) \x r -> r{jobGuarantee = x}
-  , Column "exchangeRate" (.exchangeRate) \x r -> r{exchangeRate = x}
-  , Column "currentAccount" (.currentAccount) \x r -> r{currentAccount = x}
-  , Column "foreignReserves" (.foreignReserves) \x r -> r{foreignReserves = x}
-  , Column "intervention" (.intervention) \x r -> r{intervention = x}
-  , Column "sharePrices" (.sharePrices) \x r -> r{sharePrices = x}
-  , Column "landPrices" (.landPrices) \x r -> r{landPrices = x}
-  , Column "workerIncomeShare" (.workerIncomeShare) \x r -> r{workerIncomeShare = x}
-  , Column "workerWealthShare" (.workerWealthShare) \x r -> r{workerWealthShare = x}
+  [ always "policyRate" (.policyRate) \x r -> r{policyRate = x}
+  , always "longRate" (.longRate) \x r -> r{longRate = x}
+  , always "loanRate" (.loanRate) \x r -> r{loanRate = x}
+  , always "centralBankBondShare" (.centralBankBondShare) \x r -> r{centralBankBondShare = x}
+  , always "inflation" (.inflation) \x r -> r{inflation = x}
+  , always "unemployment" (.unemployment) \x r -> r{unemployment = x}
+  , always "outputGap" (.outputGap) \x r -> r{outputGap = x}
+  , always "publicDebt" (.publicDebt) \x r -> r{publicDebt = x}
+  , always "deficit" (.deficit) \x r -> r{deficit = x}
+  , always "publicInterest" (.publicInterest) \x r -> r{publicInterest = x}
+  , always "firmDebt" (.firmDebt) \x r -> r{firmDebt = x}
+  , always "capitalAdequacy" (.capitalAdequacy) \x r -> r{capitalAdequacy = x}
+  , always "creditSupply" (.creditSupply) \x r -> r{creditSupply = x}
+  , always "trust" (.trust) \x r -> r{trust = x}
+  , always "trustInPrices" (.trustInPrices) \x r -> r{trustInPrices = x}
+  , always "trustInJobs" (.trustInJobs) \x r -> r{trustInJobs = x}
+  , always "trustInFinance" (.trustInFinance) \x r -> r{trustInFinance = x}
+  , always "unrestOverBanks" (.unrestOverBanks) \x r -> r{unrestOverBanks = x}
+  , always "unrestOverPrices" (.unrestOverPrices) \x r -> r{unrestOverPrices = x}
+  , always "unrestOverJobs" (.unrestOverJobs) \x r -> r{unrestOverJobs = x}
+  , always "alarm" (level . (.alarm)) \x r -> r{alarm = alarmAt x}
+  , always "debtCredit" (.debtCredit) \x r -> r{debtCredit = x}
+  , always "debtAlarm" (level . (.debtAlarm)) \x r -> r{debtAlarm = alarmAt x}
+  , always "spendingShare" (.spendingShare) \x r -> r{spendingShare = x}
+  , always "taxRate" (.taxRate) \x r -> r{taxRate = x}
+  , always "workerRelief" (.workerRelief) \x r -> r{workerRelief = x}
+  , always "ownerRelief" (.ownerRelief) \x r -> r{ownerRelief = x}
+  , always "investmentSupport" (.investmentSupport) \x r -> r{investmentSupport = x}
+  , always "publicStake" (.publicStake) \x r -> r{publicStake = x}
+  , always "reserveCover" (.reserveCover) \x r -> r{reserveCover = x}
+  , always "emergencyLoans" (.emergencyLoans) \x r -> r{emergencyLoans = x}
+  , always "jobGuarantee" (.jobGuarantee) \x r -> r{jobGuarantee = x}
+  , always "exchangeRate" (.exchangeRate) \x r -> r{exchangeRate = x}
+  , always "currentAccount" (.currentAccount) \x r -> r{currentAccount = x}
+  , always "foreignReserves" (.foreignReserves) \x r -> r{foreignReserves = x}
+  , always "intervention" (.intervention) \x r -> r{intervention = x}
+  , always "sharePrices" (.sharePrices) \x r -> r{sharePrices = x}
+  , always "landPrices" (.landPrices) \x r -> r{landPrices = x}
+  , always "workerIncomeShare" (.workerIncomeShare) \x r -> r{workerIncomeShare = x}
+  , always "workerWealthShare" (.workerWealthShare) \x r -> r{workerWealthShare = x}
+  , Column "approval" (.approval) \x r -> r{approval = Just x}
   ]
   where
+    always name get = Column name (Just . get)
     level = fromIntegral . fromEnum
     alarmAt x
       | x < 0.5 = Quiet
@@ -317,7 +325,7 @@ encodeDetails d =
     , "tick" .= d.course.tick
     , "stand" .= shown d.course.stand
     , "ticks" .= map tickOf instants
-    , "statistics" .= object [c.name .= map c.get instants | c <- columns]
+    , "statistics" .= object [c.name .= figures | c <- columns, Just figures <- [traverse c.get instants]]
     , "marks" .= [[toJSON (shown m.field), toJSON (shown m.grade), toJSON m.evidence] | m <- d.marks]
     ]
       <> [ "averages" .= [x.meanInflation, x.meanUnemployment, x.tension]

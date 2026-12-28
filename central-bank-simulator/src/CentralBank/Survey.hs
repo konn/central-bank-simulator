@@ -61,6 +61,8 @@ measurement gens =
 data Observation = Observation
   { snapshot :: !Snapshot
   , errors :: !Errors
+  , polls :: !(Maybe Double)
+    -- ^ The approval of the government, if there are any.
   }
   deriving (Show, Eq, Generic)
   deriving anyclass (NFData)
@@ -79,11 +81,11 @@ Where the figures for an instant are not published yet, the latest published one
 take their place.
 -}
 known :: Precision -> NonEmpty Observation -> NonEmpty Report
-known Exact observations = fmap (publish . (.snapshot)) observations
+known Exact observations = fmap exactly observations
 known Surveyed observations =
   NonEmpty.zipWith
     merge
-    (fmap (publish . (.snapshot)) observations)
+    (fmap exactly observations)
     (NonEmpty.zip (late monthly) (late quarterly))
   where
     aged = NonEmpty.zip (0 :| [1 ..]) observations
@@ -104,6 +106,9 @@ known Surveyed observations =
         , landPrices = quarter.landPrices
         }
 
+exactly :: Observation -> Report
+exactly x = (publish x.snapshot){approval = x.polls}
+
 -- | The figures for an instant of the given age, as revised by now.
 estimate :: Int -> (Int, Observation) -> Report
 estimate lag (age, x) =
@@ -120,7 +125,7 @@ estimate lag (age, x) =
     , currentAccount = exact.currentAccount / output
     }
   where
-    exact = publish x.snapshot
+    exact = exactly x
     output = exp (remaining x.errors.outputError)
     revisions = max 0 (age - lag) `div` quarterly
     -- Each revision removes half of the error.

@@ -55,6 +55,13 @@ test_archive =
         case decodeDetails (renamed "policyRate" "formerSetting" (encodeDetails details)) of
           Nothing -> assertFailure "the details cannot be read"
           Just d -> assertBool "another game" (isNothing (reopen usual d))
+    , testCase "a game from before the polls were kept goes on, and then has them" $ do
+        case decodeDetails (renamed "approval" "formerFigure" (encodeDetails details)) of
+          Nothing -> assertFailure "the details cannot be read"
+          Just d -> do
+            fmap (.approval) d.reports @?= (Nothing <$ d.reports)
+            fmap (all (isJust . (.approval)) . history) (reopen usual d) @?= Just True
+        assertBool "kept" (all (isJust . (.approval)) details.reports)
     , testCase "a game from another model can be read, but not continued" $ do
         assertBool "continued" (isJust (reopen usual details))
         let changed = details{reports = fmap warmer details.reports}

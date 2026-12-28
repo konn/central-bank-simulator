@@ -69,11 +69,15 @@ data Report = Report
     -- ^ Relative to the size of the economy. One is what they were when the records began.
   , workerIncomeShare, workerWealthShare :: !Double
     -- ^ What workers have of the net income and the wealth of all households.
+  , approval :: !(Maybe Double)
+    -- ^ How many people support the government, according to the opinion polls. 'Nothing'
+    -- unless it bargains with the governor.
   }
   deriving (Show, Eq, Generic)
   deriving anyclass (NFData)
 
 -- | Exact figures for an instant.
+-- | Everything but the 'approval', which the state of the economy does not tell.
 publish :: Snapshot -> Report
 publish x =
   Report
@@ -120,6 +124,7 @@ publish x =
         x.flow.workerNetIncome
           / (x.flow.workerNetIncome + x.flow.ownerNetIncome)
     , workerWealthShare = workerWealth / (workerWealth + ownerWealth)
+    , approval = Nothing
     }
   where
     deposits =
