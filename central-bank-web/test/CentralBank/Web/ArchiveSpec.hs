@@ -88,6 +88,25 @@ test_archive =
         decodeShelf "" @?= ([], [])
         map (isNothing . decodeDetails) ["", "{}", "[]", T.take 500 `within` encodeDetails details]
           @?= replicate 4 True
+    , testProperty "a copied game is short, and comes back whole" $ do
+        choice <- anyChoice
+        g <- anyGame choice
+        let whole = detailsOf g
+            entry = Entry{key = "12", updated = "きょう", summary = summarise "旧作" choice g}
+            brief = encodeBrief entry whole
+            pasted text =
+              unpack
+                ( "{\"game\":\"central-bank-simulator\",\"format\":1,\"games\":[{\"updated\":1,"
+                    <> within (T.drop 1) text
+                    <> "]}"
+                )
+        equal
+          "parcel"
+          (pasted brief)
+          (Just (0, [Parcel{key = "12", updated = 1, summary = encodeSummary entry.summary, details = encodeDetails whole}]))
+        -- A model with other figures would not find the same game.
+        let other = encodeBrief entry whole{reports = fmap (\r -> r{inflation = r.inflation + 0.001}) whole.reports}
+        equal "another model" (fmap fst (pasted other)) (Just 1)
     , testCase "a file gives back its games, and counts those that cannot be read" $ do
         let good = encodeSummary summary
             whole = encodeDetails details

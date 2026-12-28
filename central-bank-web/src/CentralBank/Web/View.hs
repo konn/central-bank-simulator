@@ -244,12 +244,19 @@ records texts archive delivery =
            ]
         <> [ H.div_
                [HP.class_ "choices"]
-               ( [H.button_ [HE.onClick Export] [text "記録をファイルに書き出す"] | not (null archive)]
+               ( [H.button_ [HE.onClick Export] [text "すべてファイルに書き出す"] | not (null archive)]
                    -- static/archive.mjs waits for the file.
                    <> [ H.label_
                           [HP.class_ "file"]
-                          [ text "記録をファイルから読み込む"
+                          [ text "ファイルから読み込む"
                           , H.input_ [HP.type_ "file", HP.accept_ ".json,application/json"]
+                          ]
+                      , H.input_
+                          [ HP.class_ "paste"
+                          , HP.type_ "text"
+                          , HP.placeholder_ "コピーした記録を貼り付け"
+                          , HP.aria_ "label" "コピーした記録"
+                          , HP.autocomplete_ "off"
                           ]
                       ]
                )
@@ -261,8 +268,8 @@ records texts archive delivery =
                [HP.class_ "hint"]
                [ text
                    if null archive
-                     then "ほかのブラウザで書き出した記録があれば、ここで読み込んで続けられます。"
-                     else "記録はこのブラウザの中だけに残ります。ファイルに書き出すと、ほかのブラウザで読み込んで続けられます。40件を超えると、名前のないものから古い順に消えます。"
+                     then "ほかのブラウザでコピーしたり書き出したりした記録を、ここで読み込んで続けられます。"
+                     else "記録はこのブラウザの中だけに残ります。ほかのブラウザで続けるには、記録を1件ずつ開いてコピーするか、ファイルに書き出してください。40件を超えると、名前のないものから古い順に消えます。"
                ]
            ]
     )
@@ -281,17 +288,17 @@ records texts archive delivery =
 
 deliveryStory :: Delivery -> MisoString
 deliveryStory = \case
-  Unfamiliar -> "このゲームの記録のファイルではないようです。"
-  Familiar (Receipt 0 0 0 0 0) -> "このファイルに記録は入っていませんでした。"
+  Unfamiliar -> "このゲームの記録ではないか、途中で切れているようです。"
+  Familiar (Receipt 0 0 0 0 0) -> "記録は入っていませんでした。"
   Familiar Receipt{..} ->
     mconcat
       [ ms n <> "件" <> story
       | (n, story) <-
           [ (added, "を読み込みました。")
-          , (replaced, "を、ファイルにある新しい内容に更新しました。")
+          , (replaced, "を、より新しい内容に更新しました。")
           , (untouched, "は、ここにある記録と同じか古いので、そのままです。")
           , (refused, "は、空きがないので読み込めませんでした。いらない記録を消してから、もう一度お試しください。")
-          , (unreadable, "は、この版では読めませんでした。")
+          , (unreadable, "は、この版では読めませんでした。両方のブラウザでページを再読み込みすると、読めることがあります。")
           ]
       , n > 0
       ]
@@ -362,13 +369,26 @@ reviewing texts r =
               | not r.lost
               ]
                 <> [ H.button_ [HE.onClick Start] [text "同じ条件で最初から遊ぶ"]
-                   , H.button_ [HE.onClick Leave] [text "国を選ぶ画面に戻る"]
+                   ]
+                <> [ -- Browsers let only static/archive.mjs copy, at the very click.
+                   H.button_ [HP.data_ "copy" (encodeBrief r.entry r.details)] [text "この記録をコピー"]
+                   | not r.lost
+                   ]
+                <> [ H.button_ [HE.onClick Leave] [text "国を選ぶ画面に戻る"]
                    ]
             )
         , H.p_
             [HP.role_ "status"]
             [ text "この回のあとでゲームの経済の仕組みが変わったため、続きからは遊べません。記録は見られます。"
             | r.lost
+            ]
+        , H.p_
+            [HP.role_ "status"]
+            [ text
+                if fine
+                  then "コピーしました。ほかのブラウザの最初の画面にある「コピーした記録」の欄に貼り付けると、続けられます。ゲームが更新されると読めなくなることがあるので、長く残すならファイルに書き出してください。"
+                  else "コピーできませんでした。最初の画面で、ファイルに書き出してください。"
+            | Just fine <- [r.copied]
             ]
         ]
     , H.section_

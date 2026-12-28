@@ -65,7 +65,7 @@ function store(name, text, key) {
   }
 }
 
-// Files carry games to other browsers. The texts stay as they are in the storage.
+// Files and the clipboard carry games to other browsers.
 let delivered = "";
 
 function save(text) {
@@ -81,11 +81,66 @@ function save(text) {
 }
 
 // The game cannot wait for a file, so it is told when the text is there.
+function deliver(text) {
+  delivered = text;
+  dispatchEvent(new Event("central-bank-delivery"));
+}
+
 addEventListener("change", async ({ target }) => {
   if (!(target instanceof HTMLInputElement) || target.type !== "file" || !target.files.length) return;
-  delivered = await target.files[0].text().catch(() => "");
+  const text = await target.files[0].text().catch(() => "");
   target.value = ""; // So that the same file can be chosen again.
-  dispatchEvent(new Event("central-bank-file"));
+  deliver(text);
+});
+
+// The clipboard carries one game as a word that no messenger tears apart.
+const WORD = "CBS1.";
+
+const through = (bytes, stream) => new Response(new Blob([bytes]).stream().pipeThrough(stream));
+
+async function pack(text) {
+  const bytes = new Uint8Array(await through(text, new CompressionStream("gzip")).arrayBuffer());
+  const letters = btoa(Array.from(bytes, (byte) => String.fromCharCode(byte)).join(""));
+  return WORD + letters.replaceAll("+", "-").replaceAll("/", "_").replaceAll("=", "");
+}
+
+async function unpack(text) {
+  const found = text.replace(/\s/g, "").match(/CBS1\.([\w-]+)/);
+  if (!found) return text; // Perhaps the contents of a file.
+  const letters = atob(found[1].replaceAll("-", "+").replaceAll("_", "/"));
+  const bytes = Uint8Array.from(letters, (letter) => letter.charCodeAt(0));
+  return through(bytes, new DecompressionStream("gzip")).text();
+}
+
+// Safari allows this only during the click, so the text has to be promised.
+addEventListener("click", async ({ target }) => {
+  const button = target instanceof Element && target.closest("[data-copy]");
+  if (!button) return;
+  try {
+    const game = JSON.parse(button.dataset.copy);
+    const { updated } = JSON.parse(localStorage.getItem(SUMMARY + game.key));
+    const word = pack(
+      JSON.stringify({ game: "central-bank-simulator", format: 1, games: [{ ...game, updated }] }),
+    );
+    await (globalThis.ClipboardItem
+      ? navigator.clipboard.write([
+          new ClipboardItem({
+            "text/plain": word.then((text) => new Blob([text], { type: "text/plain" })),
+          }),
+        ])
+      : word.then((text) => navigator.clipboard.writeText(text)));
+    dispatchEvent(new Event("central-bank-copied"));
+  } catch {
+    dispatchEvent(new Event("central-bank-not-copied"));
+  }
+});
+
+// Whatever gets into the field is taken at once: pasted, dropped or typed by a tool.
+addEventListener("input", async ({ target }) => {
+  if (!(target instanceof HTMLInputElement) || !target.matches(".paste") || !target.value) return;
+  const text = target.value;
+  target.value = "";
+  deliver(await unpack(text).catch(() => ""));
 });
 
 globalThis.centralBankArchive = {

@@ -31,7 +31,11 @@ app texts =
   (component initial update (view texts))
     { mount = Just Mounted
     , mountPoint = Just "game"
-    , subs = [windowSub "central-bank-file" emptyDecoder (const Delivered)]
+    , subs =
+        [ windowSub "central-bank-delivery" emptyDecoder (const Delivered)
+        , windowSub "central-bank-copied" emptyDecoder (const (Copied True))
+        , windowSub "central-bank-not-copied" emptyDecoder (const (Copied False))
+        ]
     }
 
 update :: Message -> Effect context props Model Message
@@ -90,7 +94,7 @@ fetch games key = case find ((== key) . (.key)) games of
   Just entry ->
     fmap (entry,) . decodeDetails <$> asking theArchive "details" [key]
 
--- | Puts the games of a file that the player has chosen into the archive.
+-- | Puts the games that the player has chosen or pasted into the archive.
 receive :: IO (Delivery, [Entry])
 receive = do
   contents <- unpack <$> asking theArchive "delivered" []

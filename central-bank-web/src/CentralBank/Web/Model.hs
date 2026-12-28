@@ -72,7 +72,7 @@ data Model = Model
   , nextLabel :: !MisoString
     -- ^ The name for the next game, or nothing.
   , delivery :: !(Maybe Delivery)
-    -- ^ What became of the file that the player has just chosen.
+    -- ^ What became of the file or the text that the player has just given.
   , audible :: !Bool
   , theme :: !Theme
   , pace :: !Pace
@@ -95,6 +95,8 @@ data Review = Review
     -- ^ The time that the pointer is showing in them.
   , lost :: !Bool
     -- ^ This version of the model could not bring the game back.
+  , copied :: !(Maybe Bool)
+    -- ^ Whether the player's attempt to copy it to the clipboard went well.
   , doomed :: !Bool
     -- ^ The player is asked whether to erase it.
   }
@@ -206,9 +208,11 @@ data Message
   | Listed ![Entry]
   | -- | Write all games of the archive into a file.
     Export
-  | -- | The player has chosen a file, and the browser has read it.
+  | -- | Whether the game under review is on the clipboard now.
+    Copied !Bool
+  | -- | The player has chosen a file or pasted a text, and the browser has read it.
     Delivered
-  | -- | The archive after taking the games of that file.
+  | -- | The archive after taking the games in it.
     Unpacked !Delivery ![Entry]
   | -- | Where the new game will be kept.
     Filed !MisoString
@@ -326,6 +330,7 @@ respond message model = case message of
       resumed entry details model{archive}
   Listed archive -> model{archive}
   Export -> model
+  Copied copied -> reviewing \r -> r{copied = Just copied}
   Delivered -> model
   Unpacked delivery archive -> model{archive, delivery = Just delivery}
   Filed key -> playing \s -> s{file = Just key}
@@ -342,6 +347,7 @@ respond message model = case message of
                 , leaf = Activity
                 , inspected = Nothing
                 , lost = False
+                , copied = Nothing
                 , doomed = False
                 }
         }

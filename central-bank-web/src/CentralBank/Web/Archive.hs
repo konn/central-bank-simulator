@@ -24,9 +24,10 @@ module CentralBank.Web.Archive
   , decodeDetails
   , decodeShelf
 
-    -- * Files
+    -- * Carrying games to other browsers
   , Parcel (..)
   , unpack
+  , encodeBrief
   , Delivery (..)
   , Receipt (..)
   , receiptFor
@@ -143,10 +144,13 @@ reopen :: Choice -> Details -> Maybe Game
 reopen choice d = do
   g <- retrace (setupOf choice) d.course
   if alike (excerpt (history g)) d.reports then Just g else Nothing
+
+-- | Up to the rounding in the archive.
+alike :: NonEmpty Report -> NonEmpty Report -> Bool
+alike xs ys =
+  length xs == length ys
+    && and (NonEmpty.zipWith (\x y -> all (agree x y) columns) xs ys)
   where
-    alike xs ys =
-      length xs == length ys
-        && and (NonEmpty.zipWith (\x y -> all (agree x y) columns) xs ys)
     agree x y c =
       -- Not an equation, so that numbers which are not finite never agree.
       abs (c.get x - c.get y) <= 1e-4 * abs (c.get x) + 1e-6
@@ -440,9 +444,11 @@ decodeShelf input =
       Just summary -> Right Entry{key, updated, summary}
       Nothing -> Left key
 
--- * Files
+-- * Carrying games to other browsers
 
--- | A game from a file that static/archive.mjs wrote, perhaps in another browser.
+{- | A game that static/archive.mjs put into a file or onto the clipboard, perhaps in
+another browser.
+-}
 data Parcel = Parcel
   { key :: !MisoString
   , updated :: !Double
@@ -453,8 +459,30 @@ data Parcel = Parcel
   }
   deriving (Show, Eq)
 
-{- | The games in a file, and how many more there are that this version cannot read.
-'Nothing' if the file is not from this game.
+{- | One game as a text that is short enough to be pasted into a message. Of the statistics
+it has only the latest, which tells whether 'unpack' has found the same game again.
+-}
+encodeBrief :: Entry -> Details -> MisoString
+encodeBrief x d =
+  encodePure . object $
+    [ "key" .= x.key
+    , "brief" .= True
+    , "summary" .= encodeSummary x.summary
+    , "details" .= encodeDetails d{reports = NonEmpty.head d.reports :| []}
+    ]
+
+-- | Works out the statistics that 'encodeBrief' has left out.
+completed :: Choice -> Details -> Maybe Details
+completed choice d
+  | d.course.tick > 200 * stepsPerYear = Nothing -- It would take forever.
+  | otherwise = do
+      whole <- detailsOf <$> retrace (setupOf choice) d.course
+      if alike (newest whole) (newest d) then Just whole else Nothing
+  where
+    newest x = NonEmpty.head x.reports :| []
+
+{- | The games in a file or a pasted text, and how many more there are that this version
+cannot read. 'Nothing' if it is not from this game.
 -}
 unpack :: MisoString -> Maybe (Int, [Parcel])
 unpack input = do
@@ -467,27 +495,32 @@ unpack input = do
   pure (length unreadable, parcels)
   where
     opened x = maybe (Left ()) Right do
-      p <- either (const Nothing) Just (parseEither parcel x)
-      _ <- decodeSummary p.summary
-      _ <- decodeDetails p.details
-      pure p
+      (brief, p) <- either (const Nothing) Just (parseEither parcel x)
+      s <- decodeSummary p.summary
+      d <- decodeDetails p.details
+      if brief
+        then do
+          whole <- completed s.conditions d
+          pure p{details = encodeDetails whole}
+        else pure p
     parcel = withObject "a game" \o -> do
       key <- o .: "key"
       updated <- o .: "updated"
       summary <- o .: "summary"
       details <- o .: "details"
+      brief <- o .:? "brief" .!= False
       if not (MS.null key) && MS.all (`elem` ['0' .. '9']) key
-        then pure Parcel{..}
+        then pure (brief, Parcel{..})
         else fail' "not a key"
 
--- | A file that the player has chosen.
+-- | A file or a text that the player has given.
 data Delivery
-  = -- | The file is not from this game.
+  = -- | It is not from this game.
     Unfamiliar
   | Familiar !Receipt
   deriving (Show, Eq)
 
--- | What became of the games in a file, counted.
+-- | What became of the games in it, counted.
 data Receipt = Receipt
   { added :: !Int
   , replaced :: !Int
