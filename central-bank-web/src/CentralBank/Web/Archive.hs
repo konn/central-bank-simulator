@@ -44,7 +44,7 @@ import Miso.String (MisoString, fromMisoString, ms)
 import Miso.String qualified as MS
 
 import CentralBank.Assessment (Mark (..), assess)
-import CentralBank.Economy (Collapse (..), stepsPerYear)
+import CentralBank.Economy (Collapse (..), Regime (Unshakeable), stepsPerYear)
 import CentralBank.Economy.Params (Doctrine (..))
 import CentralBank.Game
   ( Ending (..)
@@ -577,7 +577,8 @@ choiceFrom = withObject "a choice" \o -> do
   -- And those from before people argued about the motives of the governor.
   gossiping <- o .:? "gossiping" .!= False
   doctrine <- o .:? "doctrine" >>= maybe (pure usual.doctrine) doctrineFrom
-  regime <- known "regime" usual.regime
+  -- Games that do not tell are from when regimes did not fall by default.
+  regime <- known "regime" Unshakeable
   tenured <- known "tenured" usual.tenured
   surveying <- known "surveying" usual.surveying
   seed <- o .: "seed"
