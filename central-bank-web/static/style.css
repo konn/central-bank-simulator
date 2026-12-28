@@ -65,6 +65,10 @@ body {
 #credits { padding: 1rem 1.25rem 1.5rem; text-align: center; font-size: 0.75rem; color: var(--ink-2); }
 #credits a { color: inherit; }
 #credits a:hover { color: var(--ink); }
+#credits .fork { margin-top: 0.6rem; }
+#credits .fork a { display: inline-block; padding: 0.25rem 0.9rem; border-radius: 99px; background: var(--accent); color: var(--on-accent); font-weight: 600; text-decoration: none; }
+#credits .fork a:hover { text-decoration: underline; }
+body:has(.ribbon) #credits .fork { display: none; }
 h1, h2 { font-family: var(--serif); font-weight: 600; line-height: 1.3; text-wrap: balance; }
 h3 { font-size: 0.95rem; }
 small { font-size: 0.8rem; color: var(--ink-2); }
@@ -92,6 +96,9 @@ button.primary:hover { filter: brightness(1.12); }
 input { accent-color: var(--accent); }
 
 /* Before the game */
+.go { display: grid; gap: 0.5rem; justify-items: start; }
+.go .naming { width: min(100%, 24rem); }
+.go .primary { margin-top: 0.6rem; }
 .choosing { max-width: 60rem; margin: 0 auto; padding: 3rem 1.25rem 4rem; display: grid; gap: 2rem; }
 .choosing > header h1 { font-size: 2.4rem; }
 /* Across the corner of the page. The clip cuts off its ends, also for the mouse. */
@@ -117,7 +124,7 @@ input { accent-color: var(--accent); }
 fieldset { border: 0; padding: 0; display: grid; gap: 0.75rem; grid-template-columns: repeat(2, minmax(0, 1fr)); }
 fieldset.countries { grid-template-columns: repeat(3, minmax(0, 1fr)); }
 fieldset.options { grid-template-columns: 1fr; gap: 0.5rem; }
-legend { font-weight: 600; margin-bottom: 0.6rem; padding: 0; }
+legend { font-weight: 600; margin-bottom: 0.6rem; padding: 0; white-space: nowrap; }
 .card {
   display: grid;
   grid-template-columns: auto 1fr;
@@ -502,6 +509,13 @@ circle.s4 { fill: var(--s4); }
   .desk { padding: 0 0.75rem 0.75rem; }
 }
 
+/* Keeps the ribbon off the title */
+@media (max-width: 44rem) {
+  .choosing > header h1 { font-size: 2.1rem; }
+  .ribbon { width: 7.5rem; height: 7.5rem; font-size: 0.62rem; }
+  .ribbon span { transform: translate(1.2rem, -1.2rem) rotate(45deg); }
+}
+
 /* Earlier games */
 .archive { display: grid; gap: 0.6rem; }
 .archive h2 { font-size: 1rem; }
@@ -514,6 +528,7 @@ circle.s4 { fill: var(--s4); }
 .naming { display: grid; gap: 0.25rem; font-size: 0.85rem; color: var(--ink-2); }
 .naming input {
   font: inherit;
+  font-size: 1rem; /* Phones zoom in on anything smaller, and stay there. */
   width: 100%;
   padding: 0.35rem 0.6rem;
   color: var(--ink);

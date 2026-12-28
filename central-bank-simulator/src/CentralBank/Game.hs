@@ -465,6 +465,7 @@ advance g = case g.phase of
                       { tick
                       , party
                       , elected = isJust reform
+                      , honeymoon = g.setup.scenario.honeymoon
                       , voting =
                           g.setup.scenario.volatility.politicalTurnover > 0
                             && electionWithinYear now.time

@@ -399,11 +399,15 @@ counselStory claim c = case claim of
       Servile -> "政府の言いなりと見られ、独立性の評判が大きく下がります。"
       _ -> "独立性の評判が少し下がります。"
     gap = 100 * (c.resulting - c.guide)
-    -- The guide itself is in the report of the staff.
+    -- The guide itself is in the report of the staff, but only as far as it can be set.
+    standard
+      | attainable c.guide == c.guide = "教科書の目安"
+      | otherwise = "教科書の計算(" <> percent 1 c.guide <> ")"
     compared ifEqual ifApart
-      | abs gap <= 0.25 = "教科書の目安とほぼ同じ" <> ifEqual
+      | abs gap <= 0.25 = standard <> "とほぼ同じ" <> ifEqual
       | otherwise =
-          "教科書の目安より"
+          standard
+            <> "より"
             <> fixed 1 (abs gap)
             <> "ポイント"
             <> (if gap > 0 then "高" else "低")

@@ -11,9 +11,13 @@ module CentralBank.Web.Model
   , Session (..)
   , Review (..)
   , Pane (..)
+  , Pace (..)
   , Speed (..)
   , secondsPerYear
   , Cadence (..)
+  , usualPace
+  , encodePace
+  , decodePace
   , reference
   , Moment (..)
   , moment
@@ -52,6 +56,7 @@ import CentralBank.Survey (Precision (..))
 import CentralBank.Web.Archive
 import CentralBank.Web.Choice
 import CentralBank.Web.Dial
+import CentralBank.Web.Pace
 import CentralBank.Web.Tab
 import CentralBank.Web.Theme (Theme (..))
 
@@ -64,8 +69,11 @@ data Model = Model
     -- ^ Identifies the latest scheduled tick of the clock. Older ones are void.
   , readsGuide :: !Bool
     -- ^ Time stands still while the player reads the guide.
+  , nextLabel :: !MisoString
+    -- ^ The name for the next game, or nothing.
   , audible :: !Bool
   , theme :: !Theme
+  , pace :: !Pace
   }
   deriving (Eq)
 
@@ -98,10 +106,6 @@ data Session = Session
     -- ^ The name that the player gave to it, or nothing.
   , draft :: !Action
     -- ^ The decision that the player is preparing in a meeting.
-  , speed :: !Speed
-  , cadence :: !Cadence
-  , heedsIncidents :: !Bool
-    -- ^ Hold a meeting whenever something happens.
   , lastDecision :: !(Maybe Report)
     -- ^ What was known when the player last concluded a meeting.
   , pane :: !Pane
@@ -116,6 +120,9 @@ data Session = Session
     -- ^ The meeting in which the latest wave of unrest was announced.
   , doubting :: !Bool
     -- ^ While the player thinks about resigning, time stands still.
+  , writing :: !Bool
+    -- ^ While the player writes the name, time stands still, so that no meeting takes the
+    -- field away.
   , backstage :: !(Maybe Hindsight)
     -- ^ While the player looks behind the scenes, time stands still.
   }
@@ -131,21 +138,6 @@ data Pane
     Charting
   deriving (Show, Eq, Ord, Enum, Bounded)
 
-data Speed = Slow | Brisk | Fast
-  deriving (Show, Eq, Ord, Enum, Bounded)
-
-{- | Which regular meetings the player attends. The others pass without changes, but
-alarms always stop the game.
--}
-data Cadence = EveryMeeting | HalfYearly | Yearly | OnlyAlarms
-  deriving (Show, Eq, Ord, Enum, Bounded)
-
-secondsPerYear :: Speed -> Double
-secondsPerYear = \case
-  Slow -> 60
-  Brisk -> 15
-  Fast -> 4
-
 initial :: Model
 initial =
   Model
@@ -154,8 +146,10 @@ initial =
     , archive = []
     , beat = 0
     , readsGuide = False
+    , nextLabel = ""
     , audible = True
     , theme = Automatic
+    , pace = usualPace
     }
 
 data Message
@@ -192,6 +186,8 @@ data Message
   | SetSpeed !Speed
   | SetCadence !Cadence
   | HeedIncidents !Bool
+  | -- | What the browser remembers of the three above.
+    Paced !Pace
   | ReadGuide !Bool
   | SetAudible !Bool
   | SetTheme !Theme
@@ -212,7 +208,10 @@ data Message
   | Opened !Entry !Details
   | -- | Go on with the game under review, or see its end again.
     Resume
-  | Rename !MisoString
+  | -- | Name the game on the screen, or the next one.
+    Rename !MisoString
+  | -- | Whether the player is in the field for the name.
+    Write !Bool
   | -- | Whether to erase the game under review, before doing it.
     Doom !Bool
   | Erase
@@ -251,7 +250,11 @@ respond message model = case message of
   Start -> restarted case begin (setupOf chosen) of
     Left problem -> model{choice = chosen, screen = Choosing (Just problem)}
     Right game ->
-      model{choice = chosen, screen = Playing (opening chosen game)}
+      model
+        { choice = chosen
+        , nextLabel = ""
+        , screen = Playing (opening chosen game){label = named}
+        }
   Leave -> restarted model{screen = Choosing Nothing}
   Turn dial value -> playing \s -> case phase s.game of
     InMeeting _ -> s{draft = turn dial value s.draft}
@@ -261,27 +264,30 @@ respond message model = case message of
     _ -> s
   Conclude ->
     restarted $ playing \s ->
-      settle
+      settled
         s
           { game =
               decide
                 (if bargainOffered s then s.draft else pledge False s.draft)
                 s.game
           , lastDecision = Just (latestReport s.game)
+          , writing = False
           }
-  CallMeeting -> playing \s -> settle s{game = callMeeting s.game}
+  CallMeeting -> playing \s -> settled s{game = callMeeting s.game}
   Answer yes ->
     restarted $ playing \s ->
-      settle s{game = (if yes then stay else retire) s.game}
+      settled s{game = (if yes then stay else retire) s.game}
   Pledge yes -> playing \s -> case phase s.game of
     InMeeting _ -> s{draft = pledge yes s.draft}
     _ -> s
   Doubt doubting -> restarted $ playing \s -> s{doubting}
   Resign ->
-    restarted $ playing \s -> settle s{game = resign s.game, doubting = False}
-  SetSpeed speed -> restarted $ playing \s -> s{speed}
-  SetCadence cadence -> playing \s -> s{cadence}
-  HeedIncidents heedsIncidents -> playing \s -> s{heedsIncidents}
+    restarted $ playing \s -> settled s{game = resign s.game, doubting = False}
+  SetSpeed speed -> restarted model{pace = model.pace{speed}}
+  SetCadence cadence -> model{pace = model.pace{cadence}}
+  HeedIncidents heedsIncidents ->
+    model{pace = model.pace{heedsIncidents}}
+  Paced pace -> restarted model{pace}
   ReadGuide readsGuide -> restarted model{readsGuide}
   SetAudible audible -> model{audible}
   SetTheme theme -> model{theme}
@@ -294,7 +300,7 @@ respond message model = case message of
       , pointedAt = Nothing
       }
   Rewind -> restarted $ playing \s -> case s.warned of
-    Just g -> settle s{game = g, lastDecision = Nothing, pointedAt = Nothing}
+    Just g -> settled s{game = g, lastDecision = Nothing, pointedAt = Nothing}
     Nothing -> s
   ShowTab tab -> case model.screen of
     Reviewing r ->
@@ -344,9 +350,11 @@ respond message model = case message of
                 , ..
                 }
         }
-    _ -> playing \s -> s{label}
+    Choosing _ -> model{nextLabel = label}
+    Playing _ -> playing \s -> s{label}
     where
       label = MS.take 40 wanted
+  Write writing -> restarted $ playing \s -> s{writing}
   Doom doomed -> reviewing \r -> r{doomed}
   Erase -> case model.screen of
     Reviewing r ->
@@ -357,9 +365,10 @@ respond message model = case message of
     _ -> model
   Beat n
     | n == model.beat ->
-        restarted $ playing \s -> settle s{game = advance s.game}
+        restarted $ playing \s -> settled s{game = advance s.game}
     | otherwise -> model
   where
+    settled = settle model.pace
     choosing f = case model.screen of
       Choosing _ -> model{choice = f model.choice}
       _ -> model
@@ -375,8 +384,14 @@ respond message model = case message of
       Choosing _
         -- Only older games go on without demands, and with countries that never change.
         | Assigned <- model.choice.venture ->
-            model.choice{pressing = True, learning = True}
+            offered{pressing = True, learning = True}
+        | otherwise -> offered
       _ -> model.choice
+    named = case model.screen of
+      Choosing _ -> model.nextLabel
+      _ -> ""
+    -- The player cannot choose this, but may come from an older game.
+    offered = model.choice{honeymoon = True}
     restarted m = m{beat = model.beat + 1}
     opening choice game =
       Session
@@ -384,9 +399,6 @@ respond message model = case message of
         , file = Nothing
         , label = ""
         , draft = standing game
-        , speed = kept (.speed) Brisk
-        , cadence = kept (.cadence) HalfYearly
-        , heedsIncidents = kept (.heedsIncidents) True
         , lastDecision = Nothing
         , pane = Deciding
         , watched = kept (.watched) Reading
@@ -397,6 +409,7 @@ respond message model = case message of
         , pointedAt = Nothing
         , warned = Nothing
         , doubting = False
+        , writing = False
         , backstage = Nothing
         }
     -- Time stands still at first, because the player may have forgotten everything.
@@ -467,9 +480,10 @@ nextBeat model = case model.screen of
     | Underway <- phase s.game
     , not model.readsGuide
     , not s.doubting
+    , not s.writing
     , Nothing <- s.backstage ->
         Just
-          ( secondsPerYear s.speed / fromIntegral stepsPerYear
+          ( secondsPerYear model.pace.speed / fromIntegral stepsPerYear
           , Beat model.beat
           )
   _ -> Nothing
@@ -581,8 +595,8 @@ filing message model = case model.screen of
       _ -> Nothing
 
 -- | Pass a meeting that the player does not want, and prepare the next draft.
-settle :: Session -> Session
-settle s
+settle :: Pace -> Session -> Session
+settle pace s
   | unwanted =
       s{game = decide (standing s.game) s.game, draft = standing s.game}
   | otherwise = s{draft = standing s.game, warned}
@@ -596,12 +610,12 @@ settle s
     unwanted =
       isNothing (freshDemand s.game) && case phase s.game of
         InMeeting Regular -> not scheduled
-        InMeeting (Prompted _) -> not (s.heedsIncidents || scheduled)
-        InMeeting (Gripped _ _) -> not (s.heedsIncidents || scheduled)
-        InMeeting (Reformed _) -> not (s.heedsIncidents || scheduled)
+        InMeeting (Prompted _) -> not (pace.heedsIncidents || scheduled)
+        InMeeting (Gripped _ _) -> not (pace.heedsIncidents || scheduled)
+        InMeeting (Reformed _) -> not (pace.heedsIncidents || scheduled)
         _ -> False
     scheduled =
-      onCalendar && case s.cadence of
+      onCalendar && case pace.cadence of
         EveryMeeting -> True
         HalfYearly -> meetings `mod` 4 == 0
         Yearly -> meetings `mod` 8 == 0

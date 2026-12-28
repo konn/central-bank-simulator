@@ -184,6 +184,7 @@ genScenario = do
   severity <- between 0 1.5
   politicalTurnover <- between 0 5
   learning <- Gen.elem (False :| [True])
+  honeymoon <- Gen.elem (False :| [True])
   blunder <-
     Gen.choose
       (pure Nothing)

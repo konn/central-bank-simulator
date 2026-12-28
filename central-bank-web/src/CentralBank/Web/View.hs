@@ -63,17 +63,31 @@ view texts model
   | model.readsGuide = guide texts model.choice
   | otherwise = case model.screen of
       Choosing problem ->
-        choosing texts model.theme model.archive model.choice (isJust problem)
+        choosing
+          texts
+          model.theme
+          model.archive
+          model.nextLabel
+          model.choice
+          (isJust problem)
       Reviewing r -> reviewing texts r
       Playing s
         | Just hindsight <- s.backstage ->
             backstage texts model.choice s.pointedAt hindsight
-        | otherwise -> playing texts model.theme model.audible model.choice s
+        | otherwise ->
+            playing texts model.theme model.audible model.pace model.choice s
 
 -- * Before the game
 
-choosing :: Texts -> Theme -> [Entry] -> Choice -> Bool -> View context props
-choosing texts theme archive c failed =
+choosing
+  :: Texts
+  -> Theme
+  -> [Entry]
+  -> MisoString
+  -> Choice
+  -> Bool
+  -> View context props
+choosing texts theme archive title c failed =
   H.main_
     [HP.class_ "choosing"]
     $ [ H.a_
@@ -152,7 +166,9 @@ choosing texts theme archive c failed =
       <> [economics c | c.venture == FreePlay]
       <> [ H.div_
              [HP.class_ "go"]
-             ( H.button_ [HP.class_ "primary", HE.onClick Start] [text "就任する"]
+             ( naming texts c "next" title
+                 : H.small_ [] [text "空欄なら、国の名前になります。後からでも変えられます。"]
+                 : H.button_ [HP.class_ "primary", HE.onClick Start] [text "就任する"]
                  : [H.p_ [HP.role_ "alert"] [text "この国の経済は成り立ちません。別の国を選んでください。"] | failed]
              )
          ]
@@ -266,18 +282,25 @@ standingOf :: Summary -> MisoString
 standingOf x =
   duration x.years <> "・信頼" <> fixed 0 (100 * x.confidence) <> "点"
 
--- | Lets the player find the game again. The nation is suggested as the name.
-naming :: Texts -> Choice -> MisoString -> View context props
-naming texts c name =
+{- | Lets the player find the game again. The nation is suggested as the name.
+
+Miso writes the 'HP.value_' of a field back whenever it draws, even if it is the same, which
+breaks off the input of Japanese. So this gives only the first value, and the field keeps
+its own afterwards. Another game needs another field, hence the key.
+-}
+naming :: Texts -> Choice -> MisoString -> MisoString -> View context props
+naming texts c game name =
   H.label_
-    [HP.class_ "naming"]
+    [HP.class_ "naming", Miso.key_ ("name of " <> game)]
     [ text "この回の名前"
     , H.input_
         [ HP.type_ "text"
         , HP.maxlength_ "40"
         , HP.placeholder_ (nationName texts c)
-        , HP.value_ name
+        , HP.defaultValue_ name
         , HE.onInput Rename
+        , HE.onFocus (Write True)
+        , HE.onBlur (Write False)
         ]
     ]
 
@@ -316,7 +339,7 @@ reviewing texts r =
         , H.p_ [] [text (maybe "まだ任期の途中です。" (endingStory texts c.mandate) s.ending)]
         , achievements (recordOf r.details)
         , reportCard r.details.marks
-        , naming texts c s.title
+        , naming texts c r.entry.key s.title
         ]
     , H.section_
         [HP.class_ "policies"]
@@ -528,7 +551,7 @@ guide texts c =
              []
              [ H.h2_ [] [text "教科書どおりとは限りません"]
              , H.p_ [] [text "ここに書いたのは一般論です。金利の効き方も、利子を受け取るのが誰かも、国によって違います。数字が思ったとおりに動かないときは、その国の事情を疑ってください。"]
-             , H.p_ [] [text "「事務局の報告」に出る教科書の目安は、3%を基準に、インフレ率が目標の2%を1ポイント上回るごとに1.5ポイント上げ、失業率が平常の5%を1ポイント上回るごとに1ポイント下げた金利です。もとになる統計には遅れと誤差があり、借金や銀行、通貨のことは考えていません。"]
+             , H.p_ [] [text "「事務局の報告」に出る教科書の目安は、3%を基準に、インフレ率が目標の2%を1ポイント上回るごとに1.5ポイント上げ、失業率が平常の5%を1ポイント上回るごとに1ポイント下げた政策金利です。設定できる範囲を超えるときは、上限の20%か下限の−2%で示します。もとになる統計には遅れと誤差があり、借金や銀行、通貨のことは考えていません。"]
              , H.p_ [] [text "「裏側を見る」を押すと、その国の本当の性質、統計に出ない数字、別の政策をとった場合の経過が分かります。箱庭ではいつでも、シナリオでは終わった後に見られます。"]
              ]
          , H.button_ [HP.class_ "primary", HE.onClick (ReadGuide False)] [text "手引きを閉じる"]
@@ -611,8 +634,9 @@ arrow up = if up then "↑" else "↓"
 
 -- * During the game
 
-playing :: Texts -> Theme -> Bool -> Choice -> Session -> View context props
-playing texts theme audible c s =
+playing
+  :: Texts -> Theme -> Bool -> Pace -> Choice -> Session -> View context props
+playing texts theme audible pace c s =
   H.main_
     [ HP.class_ "playing"
     , HP.data_ "moment" (momentKey (moment s))
@@ -639,7 +663,7 @@ playing texts theme audible c s =
     , H.div_
         [HP.class_ "desk"]
         [ H.div_ [HP.class_ "front"] [press texts c.mandate s, panes (trades c) s]
-        , H.section_ [HP.classList_ [("panel", True), ("long", c.mandate /= CentralBankOnly)]] (panel texts c s)
+        , H.section_ [HP.classList_ [("panel", True), ("long", c.mandate /= CentralBankOnly)]] (panel texts pace c s)
         , H.section_
             [HP.class_ "board"]
             [ briefing (trades c) c.mandate s
@@ -732,8 +756,8 @@ mark = \case
         [text (if verdict == Alarming then "■" else "▲")]
     ]
 
-panel :: Texts -> Choice -> Session -> [View context props]
-panel texts c s = case phase s.game of
+panel :: Texts -> Pace -> Choice -> Session -> [View context props]
+panel texts pace c s = case phase s.game of
   InMeeting occasion ->
     ( let (title, story) =
             occasionWords
@@ -752,7 +776,7 @@ panel texts c s = case phase s.game of
                [HP.class_ "primary", HE.onClick Conclude]
                [text (if s.draft == standing s.game then "現状維持で進める" else "この内容で決定する")]
          ]
-      <> pace
+      <> timing
       <> government
       <> leaving
   Underway ->
@@ -762,7 +786,7 @@ panel texts c s = case phase s.game of
       <> demanded
       <> dials False
       <> [act (H.button_ [HE.onClick CallMeeting] [text "時間を止めて臨時会合を開く"])]
-      <> pace
+      <> timing
       <> government
       <> leaving
   Reappointed _ ->
@@ -784,7 +808,7 @@ panel texts c s = case phase s.game of
     , H.h3_ [] [text "在任中の成績"]
     , achievements (recordSince 0 (history s.game))
     , marks 0
-    , naming texts c s.label
+    , naming texts c (fromMaybe "unfiled" s.file) s.label
     , H.button_ [HP.class_ "primary", HE.onClick (Peek True)] [text "経済の裏側を見る"]
     ]
       <> [ H.button_
@@ -831,20 +855,20 @@ panel texts c s = case phase s.game of
                 ]
             ]
           else [H.button_ [HE.onClick (Doubt True)] [text "総裁を辞任する"]]
-    pace =
+    timing =
       [ H.h3_ [] [text "時間の進み方"]
       , switch
           "速さ"
-          [ (speedName v, speedDetail v, v == s.speed, SetSpeed v)
+          [ (speedName v, speedDetail v, v == pace.speed, SetSpeed v)
           | v <- [minBound .. maxBound]
           ]
       , switch
           "定例会合に出る"
-          [ (cadenceName v, "", v == s.cadence, SetCadence v)
+          [ (cadenceName v, "", v == pace.cadence, SetCadence v)
           | v <- [minBound .. maxBound]
           ]
-      , toggle s.heedsIncidents "大きな出来事が起きたら止まる" (HeedIncidents (not s.heedsIncidents))
-      , naming texts c s.label
+      , toggle pace.heedsIncidents "大きな出来事が起きたら止まる" (HeedIncidents (not pace.heedsIncidents))
+      , naming texts c (fromMaybe "unfiled" s.file) s.label
       ]
     dials open =
       [setting d | d <- dialsFor (trades c) c.mandate, not (isSpecial d)]
@@ -1187,9 +1211,11 @@ briefing trading mandate s =
           (map finding (findings now <> (if trading then foreignFindings now else [])))
       , H.p_
           [HP.class_ "advice"]
-          [ H.b_ [] [text ("教科書の目安は" <> percent 1 (guideRate now))]
+          [ H.b_ [] [text ("政策金利は、教科書の目安では" <> guided)]
           , text
-              ( "(いまは"
+              ( "("
+                  <> beyond
+                  <> "いまは"
                   <> percent 2 (standing s.game).policy.policyRate
                   <> ")。"
                   <> advice mandate (advise dials (standing s.game) now)
@@ -1236,6 +1262,13 @@ briefing trading mandate s =
   where
     now = latestReport s.game
     old = reference s
+    (guided, beyond)
+      | wanted > guideRate now = ("上限の" <> percent 0 (guideRate now), formula)
+      | wanted < guideRate now = ("下限の" <> percent 0 (guideRate now), formula)
+      | otherwise = (percent 1 wanted, "")
+      where
+        wanted = textbookRate now
+        formula = "計算では" <> percent 1 wanted <> "。"
     lending = (standing s.game).policy.emergencyLending
     dials = dialsFor trading mandate <> requestsFor mandate
     gravity = \case

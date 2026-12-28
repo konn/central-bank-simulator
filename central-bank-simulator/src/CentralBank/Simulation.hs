@@ -55,6 +55,8 @@ data Scenario = Scenario
     -- ^ What the predecessor did, other than leaving everything as it was.
   , learning :: !Bool
     -- ^ Whether experience changes the nature of the country (§5.20).
+  , honeymoon :: !Bool
+    -- ^ Whether a new government is popular at first, whatever it has inherited (§5.19).
   }
   deriving (Show, Eq, Generic)
   deriving anyclass (NFData)
@@ -85,6 +87,7 @@ baselineScenario =
     , initialConfidence = 0
     , blunder = Nothing
     , learning = False
+    , honeymoon = False
     }
 
 -- | What the player sets at each instant.

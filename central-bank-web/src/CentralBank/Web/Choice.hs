@@ -42,6 +42,9 @@ data Choice = Choice
     -- ^ Whether a government that listens to the governor also makes demands.
   , learning :: !Bool
     -- ^ Whether experience changes the nature of the country.
+  , honeymoon :: !Bool
+    -- ^ Whether a new government is popular at first. Only games from before that was so
+    -- go on without it.
   , doctrine :: !Doctrine
     -- ^ How far the country of the sandbox follows standard economics. Scenarios hide theirs.
   , regime :: !Regime
@@ -64,6 +67,7 @@ usual =
     , trading = True
     , pressing = True
     , learning = True
+    , honeymoon = True
     , doctrine = leaning 0
     , regime = Unshakeable
     , tenured = Terms
@@ -107,4 +111,5 @@ setupOf c = case c.venture of
     conditioned =
       (if c.pressing then bargaining else id)
         . (if c.learning then Countries.learning else id)
+        . (if c.honeymoon then welcoming else id)
     seed = Seed c.seedNumber

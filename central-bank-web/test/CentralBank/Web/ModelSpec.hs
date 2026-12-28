@@ -17,6 +17,7 @@ import CentralBank.Report (Report (..))
 import CentralBank.Simulation (Scenario (..))
 import CentralBank.Survey (Precision (..))
 import CentralBank.Web.Archive (Entry (..), Summary (..))
+import CentralBank.Web.Choice qualified as Choice
 import CentralBank.Web.Dial
 import CentralBank.Web.Model
 import CentralBank.Web.Tab
@@ -92,6 +93,40 @@ test_model =
               s.file @?= Just "7"
             withSession (after [Start] reviewed) \s -> s.file @?= Nothing
             assertBool "erased" (null (after [Erase] reviewed).archive)
+          _ -> assertFailure "the game should be kept"
+    , testCase "a name given before the game belongs to this game only" $ do
+        let labelled m = case m.screen of
+              Playing s -> Just s.label
+              _ -> Nothing
+            begun = after [quiet, Rename "長期政権", Start, Filed "7", Conclude] initial
+        labelled begun @?= Just "長期政権"
+        fmap (.summary.title) (filing Conclude begun) @?= Just "長期政権"
+        labelled (after [Start] begun) @?= Just ""
+        labelled (after [Leave, Start] begun) @?= Just ""
+    , testCase "time stands still while the player writes a name" $ do
+        let running = after [quiet, Start, Conclude] initial
+            writing = after [Write True, Rename "長"] running
+        assertBool "stopped" (isNothing (nextBeat writing))
+        case nextBeat running of
+          Just (_, stale) -> assertBool "stale beats are void" (after [stale] writing == writing)
+          Nothing -> assertFailure "the clock should run"
+        assertBool "runs again" (isJust (nextBeat (after [Write False] writing)))
+        -- Some phones leave the field active when a button is touched.
+        assertBool "runs after a decision" (isJust (nextBeat (after [CallMeeting, Write True, Conclude] running)))
+    , testCase "an older game is played again as it was, but a new one is not" $ do
+        let opened = after [quiet, Start, Filed "7", Conclude] initial
+            sparing m = case m.screen of
+              Playing s -> Just (setup s.game).scenario.honeymoon
+              _ -> Nothing
+        sparing opened @?= Just True
+        case filing Conclude opened of
+          Just Filing{key, summary, details = Just details} -> do
+            let conditions = summary.conditions{Choice.honeymoon = False}
+                entry = Entry{key, updated = "", summary = summary{conditions}}
+                reviewed = after [Opened entry details] initial{archive = [entry]}
+            sparing (after [Resume] reviewed) @?= Just False
+            sparing (after [Start] reviewed) @?= Just False
+            sparing (after [Start, Leave, Start] reviewed) @?= Just True
           _ -> assertFailure "the game should be kept"
     , testCase "events escalate only if the player wants them to" $ do
         let escalates choices = case (after (choices <> [Start]) initial).screen of
@@ -182,7 +217,7 @@ test_model =
         withSession started \s -> do
           let chosen = setup s.game
           (chosen.tenure, chosen.precision) @?= (Terms, Surveyed)
-          chosen.scenario @?= learning (bargaining (assign IndebtedState CentralBankWithInfluence (Seed 5)))
+          chosen.scenario @?= welcoming (learning (bargaining (assign IndebtedState CentralBankWithInfluence (Seed 5))))
         (after [ChooseVenture Assigned, ChooseAssignment ThriftyState, ChooseMandate WholeGovernment] initial).choice.assignment
           @?= IndebtedState
     , testCase "a country of the sandbox trades only if the player wants it" $ do

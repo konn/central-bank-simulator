@@ -72,13 +72,22 @@ test_briefing =
               Wait -> abs (rate - guide) <= 1 + 1e-9
               Apart -> abs (rate - guide) > 1 - 1e-9
               _ -> True
-          | inflation <- [-0.04, -0.035 .. 0.12]
+          | inflation <- [-0.04, -0.035 .. 0.12] <> [0.2, 0.4]
           , unemployment <- [0.01, 0.02 .. 0.15]
           , rate <- [-2, -1.5 .. 20]
           , let y = x{inflation, unemployment}
                 guide = 100 * guideRate y
                 advice = advise [] (atRate rate) y
           ]
+    , testCase "the guide is a rate that the player can set" $ do
+        x <- calmReport
+        let soaring = x{inflation = 0.25}
+            slump = x{inflation = 0, unemployment = 0.2}
+        assertBool "beyond" (textbookRate soaring > 0.3 && textbookRate slump < -0.1)
+        map guideRate [soaring, slump] @?= [0.2, -0.02]
+        guideRate x @?= textbookRate x
+        advise [] (atRate 10) soaring @?= Tighten
+        advise [] (atRate 20) soaring @?= Enough
     , testCase "the staff judges demands by the policy rate, and names the way out" $ do
         x <- calmReport
         let judged claim before level rate y =

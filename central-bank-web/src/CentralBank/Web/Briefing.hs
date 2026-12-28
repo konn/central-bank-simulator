@@ -15,6 +15,8 @@ module CentralBank.Web.Briefing
   , Advice (..)
   , advise
   , guideRate
+  , textbookRate
+  , attainable
   , Counsel (..)
   , Suspicion (..)
   , counsel
@@ -93,7 +95,7 @@ counsel d planned x
                 && guide <= range.highest / 100 + unnoticed
           }
   where
-    guide = guideRate x
+    guide = textbookRate x
     met = obeying d planned
     range = rangeOf PolicyRate
     gap = excess d.claim guide met
@@ -289,9 +291,20 @@ data Advice
   deriving (Show, Eq, Ord)
 
 -- | The policy rate that a textbook recommends for the published inflation and
--- unemployment. It knows nothing about debts, banks and the currency.
+-- unemployment, as far as the player can set it. It knows nothing about debts, banks and
+-- the currency.
 guideRate :: Report -> Double
-guideRate x = bookRate x.inflation x.unemployment
+guideRate = attainable . textbookRate
+
+-- | The same, even if no central bank could set it. Governments and people judge by this.
+textbookRate :: Report -> Double
+textbookRate x = bookRate x.inflation x.unemployment
+
+-- | The nearest policy rate that the player can set.
+attainable :: Double -> Double
+attainable = max (range.lowest / 100) . min (range.highest / 100)
+  where
+    range = rangeOf PolicyRate
 
 {- | The first argument is what the player can turn or ask for, and the second one the
 decisions in force. The player sees the 'guideRate' next to it, so the two must agree.

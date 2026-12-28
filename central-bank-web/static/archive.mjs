@@ -1,4 +1,4 @@
-// Keeps games in the browser's local storage. The game (CentralBank.Web.App) calls these
+// Keeps games and the pace of time in the browser's local storage. The game (CentralBank.Web.App) calls these
 // functions and knows what is in the texts; here they are only stored.
 //
 // Other pages may share the storage, so only keys with our prefix are ever touched.
@@ -8,6 +8,7 @@ const ROOT = "central-bank-simulator/";
 const SUMMARY = `${ROOT}summary/`;
 const DETAILS = `${ROOT}details/`;
 const CURRENT = `${ROOT}current`; // The game to go on with when the page is opened.
+const PACE = `${ROOT}pace`; // The same for all games, and never removed to make room for them.
 const LIMIT = 40;
 
 const attempt = (action, otherwise) => {
@@ -94,6 +95,9 @@ globalThis.centralBankArchive = {
   },
 
   remove,
+
+  pace: () => attempt(() => localStorage.getItem(PACE), null) ?? "",
+  setPace: (pace) => attempt(() => localStorage.setItem(PACE, pace)),
 
   // The player left the game on purpose, so do not open it again unasked.
   leave: () => attempt(() => localStorage.removeItem(CURRENT)),

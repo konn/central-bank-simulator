@@ -51,6 +51,7 @@ Package `central-bank-web`, the browser UI, under `src/CentralBank/Web`:
 
 - `Model`: the UI state and its pure reaction to messages. Put logic here and test it on native GHC
 - `Choice`: what the player picks before a game. A new field needs a default in `usual`, and a line in `Archive`
+- `Pace`: how fast the time runs and which meetings the player attends. The browser remembers it for all games, apart from the archive
 - `Archive`: the JSON of kept games (`docs/DESIGN.md` §8.8). Add things with a default for games that lack them; a new figure of `Report` belongs into `blank` and `columns`. Raise `format` only if old games cannot be read at all
 - `Dial`, `Statistic`: the instruments and the published figures that the UI talks about
 - `Briefing`: the staff's textbook judgement, from published statistics only
@@ -64,7 +65,7 @@ Package `central-bank-web`, the browser UI, under `src/CentralBank/Web`:
 - `View.Backstage`: spoiler mode, the only screen that may show hidden values
 - `Texts`: reads `texts/ja.yaml`, which holds the names, news and stories. Put such texts there, not into the program. `ci/scripts/build-texts.sh` checks the file and puts it into `_site/`, without a new Wasm build
 - `View.Words`, `View.Glossary`: labels of controls and figures, numbers in words, and the explanations of terms
-- `static/`: page, styles, the Wasm loader, `theme.js`, which runs before the first paint, `sound.mjs`, which turns the `data-*` attributes of `<main>` into sounds, `scroll.mjs`, which shows new screens and panes from their beginning, and `archive.mjs`, which keeps games in the local storage. `ci/scripts/assemble-web.sh` puts all of it, except the page, into a folder of `_site/` named after the contents, so that browsers never mix the cached files of two versions
+- `static/`: page, styles, the Wasm loader, `theme.js`, which runs before the first paint, `sound.mjs`, which turns the `data-*` attributes of `<main>` into sounds, `scroll.mjs`, which shows new screens and panes from their beginning, and `archive.mjs`, which keeps games and the pace in the local storage. `ci/scripts/assemble-web.sh` puts all of it, except the page, into a folder of `_site/` named after the contents, so that browsers never mix the cached files of two versions
 
 `cabal run central-bank-simulator -- assignments|difficulty|council|situations|incidents|levers|parties|governance|survival` reproduces the numbers in `docs/DESIGN.md` §6. `assignments`, `difficulty` and `council` accept names of countries, such as `difficulty Ordinary CurrencyCrisis`, so that several can run at the same time. After changing an equation or coefficient, run it and update the tables.
 

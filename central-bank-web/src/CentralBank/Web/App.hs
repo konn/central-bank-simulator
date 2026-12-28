@@ -37,8 +37,12 @@ update message = do
       -- Only the seed of the first game is random; the player sees and can change it.
       io (ChooseSeed . fromFraction . fst . next <$> newStdGen)
       io (SetTheme . themeFrom <$> asking theThemes "current" [])
+      io (Paced . decodePace <$> asking theArchive "pace" [])
       io recall
     SetTheme theme -> io_ (telling theThemes "choose" [themeKey theme])
+    SetSpeed _ -> remember new
+    SetCadence _ -> remember new
+    HeedIncidents _ -> remember new
     Start -> io (Filed <$> asking theArchive "newKey" [])
     Open key ->
       io (maybe (discard key) (pure . uncurry Opened) =<< fetch old.archive key)
@@ -49,6 +53,7 @@ update message = do
     Erase | Reviewing r <- old.screen -> io (discard r.entry.key)
     _ -> for_ (filing message new) (io_ . keep)
   where
+    remember new = io_ (telling theArchive "setPace" [encodePace new.pace])
     fromFraction x = 1 + truncate (x * 999999)
 
 -- * The archive, which static/archive.mjs keeps

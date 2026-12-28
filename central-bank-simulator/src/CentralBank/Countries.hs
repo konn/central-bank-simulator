@@ -10,6 +10,7 @@ module CentralBank.Countries
   , trading
   , bargaining
   , learning
+  , welcoming
   , following
   , predecessorYears
   )
@@ -107,6 +108,10 @@ empowered mandate x = x{authority}
 -- | Let experience change the nature of a country (§5.20).
 learning :: Scenario -> Scenario
 learning x = x{learning = True}
+
+-- | Let people spare a new government the blame for what it has inherited (§5.19).
+welcoming :: Scenario -> Scenario
+welcoming x = x{honeymoon = True}
 
 -- | Let a government that listens to the governor want something in return (§5.19).
 bargaining :: Scenario -> Scenario

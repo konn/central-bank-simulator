@@ -242,7 +242,12 @@ council names =
             [ govern
                 heeds
                 ( start
-                    (Setup (pressed (world (Seed n))) (Seed n) Endless Surveyed)
+                    ( Setup
+                        (welcoming (pressed (world (Seed n))))
+                        (Seed n)
+                        Endless
+                        Surveyed
+                    )
                 )
             | n <- [1 .. 40]
             ]

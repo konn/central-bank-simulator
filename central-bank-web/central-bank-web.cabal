@@ -66,6 +66,7 @@ library
     CentralBank.Web.Dial
     CentralBank.Web.Influence
     CentralBank.Web.Model
+    CentralBank.Web.Pace
     CentralBank.Web.Press
     CentralBank.Web.Statistic
     CentralBank.Web.Tab
@@ -127,6 +128,7 @@ test-suite central-bank-web-test
     CentralBank.Web.DialSpec
     CentralBank.Web.InfluenceSpec
     CentralBank.Web.ModelSpec
+    CentralBank.Web.PaceSpec
     CentralBank.Web.PressSpec
     CentralBank.Web.TabSpec
     CentralBank.Web.TextsSpec

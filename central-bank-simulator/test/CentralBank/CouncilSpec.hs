@@ -90,6 +90,7 @@ test_council =
         assertBool "half a year" (support (later 1) > 0.35 && support (later 1) < 0.45)
         assertBool "a year" (support (later 2) > 0.25 && support (later 2) < 0.35)
         assertBool "the next election" (support (later 4) < seasoned + 0.04)
+        assertBool "unless people never spare it" (abs (support (fst (proceed bad{elected = True, honeymoon = False} strangers)) - seasoned) < 1e-9)
         assertBool "never below" (support (later 20) >= seasoned)
     , testCase "in good times it makes no difference how new a government is" $
         approval usualTurnover strangers{grace = 1} @?= approval usualTurnover strangers
@@ -187,6 +188,7 @@ test_council =
         { tick
         , party = Builders
         , elected = False
+        , honeymoon = True
         , voting = False
         , policy = neutralPolicy
         , book = 0.03

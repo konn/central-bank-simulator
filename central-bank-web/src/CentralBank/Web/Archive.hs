@@ -331,6 +331,7 @@ choiceValue c =
     , "trading" .= c.trading
     , "pressing" .= c.pressing
     , "learning" .= c.learning
+    , "honeymoon" .= c.honeymoon
     , "doctrine"
         .= object
           [ "taxForesight" .= c.doctrine.taxForesight
@@ -445,6 +446,8 @@ choiceFrom = withObject "a choice" \o -> do
   pressing <- o .:? "pressing" .!= False
   -- And those from before experience changed the countries.
   learning <- o .:? "learning" .!= False
+  -- And those from before new governments were popular at first.
+  honeymoon <- o .:? "honeymoon" .!= False
   doctrine <- o .:? "doctrine" >>= maybe (pure usual.doctrine) doctrineFrom
   regime <- known "regime" usual.regime
   tenured <- known "tenured" usual.tenured

@@ -219,6 +219,8 @@ data Moment = Moment
   , party :: !Party
   , elected :: !Bool
     -- ^ Whether the party has just come to power.
+  , honeymoon :: !Bool
+    -- ^ Whether it is popular at first, whatever it has inherited.
   , voting :: !Bool
     -- ^ Whether there is an election within a year.
   , policy :: !PolicyInput
@@ -263,7 +265,7 @@ proceed m old = (final, verdict <> [Demanded d.claim | Just d <- [fresh]])
             { favour = -(0.3 * drifted.favour)
             , demand = Nothing
             , spurned = False
-            , grace = 1
+            , grace = if m.honeymoon then 1 else 0
             }
       | otherwise = drifted{demand = witness m <$> drifted.demand}
     (settled, verdict) = case received.demand of
