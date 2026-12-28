@@ -124,6 +124,47 @@ test_council =
         let every p = all (maybe True p . relations) course
         check "favour" (every (\r -> abs r.favour <= 1))
         check "independence" (every (\r -> r.independence >= 0 && r.independence <= 1))
+        let talk p = every (maybe True p . (.rumour))
+        check "opinions are divided" (talk (\x -> x.doubters >= 0 && x.doubters < 1))
+        check "stake" (talk (\x -> x.stake >= 0 && x.stake <= 1))
+        check "memory" (talk (\x -> abs x.obedience <= 1 && x.defiance >= 0 && x.defiance <= 1))
+        check "regard" (every ((\x -> x >= 0.6 && x <= 1) . (.regard) . rapportOf))
+    , testCase "people argue about motives only in games that have this" $ do
+        let gossips f = fmap (isJust . (.rumour)) . relations <$> begin (Setup (f (bargaining (sandbox Ordinary CentralBankWithInfluence ordinary Overthrowable))) (Seed 1) Terms Exact)
+        gossips id @?= Right (Just False)
+        gossips gossipy @?= Right (Just True)
+        -- The demand contradicts every economist, but the old rule has no talk about it.
+        let r = fst (sitting 0.6 0.01 False)
+        (r.rumour, (rapportOf r).regard) @?= (Nothing, 1)
+    , testCase "to swerve looks worse than to stay, and worse than to follow the statistics" $ do
+        let swerve = obedienceOf (talkedOf calmYear)
+            keep = obedienceOf (talkedOf calmYear{rateThen = 0.01, gapThen = -0.02})
+            follow = obedienceOf (talkedOf calmYear{bookNow = 0.01, bandNow = Band{lower = 0, upper = 0.04}})
+        assertBool (show (swerve, keep, follow)) (swerve > keep + 0.2 && swerve > follow + 0.2)
+    , testCase "whoever refuses is hardly suspected" $ do
+        let doubted year = maybe 0 (.doubters) (talkedOf year).rumour
+            refusal = calmYear{rateNow = 0.03}
+        assertBool "refusal" (doubted refusal < 0.15)
+        assertBool "obedience" (doubted calmYear > doubted refusal + 0.1)
+        assertBool "kept" ((talkedOf refusal).independence > 0.99)
+    , testCase "the same policy looks worse if prices rise afterwards, or if people are in a bad mood" $ do
+        let after y = (yearsLater y (talkedOf calmYear)).independence
+            good = after calmYear
+            bad = after calmYear{prices = 0.08}
+            sullen = after calmYear{temper = 1.5}
+        assertBool (show (good, bad, sullen)) (bad < good - 0.05 && sullen < good - 0.05)
+    , testCase "people forgive more to a governor who follows a popular government, but not much folly" $ do
+        let folly risk = (talkedOf calmYear{bookNow = 0.05, bandNow = Band{lower = 0.045, upper = 0.055}, gapThen = -0.02, turnover = risk}).independence
+            loss = 1 - folly 0.2
+            harsh = 1 - folly 0.75
+        assertBool (show (loss, harsh)) (loss < harsh && loss > 0.7 * harsh)
+    , testProperty "a doubtful reputation makes reappointment less likely, never more" $ do
+        g <- anyGame
+        trust <- gen (between 0 1)
+        [low, high] <- sortOn id <$> gen (Gen.list (Range.constant 2) (between 0 1))
+        let chance independence = renewalChance (rapportOf strangers{independence, rumour = Just unsuspected}) (latestReport g){trust, alarm = Quiet}
+        check "order" (chance low <= chance high)
+        check "spotless" (chance 1 == renewalChance unattached (latestReport g){trust, alarm = Quiet})
     , testProperty "time stops for every demand, and the council meets before the budget" $ do
         course <- anyCourse
         -- As soon as they are made, so before the player has answered.
@@ -222,8 +263,14 @@ test_council =
         , instants = 0
         , totalSetting = 0
         , totalExcess = 0
+        , rateBefore = 0.03
+        , gapBefore = 0
+        , totalRate = 0
+        , totalGap = 0
+        , totalTilt = 0
         }
-    moment tick =
+    moment = momentOf 0.02 0
+    momentOf inflation mood tick =
       Moment
         { tick
         , party = Builders
@@ -235,6 +282,9 @@ test_council =
         , band = bookBand False 0.02 0.05
         , trust = 0.6
         , risk = usualTurnover
+        , inflation
+        , unemployment = 0.05
+        , mood
         , conceded = 0
         }
     -- A whole year in which the government wants 1% instead of 3%.
@@ -248,10 +298,65 @@ test_council =
       where
         step (r, _) tick =
           proceed (moment tick){book, band, trust, policy = at rate} r
+    -- The same year in a country whose people argue about motives.
+    talkedOf y =
+      foldl'
+        (\r tick -> fst (proceed (yearly y tick) r))
+        strangers
+          { demand =
+              Just
+                (pending LowerRate 0.03 0.01)
+                  { rateBefore = y.rateThen
+                  , gapBefore = y.gapThen
+                  }
+          , rumour = Just unsuspected
+          }
+        [43 .. 90]
+    yearly y tick =
+      (momentOf y.prices y.temper tick)
+        { book = y.bookNow
+        , band = y.bandNow
+        , policy = at y.rateNow
+        , risk = y.turnover
+        }
+    -- Without any new demand.
+    yearsLater y r =
+      foldl'
+        (\x tick -> fst (proceed (yearly y tick) x{demand = Nothing}))
+        r
+        [91 .. 90 + 2 * stepsPerYear]
+    obedienceOf r = maybe 0 (.obedience) r.rumour
     at :: Double -> PolicyInput
     at rate = turnedTo rate neutralPolicy
       where
         turnedTo policyRate PolicyInput{policyRate = _, ..} = PolicyInput{..}
+
+-- | A year in which the government demands 1% instead of 3%.
+data Year = Year
+  { rateThen, gapThen :: Double
+    -- ^ The policy rate when it was demanded, and how far it was above the 'bookRate'.
+  , bookNow, rateNow :: Double
+  , bandNow :: Band
+  , turnover :: Double
+  , prices :: Double
+    -- ^ Inflation.
+  , temper :: Double
+    -- ^ How suspicious people are.
+  }
+
+-- | The governor obeys at once, for no other reason, but some economists would agree.
+calmYear :: Year
+calmYear =
+  Year
+    { rateThen = 0.03
+    , gapThen = 0
+    , bookNow = 0.03
+    , rateNow = 0.01
+    , bandNow = Band{lower = 0.01, upper = 0.05}
+    , turnover = usualTurnover
+    , prices = 0.02
+    , temper = 0
+    }
 
 -- | Changes nothing, whatever happens.
 onward :: Game -> Game

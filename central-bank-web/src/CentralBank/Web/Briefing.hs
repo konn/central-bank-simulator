@@ -48,6 +48,7 @@ import CentralBank.Council
   , bookBand
   , bookRateOf
   , excess
+  , foreseen
   , obeying
   )
 import CentralBank.Economy (stepsPerYear)
@@ -74,7 +75,12 @@ data Side = Below | Above
   deriving (Show, Eq, Ord, Enum, Bounded)
 
 -- | How obedient the governor would look by meeting a demand.
-data Suspicion = Harmless | Doubtful | Servile
+data Suspicion
+  = Harmless
+  | -- | Economists can defend it, but people will argue about the motives.
+    Divisive
+  | Doubtful
+  | Servile
   deriving (Show, Eq, Ord, Enum, Bounded)
 
 -- | What the staff thinks of a demand about the policy rate or the bonds.
@@ -90,10 +96,10 @@ data Counsel = Counsel
   }
   deriving (Show, Eq)
 
--- | Given the 'textbookRates'. Nobody minds what the central bank does about demands that
+-- | Given the 'textbookRates', and the 'bookRate' if people argue about motives. Nobody minds what the central bank does about demands that
 -- concern the banks.
-counsel :: Band -> Demand -> PolicyInput -> Maybe Counsel
-counsel guide d planned
+counsel :: Band -> Maybe Double -> Demand -> PolicyInput -> Maybe Counsel
+counsel guide talked d planned
   | d.claim `elem` [LooserBanks, StricterBanks, LeanerReserves] = Nothing
   | otherwise =
       Just
@@ -103,7 +109,7 @@ counsel guide d planned
           , suspicion
           , curable =
               d.claim `elem` [MoreBonds, FewerBonds]
-                && suspicion /= Harmless
+                && suspicion >= Doubtful
                 && guide.upper >= range.lowest / 100 - unnoticed
                 && guide.lower <= range.highest / 100 + unnoticed
           }
@@ -113,7 +119,13 @@ counsel guide d planned
     gap = excess d.claim guide met
     unnoticed = 0.0025
     suspicion
-      | gap <= unnoticed = Harmless
+      | gap <= unnoticed =
+          if maybe
+            False
+            (>= 0.4)
+            (talked >>= \book -> foreseen guide book d met)
+            then Divisive
+            else Harmless
       | gap < 0.01 = Doubtful
       | otherwise = Servile
 

@@ -383,6 +383,7 @@ counselStory claim c = case claim of
   where
     ofRate beyond = case c.suspicion of
       Harmless -> "応じても、金利は" <> compared "です。" "めです。" <> unharmed
+      Divisive -> "応じても、金利は" <> compared "です。" "めです。" <> divided
       Doubtful ->
         "応じると、金利は" <> compared "で" "くなり" <> "、少し" <> beyond <> "です。" <> blame
       Servile ->
@@ -395,6 +396,7 @@ counselStory claim c = case claim of
         <> "に当たります。金利は"
         <> case c.suspicion of
           Harmless -> compared "です。" "めです。" <> "応じても、" <> unharmed
+          Divisive -> compared "です。" "めです。" <> divided
           Doubtful -> already "気味"
           Servile -> already "すぎ"
       where
@@ -411,6 +413,10 @@ counselStory claim c = case claim of
                    else ""
                )
     unharmed = "独立性の評判は傷つきません。"
+    divided =
+      "ただ、政府寄りの動きなので、「迎合」とみるか「柔軟」とみるか、世論が割れそうです。この後に"
+        <> (if claim `elem` [LowerRate, MoreBonds] then "物価高" else "失業")
+        <> "がひどくなると、独立性の評判が下がります。"
     blame = case c.suspicion of
       Servile -> "政府の言いなりと見られ、独立性の評判が大きく下がります。"
       _ -> "独立性の評判が少し下がります。"

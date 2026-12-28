@@ -352,13 +352,15 @@ data Rapport = Rapport
     -- ^ Whether the governor has promised to do what the government demands.
   , repute :: !Double
     -- ^ How independent people think the central bank is, from 0 to 1.
+  , regard :: !Double
+    -- ^ How much of the trust in the governor counts for the reappointment, from 0 to 1.
   }
   deriving (Show, Eq, Generic)
   deriving anyclass (NFData)
 
 -- | Governor and government leave each other alone.
 unattached :: Rapport
-unattached = Rapport{credit = 0, pledged = False, repute = 1}
+unattached = Rapport{credit = 0, pledged = False, repute = 1, regard = 1}
 
 -- | How far the government has moved from its own plans towards what is asked for.
 data Shift = Shift{onSpending, onTaxes, onBankSupport :: !Double}

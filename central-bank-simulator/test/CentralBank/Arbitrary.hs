@@ -186,6 +186,7 @@ genScenario = do
   learning <- Gen.elem (False :| [True])
   honeymoon <- Gen.elem (False :| [True])
   debatable <- Gen.elem (False :| [True])
+  gossiping <- Gen.elem (False :| [True])
   blunder <-
     Gen.choose
       (pure Nothing)

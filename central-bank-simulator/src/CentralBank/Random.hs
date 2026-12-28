@@ -37,6 +37,7 @@ data Streams = Streams
   , beliefStream :: !SMGen
   , fashionStream :: !SMGen
   , tradingStream :: !SMGen
+  , moodStream :: !SMGen
   }
 
 streams :: Seed -> Streams
@@ -58,6 +59,7 @@ streams (Seed seed) = Streams{..}
     beliefStream = mkSMGen (seed `xor` 0x5a5a5a5a5a5a5a5a)
     fashionStream = mkSMGen (seed `xor` 0x6666666666666666)
     tradingStream = mkSMGen (seed `xor` 0x6969696969696969)
+    moodStream = mkSMGen (seed `xor` 0x9696969696969696)
 
 -- | A draw from the standard normal distribution (Box–Muller).
 standardNormal :: SMGen -> (Double, SMGen)

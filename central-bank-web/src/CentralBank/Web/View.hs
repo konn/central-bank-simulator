@@ -624,9 +624,10 @@ guide texts c =
           , H.p_ [] [text "「連絡会議」では、財政について政府に要望を出せます。その代わりに政府も、年に1度の予算編成の前と、政権交代の直後に、金利などについて要求してくることがあります。"]
           , H.ul_
               []
-              [ H.li_ [] [text "従う義務はありません。応じると政府への「貸し」ができ、要望が通りやすく、再任されやすくなります。断るとその逆です。総裁への信頼が厚いほど、断っても関係は悪くなりにくく、信頼が80点以上なら政府も再任を止められません。"]
+              [ H.li_ [] [text "従う義務はありません。応じると政府への「貸し」ができ、要望が通りやすく、再任されやすくなります。断るとその逆です。総裁への信頼が厚いほど、断っても関係は悪くなりにくく、信頼が80点以上で独立性も疑われていなければ、政府も再任を止められません。"]
               , H.li_ [] [text "要望をたくさん聞いてもらうと、そのぶん「借り」が増えていきます。"]
-              , H.li_ [] [text "経済の状況に逆らう要求に応じ、金利が教科書の目安の幅を外れると、「政府の言いなりだ」と見られ、独立性の評判が下がります。先を読んで動く人が多い国ほど、物価が目標に戻りにくくなります。"]
+              , H.li_ [] [text "経済の状況に逆らう要求に応じ、金利が教科書の目安の幅を外れると、「政府の言いなりだ」と見られ、独立性の評判が下がります。評判が低いと、再任されにくくなります。先を読んで動く人が多い国ほど、物価が目標に戻りにくくなります。"]
+              , H.li_ [] [text "目安の幅の中でも、政府に「迎合した」のか「柔軟に対応した」のか、世論は割れます。統計で説明できない急な動きや、政府寄りの端の金利は疑われやすく、その後に物価高や失業がひどくなると、疑いが強まります。要求がなくても、政府の望む金利に寄せ続ければ同じです。要求をはっきり断っていれば疑われにくく、支持の厚い政府に合わせたときは大目に見られます。"]
               , H.li_ [] [text "応じると約束して、代わりに要望を通してもらう取引もできます。約束を破ると、関係も評判も大きく損ない、その政権とは二度と取引できません。"]
               , H.li_ [] [text "内閣支持率が高い政府の要求ほど、重く受け取られます。国が荒れていても、誕生したばかりの政権は支持が厚く、1年ほどで実情に見合う水準へ近づきます。"]
               , H.li_ [] [text "応じたかどうかは、期限までの期間の後半の平均で判断されます。最後だけ合わせても効きません。"]
@@ -1155,7 +1156,15 @@ demandOf' texts s fresh d =
         <> maybe
           "銀行についての要求なので、応じても独立性の評判には響きません。"
           (counselStory d.claim)
-          (counsel (textbookRates (debated s) now) d s.draft.policy)
+          ( counsel
+              (textbookRates (debated s) now)
+              ( if (setup s.game).scenario.gossiping
+                  then Just (bookRate now.inflation now.unemployment)
+                  else Nothing
+              )
+              d
+              s.draft.policy
+          )
     met = compliance d (settingOf d.claim s.draft.policy)
     progress =
       H.div_
@@ -1418,9 +1427,15 @@ standingWithPublic termed g old now =
                  [H.dt_ [] [text name], H.dd_ [] [text value]]
              | (name, value, hint) <-
                  [ ("政府との貸し借り", debtOfHonour r.favour, "要求に応じると貸しが増え、要望を聞いてもらうと借りが増えます。放っておくと、少しずつ忘れられます。要望の通りやすさと再任に響きます。")
-                 , ("独立性の評判", percent 0 r.independence, "経済の状況に逆らって政府に従うと下がり、数年かけて戻ります。低いと、物価の目標が信じられにくくなります。")
+                 , ("独立性の評判", percent 0 r.independence, if isJust r.rumour then "政府に合わせたと見られると下がり、数年かけて戻ります。低いと、再任されにくくなり、物価の目標も信じられにくくなります。" else "経済の状況に逆らって政府に従うと下がり、数年かけて戻ります。低いと、物価の目標が信じられにくくなります。")
                  , ("内閣支持率", maybe "—" (percent 0) now.approval, "支持の厚い政府ほど、要求を断ったときも応じたときも、関係が大きく動きます。政権が代わった直後は期待で高く、1年ほどで、物価や雇用に見合う水準へ近づきます。")
                  ]
+                   <> [ ( "世論の見方"
+                        , opinion x
+                        , "あなたの政策を「政府への迎合」とみる人と「柔軟な対応」とみる人の割合です。要求への応じ方、いまの金利、その後の物価や失業、総裁への信頼で変わり、日々揺れます。迎合とみる人が3割を超えると、独立性の評判が下がります。"
+                        )
+                      | Just x <- [r.rumour]
+                      ]
              ]
          | Just r <- [relations g]
          ]
@@ -1441,7 +1456,19 @@ standingWithPublic termed g old now =
     sway
       | abs swayed < 0.005 = ""
       | otherwise =
-          "(うち政府との関係が" <> signed 0 (100 * swayed) <> "ポイント)"
+          ( if maybe False (isJust . (.rumour)) (relations g)
+              then "(うち政府との関係と独立性の評判が"
+              else "(うち政府との関係が"
+          )
+            <> signed 0 (100 * swayed)
+            <> "ポイント)"
+
+-- | How people read the policy of the governor.
+opinion :: Rumour -> MisoString
+opinion x
+  | x.stake < 0.1 = "話題になっていない"
+  | otherwise =
+      "迎合 " <> percent 0 x.doubters <> " / 柔軟 " <> percent 0 (1 - x.doubters)
 
 -- | What the government owes the governor, in points.
 debtOfHonour :: Double -> MisoString

@@ -29,7 +29,7 @@ Package `central-bank-simulator`, the pure core, under `src/CentralBank`:
 - `Economy.State`, `Economy.Params`, `Economy.Dynamics`: the state vector and integrator, the coefficients (including `Doctrine`, how far people follow standard economics) and calibration, and the behavioural equations
 - `Economy`: the economy as an `MSF`, and the defeat conditions
 - `Fiscal`: who decides fiscal policy. Independent governments grant relief at random and can lose elections to other parties; a consolidated government obeys the player. `PersuadableGovernment` only listens to requests, `BargainingGovernment` makes demands as well
-- `Council`: what governments demand from the governor in mode B, what they owe each other, promises, and the reputation of independence (`docs/DESIGN.md` §5.19). `Game` keeps the `Relations`; the economy only learns the reputation
+- `Council`: what governments demand from the governor in mode B, what they owe each other, promises, the reputation of independence, and the `Rumour`: how people argue whether the governor is flexible or obedient (`docs/DESIGN.md` §5.19). `Game` keeps the `Relations`; the economy only learns the reputation
 - `Habits`: how the player's years in office change the nature of the country, by up to a quarter (`docs/DESIGN.md` §5.20). `Economy.Dynamics.shaped` applies it to the coefficients
 - `Bubble`: fads, some of which grow into bubbles in quiet times and burst at an unknown moment. Unlike other incidents they depend on the player. The public must not learn which fad is the seed of a bubble (`Craze` is public, `Turn` is not)
 - `Markets`: the prices of shares and land, which mirror the economy and never affect it

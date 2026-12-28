@@ -60,6 +60,8 @@ data Scenario = Scenario
   , debatable :: !Bool
     -- ^ Whether economists differ about the right policy rate, so that the governor has some
     -- latitude before looking obedient (§5.19).
+  , gossiping :: !Bool
+    -- ^ Whether people argue about the motives of the governor within that latitude (§5.19).
   }
   deriving (Show, Eq, Generic)
   deriving anyclass (NFData)
@@ -92,6 +94,7 @@ baselineScenario =
     , learning = False
     , honeymoon = False
     , debatable = False
+    , gossiping = False
     }
 
 -- | What the player sets at each instant.

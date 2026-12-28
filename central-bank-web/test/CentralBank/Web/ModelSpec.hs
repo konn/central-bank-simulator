@@ -117,14 +117,16 @@ test_model =
         let opened = after [quiet, Start, Filed "7", Conclude] initial
             sparing m = case m.screen of
               Playing s
-                | world.honeymoon == world.debatable -> Just world.honeymoon
+                | world.honeymoon == world.debatable
+                , world.debatable == world.gossiping ->
+                    Just world.honeymoon
                 where
                   world = (setup s.game).scenario
               _ -> Nothing
         sparing opened @?= Just True
         case filing Conclude opened of
           Just Filing{key, summary, details = Just details} -> do
-            let conditions = summary.conditions{Choice.honeymoon = False, Choice.debatable = False}
+            let conditions = summary.conditions{Choice.honeymoon = False, Choice.debatable = False, Choice.gossiping = False}
                 entry = Entry{key, updated = "", summary = summary{conditions}}
                 reviewed = after [Opened entry details] initial{archive = [entry]}
             sparing (after [Resume] reviewed) @?= Just False
@@ -220,7 +222,7 @@ test_model =
         withSession started \s -> do
           let chosen = setup s.game
           (chosen.tenure, chosen.precision) @?= (Terms, Surveyed)
-          chosen.scenario @?= debating (welcoming (learning (bargaining (assign IndebtedState CentralBankWithInfluence (Seed 5)))))
+          chosen.scenario @?= gossipy (debating (welcoming (learning (bargaining (assign IndebtedState CentralBankWithInfluence (Seed 5))))))
         (after [ChooseVenture Assigned, ChooseAssignment ThriftyState, ChooseMandate WholeGovernment] initial).choice.assignment
           @?= IndebtedState
     , testCase "a country of the sandbox trades only if the player wants it" $ do

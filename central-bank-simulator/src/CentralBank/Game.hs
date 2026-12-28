@@ -76,7 +76,7 @@ import CentralBank.Economy.Dynamics
 import CentralBank.Economy.Params
 import CentralBank.Economy.State (State (..))
 import CentralBank.Fiscal
-import CentralBank.Random (Seed, Streams (..), streams)
+import CentralBank.Random (Seed, Streams (..), ornsteinUhlenbeck, streams)
 import CentralBank.Report
 import CentralBank.Simulation
 import CentralBank.Stepping (step)
@@ -164,6 +164,8 @@ data Game = Game
   , machine :: !(MSF Identity (Action, Rapport) World)
   , office :: !(MSF Identity () Errors)
     -- ^ The statistics office.
+  , moods :: !(MSF Identity () Double)
+    -- ^ How suspicious people happen to be.
   , tick :: !Int
     -- ^ Time in steps since the player took office. Negative before that.
   , phase :: !Phase
@@ -311,7 +313,7 @@ renewalChance between x
   | x.alarm == Emergency = 0
   | otherwise = earned + between.credit * earned * (1 - earned)
   where
-    earned = min 1 (x.trust / 0.8)
+    earned = min 1 (between.regard * x.trust / 0.8)
 
 {- | Open the first meeting of a new game. The years before it have passed under a
 predecessor, who may have ruined the country.
@@ -333,6 +335,7 @@ begin chosen = do
         step start (founding, unattached)
       current = snapshotOf outcome
       (errors, office) = step (measurement (streams chosen.seed)) ()
+      moods = ornsteinUhlenbeck timeStep 0.5 1 (streams chosen.seed).moodStream
       -- The predecessor passes every meeting without changes.
       idle g = case g.phase of
         InMeeting _ -> g{phase = Underway}
@@ -347,6 +350,7 @@ begin chosen = do
           { setup = chosen
           , machine
           , office
+          , moods
           , tick = -lead
           , phase = case outcome of
               Running _ -> Underway
@@ -382,7 +386,12 @@ begin chosen = do
   where
     lead = chosen.scenario.priorYears * stepsPerYear
     bargainers = case chosen.scenario.authority of
-      BargainingGovernment _ -> Just strangers
+      BargainingGovernment _ ->
+        Just
+          strangers
+            { rumour =
+                if chosen.scenario.gossiping then Just unsuspected else Nothing
+            }
       _ -> Nothing
     isOver g = case g.phase of
       Over _ -> True
@@ -441,6 +450,7 @@ advance g = case g.phase of
         , alerted = standingAlarm g.alerted (unrest now)
         , mistrusted = standingAlarm g.mistrusted now.state.doubt
         , office
+        , moods
         , observations = observed (polled now between)
         }
     -- The last sound snapshot is already on record.
@@ -456,6 +466,7 @@ advance g = case g.phase of
     (World{outcome, rulers = governing, stirs = stirring, favours}, machine) =
       step g.machine (applied, rapport g)
     (errors, office) = step g.office ()
+    (mood, moods) = step g.moods ()
     now = snapshotOf outcome
     observed support =
       NonEmpty.cons
@@ -486,6 +497,9 @@ advance g = case g.phase of
                             figures.unemployment
                       , trust = now.flow.trust
                       , risk = turnoverProbability now
+                      , inflation = figures.inflation
+                      , unemployment = figures.unemployment
+                      , mood
                       , conceded = favours
                       }
                     old

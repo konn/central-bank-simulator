@@ -410,7 +410,7 @@ respond message model = case message of
       Choosing _ -> model.nextLabel
       _ -> ""
     -- The player cannot choose these, but may come from an older game.
-    offered = model.choice{honeymoon = True, debatable = True}
+    offered = model.choice{honeymoon = True, debatable = True, gossiping = True}
     restarted m = m{beat = model.beat + 1}
     opening choice game =
       Session

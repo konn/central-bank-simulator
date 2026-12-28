@@ -12,6 +12,7 @@ module CentralBank.Countries
   , learning
   , welcoming
   , debating
+  , gossipy
   , following
   , predecessorYears
   )
@@ -117,6 +118,10 @@ welcoming x = x{honeymoon = True}
 -- | Let economists differ about the right policy rate (§5.19).
 debating :: Scenario -> Scenario
 debating x = x{debatable = True}
+
+-- | Let people argue about the motives of the governor (§5.19).
+gossipy :: Scenario -> Scenario
+gossipy x = x{gossiping = True}
 
 -- | Let a government that listens to the governor want something in return (§5.19).
 bargaining :: Scenario -> Scenario

@@ -23,7 +23,7 @@ import CentralBank.Economy.State (State (..))
 import CentralBank.Fiscal
 import CentralBank.Game
 import CentralBank.Random (Seed (..))
-import CentralBank.Report (Event (..), Report (time), happenings)
+import CentralBank.Report (Event (..), Report (..), happenings)
 import CentralBank.Scenarios
 import CentralBank.Simulation
 import CentralBank.Survey (Observation (..), Precision (..))
@@ -209,14 +209,14 @@ difficulty names =
     median xs = sort xs !! (length xs `div` 2)
 
 {- | How governors fare who follow the rule of thumb, but treat the demands of the
-government (§5.19) differently: the chance of two full terms, and how they stand after ten
-years.
+government (§5.19) differently: the chance of two full terms, how they stand after ten
+years, and how often their independence was ever in doubt.
 -}
 council :: [String] -> IO ()
 council names =
   sequence_
     [ printf
-        "%-20s %-8s lost %2d of %d; two terms %3.0f%%; favour %5.2f; independence %.2f; demands %.1f, met %3.0f%%\n"
+        "%-20s %-8s lost %2d of %d; two terms %3.0f%%; favour %5.2f; independence %.2f (%3.0f%% below 0.8); demands %.1f, met %3.0f%%\n"
         name
         habit
         (length [() | (_, _, True) <- ends])
@@ -224,6 +224,7 @@ council names =
         (100 * mean [chance | (chance, _, _) <- ends])
         (mean [r.favour | (_, r, _) <- ends])
         (mean [r.independence | (_, r, _) <- ends])
+        (100 * mean [if doubted g then 1 else 0 | g <- games])
         (mean [fromIntegral (length (asked g)) | g <- games])
         ( 100
             * fromIntegral (length (concatMap met games))
@@ -232,18 +233,21 @@ council names =
         )
     | (name, world) <- worlds
     , null names || name `elem` names
-    , (habit, pressed, heeds) <-
-        [ ("alone", id, \_ _ -> False)
-        , ("refuse", bargaining, \_ _ -> False)
-        , ("comply", bargaining, \_ _ -> True)
-        , ("choosy", bargaining, reasonable)
+    , (habit, pressed, answer) <-
+        [ ("alone", id, \_ _ a -> a)
+        , ("refuse", bargaining, \_ _ a -> a)
+        , ("comply", bargaining, heeding (\_ _ -> True))
+        , ("choosy", bargaining, heeding reasonable)
+        , ("wrongly", bargaining, heeding mistaken)
+        , ("textbook", bargaining, \g _ -> rated (guide g))
+        , ("flatter", bargaining, \g now -> heeding (\_ _ -> True) g now . flattering g)
         ]
     , let games =
             [ govern
-                heeds
+                answer
                 ( start
                     ( Setup
-                        (debating (welcoming (pressed (world (Seed n)))))
+                        (rules (pressed (world (Seed n))))
                         (Seed n)
                         Endless
                         Surveyed
@@ -272,28 +276,37 @@ council names =
            | what <- [minBound .. maxBound]
            ]
     start = either (error . show) id . begin
+    rules = gossipy . debating . welcoming
     -- The course of ten years, oldest first.
-    govern heeds = unfoldr (fmap (\g -> (g, later g))) . Just
+    govern answer = unfoldr (fmap (\g -> (g, later g))) . Just
       where
         later g
           | (latestReport g).time >= 10 - 1e-6 = Nothing
           | Over _ <- phase g = Nothing
-          | otherwise = Just (turn heeds g)
-    turn heeds g = case phase g of
-      InMeeting _ -> decide (choice heeds g) g
+          | otherwise = Just (turn answer g)
+    turn answer g = case phase g of
+      InMeeting _ -> decide (choice answer g) g
       _ -> advance g
-    choice heeds g =
+    choice answer g =
       let now = (NonEmpty.head (observations g)).snapshot
-          action = ruleOfThumb (calibrationOf g) now.time (Just now)
-       in case relations g >>= (.demand) of
-            Just d
-              | heeds now d ->
-                  Action
-                    { policy = obeying d action.policy
-                    , wishes = action.wishes
-                    , appeal = action.appeal
-                    }
-            _ -> action
+       in answer g now (ruleOfThumb (calibrationOf g) now.time (Just now))
+    with policy a = Action{policy, wishes = a.wishes, appeal = a.appeal}
+    rated rate a = with (setTo (max (-0.02) (min 0.2 rate)) a.policy) a
+      where
+        setTo policyRate PolicyInput{policyRate = _, ..} = PolicyInput{..}
+    heeding heeds g now a = case relations g >>= (.demand) of
+      Just d | heeds now d -> with (obeying d a.policy) a
+      _ -> a
+    guide g =
+      let x = latestReport g in bookRate x.inflation x.unemployment
+    -- Does what the government wants before it asks.
+    flattering g = case rulers g of
+      Just party ->
+        rated
+          (wishOf party (electionWithinYear (latestReport g).time) (guide g))
+      Nothing -> id
+    doubted games =
+      or [r.independence < 0.8 | g <- games, Just r <- [relations g]]
     calibrationOf g =
       either (error . show) id (calibrate (setup g).scenario.params)
     -- Whether it does little harm.
@@ -303,6 +316,9 @@ council names =
       HigherRate -> d.level <= book now + 0.01
       LooserBanks -> False
       _ -> True
+    -- Obeys only where it does harm.
+    mistaken now d =
+      d.claim `elem` [LowerRate, HigherRate] && not (reasonable now d)
     book now = bookRate now.flow.inflation (unemployment now)
     summary games =
       ( if fallen

@@ -4,7 +4,7 @@ import Data.List.NonEmpty (NonEmpty (..))
 import Test.Tasty (TestTree, testGroup)
 import Test.Tasty.HUnit (assertBool, assertFailure, testCase, (@?=))
 
-import CentralBank.Council (Band (..), Claim (..), Demand (..))
+import CentralBank.Council (Band (..), Claim (..), Demand (..), bookRate)
 import CentralBank.Countries
 import CentralBank.Disturbance (Incident (..), IncidentKind (..), still)
 import CentralBank.Economy (Outcome (..), Regime (..))
@@ -101,7 +101,7 @@ test_briefing =
         x <- calmReport
         let judged claim before level rate y =
               (\c -> (c.suspicion, c.curable))
-                <$> counsel (textbookRates False y) (asking claim before level) neutralPolicy{Dynamics.policyRate = rate}
+                <$> counsel (textbookRates False y) Nothing (asking claim before level) neutralPolicy{Dynamics.policyRate = rate}
             slump = x{inflation = 0.02, unemployment = 0.06}
         -- The guide is near 2%, so that a rate of 4.25% is already too tight.
         judged FewerBonds 0.25 0.2 0.0425 slump @?= Just (Servile, True)
@@ -119,12 +119,23 @@ test_briefing =
             guide = textbookRates True y
             basisPoints r = round (10000 * r) :: Int
             suspected claim before level rate =
-              (.suspicion) <$> counsel guide (asking claim before level) neutralPolicy{Dynamics.policyRate = rate}
+              (.suspicion) <$> counsel guide Nothing (asking claim before level) neutralPolicy{Dynamics.policyRate = rate}
         (basisPoints guide.lower, basisPoints guide.upper) @?= (295, 800)
         map lean [y, x, x{unemployment = 0.03}] @?= [PricesHigh, Agreed, PricesLow]
         suspected LowerRate 0.05 0.03 0.05 @?= Just Harmless
         suspected LowerRate 0.03 0.01 0.03 @?= Just Servile
         map (\rate -> advise [] guide (atRate rate) y) [1, 4, 10] @?= [Outside, Torn, Outside]
+    , testCase "the staff warns of an argument if a policy can be defended, but looks odd" $ do
+        x <- calmReport
+        let y = x{inflation = 0.047, unemployment = 0.068}
+            guide = textbookRates True y
+            book = bookRate y.inflation y.unemployment
+            suspected talked level rate =
+              (.suspicion) <$> counsel guide talked (asking LowerRate 0.05 level){rateBefore = 0.05, gapBefore = 0.05 - book} neutralPolicy{Dynamics.policyRate = rate}
+        suspected (Just book) 0.03 0.05 @?= Just Divisive
+        suspected Nothing 0.03 0.05 @?= Just Harmless
+        suspected (Just book) 0.048 0.05 @?= Just Harmless
+        suspected (Just book) 0.01 0.05 @?= Just Servile
     , testCase "without room for rate cuts, only means that are left are named" $ do
         slump <- (\x -> x{unemployment = 0.1}) <$> calmReport
         let alone = dialsFor True CentralBankOnly
@@ -227,4 +238,9 @@ asking claim before level =
     , instants = 0
     , totalSetting = 0
     , totalExcess = 0
+    , rateBefore = 0
+    , gapBefore = 0
+    , totalRate = 0
+    , totalGap = 0
+    , totalTilt = 0
     }
