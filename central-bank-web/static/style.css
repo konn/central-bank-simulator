@@ -1,5 +1,6 @@
+/* static/theme.js sets data-theme, from the player's wish or the device. */
 :root {
-  color-scheme: light dark;
+  color-scheme: light;
   --page: #f3f2ee;
   --surface: #ffffff;
   --sunken: #eceae4;
@@ -24,36 +25,34 @@
   --sans: system-ui, "Hiragino Sans", "Noto Sans JP", "Yu Gothic UI", sans-serif;
   --serif: "Hiragino Mincho ProN", "Noto Serif JP", "Yu Mincho", serif;
 }
-@media (prefers-color-scheme: dark) {
-  :root {
-    --page: #111312;
-    --surface: #191b1a;
-    --sunken: #242726;
-    --ink: #ecedeb;
-    --ink-2: #a2a6a4;
-    --hairline: #333736;
-    --grid: #2a2d2c;
-    --accent: #8fc7b9;
-    --on-accent: #10211d;
-    --accent-wash: #1e2d29;
-    --special: #b3abff;
-    --on-special: #17133a;
-    --special-wash: #242044;
-    --critical-wash: #3d1a18;
-    --s1: #338ced;
-    --s2: #e76624;
-    --s3: #00a888;
-    --s4: #d28e05;
-  }
+:root[data-theme="dark"] {
+  color-scheme: dark;
+  --page: #111312;
+  --surface: #191b1a;
+  --sunken: #242726;
+  --ink: #ecedeb;
+  --ink-2: #a2a6a4;
+  --hairline: #333736;
+  --grid: #2a2d2c;
+  --accent: #8fc7b9;
+  --on-accent: #10211d;
+  --accent-wash: #1e2d29;
+  --special: #b3abff;
+  --on-special: #17133a;
+  --special-wash: #242044;
+  --critical-wash: #3d1a18;
+  --s1: #338ced;
+  --s2: #e76624;
+  --s3: #00a888;
+  --s4: #d28e05;
 }
 
 /* The whole page takes the colour of the country's mood. */
 :root:has([data-alarm="warning"]) { --page: #f8ecd0; --hairline: #dccfae; --mood: var(--warning); }
 :root:has([data-alarm="emergency"]) { --page: #f7dcd8; --hairline: #e0bfba; --mood: var(--critical); }
-@media (prefers-color-scheme: dark) {
-  :root:has([data-alarm="warning"]) { --page: #261d08; --hairline: #453b22; }
-  :root:has([data-alarm="emergency"]) { --page: #331210; --hairline: #55302d; }
-}
+:root[data-theme="dark"]:has([data-alarm="warning"]) { --page: #261d08; --hairline: #453b22; }
+:root[data-theme="dark"]:has([data-alarm="emergency"]) { --page: #331210; --hairline: #55302d; }
+:root[data-repainting] :is(body, .front) { transition: none; }
 
 * { box-sizing: border-box; margin: 0; }
 body {
@@ -133,6 +132,8 @@ legend { font-weight: 600; margin-bottom: 0.6rem; padding: 0; }
 .card:hover { border-color: var(--ink-2); }
 .card.chosen { border-color: var(--accent); background: var(--accent-wash); }
 .card span { grid-column: 2; font-size: 0.87rem; color: var(--ink-2); }
+select.theme { font: inherit; color: var(--ink); background: var(--surface); border: 1px solid var(--hairline); border-radius: 6px; padding: 0.4rem 0.5rem; cursor: pointer; }
+select.theme:hover { border-color: var(--ink-2); }
 .toggle { display: inline-flex; gap: 0.5rem; align-items: center; cursor: pointer; }
 .economics input[type="range"] { width: 100%; accent-color: var(--accent); }
 .economics .ends { display: flex; justify-content: space-between; color: var(--ink-2); }
@@ -154,7 +155,7 @@ legend { font-weight: 600; margin-bottom: 0.6rem; padding: 0; }
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: 0.5rem 1.25rem;
+  gap: 0.5rem 0.9rem;
   padding: 0.7rem 1.25rem;
   background: var(--surface);
   border-bottom: 1px solid var(--hairline);
@@ -451,7 +452,7 @@ circle.s4 { fill: var(--s4); }
 .guide td { padding: 0.4rem 0; }
 .guide tr + tr > * { border-top: 1px solid var(--hairline); }
 .guide > .primary { justify-self: start; }
-.choosing > header button { margin-top: 0.9rem; }
+.choosing > header .choices { display: flex; flex-wrap: wrap; gap: 0.6rem 1.2rem; align-items: center; margin-top: 0.9rem; }
 
 .downfall { border-block: 3px double var(--ink); padding: 1rem 0; display: grid; gap: 0.6rem; }
 .panel .downfall h2 { font-size: 1.8rem; }
@@ -470,6 +471,7 @@ circle.s4 { fill: var(--s4); }
 @media (max-width: 62rem) {
   .playing > header { gap: 0.3rem 0.8rem; padding: 0.4rem 0.75rem; font-size: 0.87rem; }
   .playing > header button { padding: 0.2rem 0.6rem; }
+  .playing select.theme { padding: 0.2rem 0.3rem; }
   .date { min-width: 0; }
   .desk { grid-template-columns: minmax(0, 1fr); grid-template-rows: none; padding-top: 0; }
   .front, .panel, .board { grid-area: auto; }

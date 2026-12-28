@@ -46,6 +46,7 @@ module CentralBank.Web.View.Words
   , dialCaution
   , momentName
   , speedName
+  , themeName
   , speedDetail
   , cadenceName
   , statisticName
@@ -100,6 +101,7 @@ import CentralBank.Web.Statistic
 import CentralBank.Web.Tab
 import CentralBank.Web.Texts (Card (..), Texts (..), fill, plain)
 import CentralBank.Web.Texts qualified as Texts
+import CentralBank.Web.Theme (Theme (..))
 
 -- | With the given number of decimals, and never "-0.0".
 fixed :: Int -> Double -> MisoString
@@ -519,6 +521,12 @@ dialValue dial x = case dial of
   OwnerPayments -> fixed 2 x <> "%"
   PublicJobs -> fixed 0 x <> "%"
   BankSupport -> fixed 1 x <> "倍"
+
+themeName :: Theme -> MisoString
+themeName = \case
+  Automatic -> "自動"
+  Light -> "ライト"
+  Dark -> "ダーク"
 
 speedName :: Speed -> MisoString
 speedName = \case

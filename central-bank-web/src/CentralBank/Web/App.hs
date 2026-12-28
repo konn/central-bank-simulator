@@ -13,6 +13,7 @@ import Miso.String (MisoString)
 import CentralBank.Web.Archive
 import CentralBank.Web.Model
 import CentralBank.Web.Texts (Texts)
+import CentralBank.Web.Theme (themeFrom, themeKey)
 import CentralBank.Web.View (view)
 
 app :: Texts -> App Model Message
@@ -35,13 +36,15 @@ update message = do
     Mounted -> do
       -- Only the seed of the first game is random; the player sees and can change it.
       io (ChooseSeed . fromFraction . fst . next <$> newStdGen)
+      io (SetTheme . themeFrom <$> asking theThemes "current" [])
       io recall
-    Start -> io (Filed <$> asking "newKey" [])
+    SetTheme theme -> io_ (telling theThemes "choose" [themeKey theme])
+    Start -> io (Filed <$> asking theArchive "newKey" [])
     Open key ->
       io (maybe (discard key) (pure . uncurry Opened) =<< fetch old.archive key)
     Leave -> io do
       traverse_ keep (filing message old)
-      telling "leave" []
+      telling theArchive "leave" []
       Listed <$> shelf
     Erase | Reviewing r <- old.screen -> io (discard r.entry.key)
     _ -> for_ (filing message new) (io_ . keep)
@@ -54,22 +57,23 @@ update message = do
 recall :: IO Message
 recall = do
   games <- shelf
-  key <- asking "current" []
+  key <- asking theArchive "current" []
   Recalled games <$> fetch games key
 
 shelf :: IO [Entry]
 shelf = do
-  (unreadable, games) <- decodeShelf <$> asking "list" []
-  for_ unreadable \key -> telling "remove" [key]
+  (unreadable, games) <- decodeShelf <$> asking theArchive "list" []
+  for_ unreadable \key -> telling theArchive "remove" [key]
   pure games
 
 fetch :: [Entry] -> MisoString -> IO (Maybe (Entry, Details))
 fetch games key = case find ((== key) . (.key)) games of
   Nothing -> pure Nothing
-  Just entry -> fmap (entry,) . decodeDetails <$> asking "details" [key]
+  Just entry ->
+    fmap (entry,) . decodeDetails <$> asking theArchive "details" [key]
 
 discard :: MisoString -> IO Message
-discard key = telling "remove" [key] *> (Listed <$> shelf)
+discard key = telling theArchive "remove" [key] *> (Listed <$> shelf)
 
 keep :: Filing -> IO ()
 keep x = do
@@ -79,15 +83,22 @@ keep x = do
         toJSVal
         [x.key, encodeSummary x.summary, foldMap encodeDetails x.details]
       <*> ((: []) <$> toJSVal x.unfinished)
-  archive <- jsg "centralBankArchive"
+  archive <- jsg theArchive
   () <$ (archive # "write") arguments
 
-asking :: MisoString -> [MisoString] -> IO MisoString
-asking name arguments = do
-  archive <- jsg "centralBankArchive"
-  fromJSValUnchecked =<< (archive # name) arguments
+-- * Calling the scripts of the page
 
-telling :: MisoString -> [MisoString] -> IO ()
-telling name arguments = do
-  archive <- jsg "centralBankArchive"
-  () <$ (archive # name) arguments
+-- | The global objects of static/archive.mjs and static/theme.js.
+theArchive, theThemes :: MisoString
+theArchive = "centralBankArchive"
+theThemes = "centralBankTheme"
+
+asking :: MisoString -> MisoString -> [MisoString] -> IO MisoString
+asking script name arguments = do
+  object <- jsg script
+  fromJSValUnchecked =<< (object # name) arguments
+
+telling :: MisoString -> MisoString -> [MisoString] -> IO ()
+telling script name arguments = do
+  object <- jsg script
+  () <$ (object # name) arguments

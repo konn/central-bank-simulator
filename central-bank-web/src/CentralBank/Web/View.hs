@@ -50,6 +50,7 @@ import CentralBank.Web.Press
 import CentralBank.Web.Statistic
 import CentralBank.Web.Tab
 import CentralBank.Web.Texts (Texts (..))
+import CentralBank.Web.Theme (Theme, themeFrom, themeKey)
 import CentralBank.Web.View.Backstage
 import CentralBank.Web.View.Chart
 import CentralBank.Web.View.Glossary
@@ -62,17 +63,17 @@ view texts model
   | model.readsGuide = guide texts model.choice
   | otherwise = case model.screen of
       Choosing problem ->
-        choosing texts model.archive model.choice (isJust problem)
+        choosing texts model.theme model.archive model.choice (isJust problem)
       Reviewing r -> reviewing texts r
       Playing s
         | Just hindsight <- s.backstage ->
             backstage texts model.choice s.pointedAt hindsight
-        | otherwise -> playing texts model.audible model.choice s
+        | otherwise -> playing texts model.theme model.audible model.choice s
 
 -- * Before the game
 
-choosing :: Texts -> [Entry] -> Choice -> Bool -> View context props
-choosing texts archive c failed =
+choosing :: Texts -> Theme -> [Entry] -> Choice -> Bool -> View context props
+choosing texts theme archive c failed =
   H.main_
     [HP.class_ "choosing"]
     $ [ H.a_
@@ -86,7 +87,11 @@ choosing texts archive c failed =
           []
           [ H.h1_ [] [text texts.title]
           , H.p_ [] [text "金利と国債を動かして、ひとつの国の経済を預かる。何度でも試せる箱庭です。"]
-          , H.button_ [HE.onClick (ReadGuide True)] [text "はじめての方へ: 手引きを読む"]
+          , H.div_
+              [HP.class_ "choices"]
+              [ H.button_ [HE.onClick (ReadGuide True)] [text "はじめての方へ: 手引きを読む"]
+              , themes theme
+              ]
           ]
       ]
       <> [records texts archive | not (null archive)]
@@ -436,6 +441,19 @@ toggle on label message =
     , text label
     ]
 
+themes :: Theme -> View context props
+themes current =
+  H.select_
+    [ HP.class_ "theme"
+    , HP.aria_ "label" "画面の色"
+    , HE.onChange (SetTheme . themeFrom)
+    ]
+    [ H.option_
+        [HP.value_ (themeKey t), HP.selected_ (t == current)]
+        [text ("色: " <> themeName t)]
+    | t <- [minBound .. maxBound]
+    ]
+
 -- * The guide
 
 guide :: Texts -> Choice -> View context props
@@ -591,8 +609,8 @@ arrow up = if up then "↑" else "↓"
 
 -- * During the game
 
-playing :: Texts -> Bool -> Choice -> Session -> View context props
-playing texts audible c s =
+playing :: Texts -> Theme -> Bool -> Choice -> Session -> View context props
+playing texts theme audible c s =
   H.main_
     [ HP.class_ "playing"
     , HP.data_ "moment" (momentKey (moment s))
@@ -610,6 +628,7 @@ playing texts audible c s =
               [HP.class_ "mandate"]
               [text (mandateName texts c.mandate)]
           , toggle audible "音" (SetAudible (not audible))
+          , themes theme
           , H.button_ [HE.onClick (ReadGuide True)] [text "手引き"]
           , H.button_ [HE.onClick Leave] [text "国を選び直す"]
           ]

@@ -53,6 +53,7 @@ import CentralBank.Web.Archive
 import CentralBank.Web.Choice
 import CentralBank.Web.Dial
 import CentralBank.Web.Tab
+import CentralBank.Web.Theme (Theme (..))
 
 data Model = Model
   { choice :: !Choice
@@ -64,6 +65,7 @@ data Model = Model
   , readsGuide :: !Bool
     -- ^ Time stands still while the player reads the guide.
   , audible :: !Bool
+  , theme :: !Theme
   }
   deriving (Eq)
 
@@ -153,6 +155,7 @@ initial =
     , beat = 0
     , readsGuide = False
     , audible = True
+    , theme = Automatic
     }
 
 data Message
@@ -191,6 +194,7 @@ data Message
   | HeedIncidents !Bool
   | ReadGuide !Bool
   | SetAudible !Bool
+  | SetTheme !Theme
   | -- | Look behind the scenes, or stop doing so.
     Peek !Bool
   | -- | Return to the meeting in which the warning was given.
@@ -280,6 +284,7 @@ respond message model = case message of
   HeedIncidents heedsIncidents -> playing \s -> s{heedsIncidents}
   ReadGuide readsGuide -> restarted model{readsGuide}
   SetAudible audible -> model{audible}
+  SetTheme theme -> model{theme}
   Peek yes -> restarted $ playing \s ->
     s
       { backstage =
