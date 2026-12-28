@@ -10,6 +10,8 @@ module CentralBank.Web.View.Words
     -- * Time
   , date
   , duration
+  , monthsUntil
+  , timeLeft
   , meetingNumber
 
     -- * The game
@@ -138,6 +140,20 @@ duration t
   | otherwise = ms (months `div` 12) <> "年" <> ms (months `mod` 12) <> "か月"
   where
     months = ceiling (12 * t - 1e-6) :: Int
+
+{- | How many months there are from one tick to a later one, as the dates on the screen count
+them: a deadline later in the same month is no month away.
+-}
+monthsUntil :: Int -> Int -> Int
+monthsUntil now later = max 0 (month later - month now)
+  where
+    month tick = (12 * tick) `div` stepsPerYear
+
+-- | How much time is left, given the present and the deadline in ticks.
+timeLeft :: Int -> Int -> MisoString
+timeLeft now deadline = case monthsUntil now deadline of
+  0 -> "今月が期限"
+  n -> "期限まであと" <> ms n <> "か月"
 
 -- | Which of the eight regular meetings of the year it is.
 meetingNumber :: Double -> MisoString

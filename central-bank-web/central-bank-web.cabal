@@ -135,6 +135,7 @@ test-suite central-bank-web-test
     CentralBank.Web.ThemeSpec
     CentralBank.Web.TraitsSpec
     CentralBank.Web.View.AxisSpec
+    CentralBank.Web.View.WordsSpec
 
   ghc-options:
     -threaded

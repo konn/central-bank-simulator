@@ -1105,7 +1105,7 @@ demandOf' texts s fresh d =
       then
         [ H.h3_ [] [text ("要求: " <> claimName texts d.claim)]
         , H.blockquote_ [] [text ("「" <> claimStory texts d <> "」")]
-        , H.p_ [] [text ("期限は" <> deadline <> "の会議です。" <> halfway <> "からの平均で、応じたかどうかが決まります。")]
+        , H.p_ [] [text (left <> "です。応じたかどうかは、" <> halfway <> "の平均で決まります。")]
         , H.p_ [] [text warning]
         , progress
         ]
@@ -1114,7 +1114,7 @@ demandOf' texts s fresh d =
         [ H.p_
             []
             [ H.b_ [] [text ("政府の要求: " <> claimName texts d.claim)]
-            , text ("(" <> shownAs d.level <> "、期限は" <> deadline <> ")")
+            , text ("(" <> shownAs d.level <> "、" <> left <> ")")
             ]
         , progress
         ]
@@ -1122,9 +1122,10 @@ demandOf' texts s fresh d =
   where
     now = latestReport s.game
     shownAs = dialValue (dialOf d.claim) . (100 *)
-    deadline = date (yearsOf d.due)
-    halfway = date (yearsOf ((d.since + d.due) `div` 2))
-    yearsOf ticks = fromIntegral ticks / fromIntegral stepsPerYear
+    left = timeLeft (elapsed s.game) d.due
+    halfway = case monthsUntil (elapsed s.game) ((d.since + d.due) `div` 2) of
+      0 -> "これから期限まで"
+      n -> ms n <> "か月後から期限まで"
     warning =
       "事務局: "
         <> maybe
