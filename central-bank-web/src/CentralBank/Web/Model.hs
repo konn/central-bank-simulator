@@ -71,6 +71,8 @@ data Model = Model
     -- ^ Time stands still while the player reads the guide.
   , nextLabel :: !MisoString
     -- ^ The name for the next game, or nothing.
+  , delivery :: !(Maybe Delivery)
+    -- ^ What became of the file that the player has just chosen.
   , audible :: !Bool
   , theme :: !Theme
   , pace :: !Pace
@@ -147,6 +149,7 @@ initial =
     , beat = 0
     , readsGuide = False
     , nextLabel = ""
+    , delivery = Nothing
     , audible = True
     , theme = Automatic
     , pace = usualPace
@@ -201,6 +204,12 @@ data Message
   | -- | What the archive holds, and the game to go on with, when the page has been opened.
     Recalled ![Entry] !(Maybe (Entry, Details))
   | Listed ![Entry]
+  | -- | Write all games of the archive into a file.
+    Export
+  | -- | The player has chosen a file, and the browser has read it.
+    Delivered
+  | -- | The archive after taking the games of that file.
+    Unpacked !Delivery ![Entry]
   | -- | Where the new game will be kept.
     Filed !MisoString
   | -- | Fetch a game from the archive, by its key.
@@ -316,12 +325,16 @@ respond message model = case message of
       (entry, details) <- unfinished
       resumed entry details model{archive}
   Listed archive -> model{archive}
+  Export -> model
+  Delivered -> model
+  Unpacked delivery archive -> model{archive, delivery = Just delivery}
   Filed key -> playing \s -> s{file = Just key}
   Open _ -> model
   Opened entry details -> case model.screen of
     Choosing _ ->
       model
-        { screen =
+        { delivery = Nothing
+        , screen =
             Reviewing
               Review
                 { entry

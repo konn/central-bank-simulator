@@ -67,6 +67,7 @@ view texts model
           texts
           model.theme
           model.archive
+          model.delivery
           model.nextLabel
           model.choice
           (isJust problem)
@@ -83,11 +84,12 @@ choosing
   :: Texts
   -> Theme
   -> [Entry]
+  -> Maybe Delivery
   -> MisoString
   -> Choice
   -> Bool
   -> View context props
-choosing texts theme archive title c failed =
+choosing texts theme archive delivery title c failed =
   H.main_
     [HP.class_ "choosing"]
     $ [ H.a_
@@ -108,7 +110,7 @@ choosing texts theme archive title c failed =
               ]
           ]
       ]
-      <> [records texts archive | not (null archive)]
+      <> [records texts archive delivery]
       <> [ H.fieldset_
              []
              ( H.legend_ [] [text "遊び方"]
@@ -225,13 +227,14 @@ choosing texts theme archive title c failed =
            ]
 
 -- | The games that the browser keeps.
-records :: Texts -> [Entry] -> View context props
-records texts archive =
+records :: Texts -> [Entry] -> Maybe Delivery -> View context props
+records texts archive delivery =
   H.section_
     [HP.class_ "archive"]
-    ( [ H.h2_ [] [text "これまでの記録"]
-      , H.ul_ [] (map row recent)
-      ]
+    ( ( if null archive
+          then []
+          else [H.h2_ [] [text "これまでの記録"], H.ul_ [] (map row recent)]
+      )
         <> [ H.details_
                []
                [ H.summary_ [] [text ("さらに前の記録(" <> ms (length older) <> "件)")]
@@ -239,9 +242,28 @@ records texts archive =
                ]
            | not (null older)
            ]
+        <> [ H.div_
+               [HP.class_ "choices"]
+               ( [H.button_ [HE.onClick Export] [text "記録をファイルに書き出す"] | not (null archive)]
+                   -- static/archive.mjs waits for the file.
+                   <> [ H.label_
+                          [HP.class_ "file"]
+                          [ text "記録をファイルから読み込む"
+                          , H.input_ [HP.type_ "file", HP.accept_ ".json,application/json"]
+                          ]
+                      ]
+               )
+           ]
+        <> [ H.p_ [HP.role_ "status"] [text (deliveryStory x)]
+           | Just x <- [delivery]
+           ]
         <> [ H.p_
                [HP.class_ "hint"]
-               [text "記録はこのブラウザの中だけに残ります。40件を超えると、名前のないものから古い順に消えます。"]
+               [ text
+                   if null archive
+                     then "ほかのブラウザで書き出した記録があれば、ここで読み込んで続けられます。"
+                     else "記録はこのブラウザの中だけに残ります。ファイルに書き出すと、ほかのブラウザで読み込んで続けられます。40件を超えると、名前のないものから古い順に消えます。"
+               ]
            ]
     )
   where
@@ -256,6 +278,23 @@ records texts archive =
             , H.small_ [] [text (circumstances texts x)]
             ]
         ]
+
+deliveryStory :: Delivery -> MisoString
+deliveryStory = \case
+  Unfamiliar -> "このゲームの記録のファイルではないようです。"
+  Familiar (Receipt 0 0 0 0 0) -> "このファイルに記録は入っていませんでした。"
+  Familiar Receipt{..} ->
+    mconcat
+      [ ms n <> "件" <> story
+      | (n, story) <-
+          [ (added, "を読み込みました。")
+          , (replaced, "を、ファイルにある新しい内容に更新しました。")
+          , (untouched, "は、ここにある記録と同じか古いので、そのままです。")
+          , (refused, "は、空きがないので読み込めませんでした。いらない記録を消してから、もう一度お試しください。")
+          , (unreadable, "は、この版では読めませんでした。")
+          ]
+      , n > 0
+      ]
 
 entryName :: Texts -> Entry -> MisoString
 entryName texts x

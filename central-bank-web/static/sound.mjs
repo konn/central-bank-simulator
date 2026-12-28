@@ -6,8 +6,8 @@
 //   data-sound:  on | off
 // This module only listens to them, so the game itself knows nothing about audio.
 //
-// If a device stays silent, open the page with #sound at the end of its address:
-// the page then tells what the device says about the sound.
+// If a device stays silent, put #sound at the end of the address: the page then tells
+// what the device says about the sound. The page need not be loaded again.
 
 const LEVELS = ["quiet", "warning", "emergency"];
 let context = null;
@@ -140,7 +140,9 @@ setInterval(() => {
   }
 }, 900);
 
-if (location.hash === "#sound") {
+function explain() {
+  if (location.hash !== "#sound") return;
+  removeEventListener("hashchange", explain);
   const line = document.createElement("p");
   line.style = "position: fixed; inset: auto 0 5rem; margin: 0; padding: 0.5rem; background: #000; color: #fff; z-index: 99";
   document.body.append(line);
@@ -152,6 +154,10 @@ if (location.hash === "#sound") {
       `session ${navigator.audioSession?.type ?? "unknown"}/${navigator.audioSession?.state ?? "-"}`,
       `switch ${read()?.sound ?? "-"}`,
       `error ${problem}`,
+      `renew ${stale}`,
+      `version ${new URL(import.meta.url).pathname.split("/").at(-2)}`,
     ].join(" | ");
   }, 500);
 }
+addEventListener("hashchange", explain);
+explain();

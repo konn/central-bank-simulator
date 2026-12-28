@@ -4,7 +4,7 @@ import Data.List.NonEmpty (NonEmpty (..))
 import Data.List.NonEmpty qualified as NonEmpty
 import Data.Maybe (isJust, isNothing)
 import Data.Text qualified as T
-import Miso.JSON (encodePure)
+import Miso.JSON (Value, encodePure, object, (.=))
 import Miso.String (MisoString, fromMisoString, ms)
 import Test.Falsify (Property, assert, gen)
 import Test.Falsify.Generator qualified as Gen
@@ -88,6 +88,25 @@ test_archive =
         decodeShelf "" @?= ([], [])
         map (isNothing . decodeDetails) ["", "{}", "[]", T.take 500 `within` encodeDetails details]
           @?= replicate 4 True
+    , testCase "a file gives back its games, and counts those that cannot be read" $ do
+        let good = encodeSummary summary
+            whole = encodeDetails details
+            game :: MisoString -> MisoString -> MisoString -> Value
+            game key s d =
+              object ["key" .= key, "updated" .= (1.7e12 :: Double), "summary" .= s, "details" .= d]
+            fileOf origin contents =
+              encodePure (object ["game" .= (origin :: MisoString), "format" .= (1 :: Int), "games" .= contents])
+            games =
+              [ game "12" good whole
+              , game "13" (renamed "Ordinary" "Atlantis" good) whole
+              , game "14" good "{}"
+              , game "current" good whole
+              , object []
+              ]
+        unpack (fileOf "central-bank-simulator" games)
+          @?= Just (4, [Parcel{key = "12", updated = 1.7e12, summary = good, details = whole}])
+        unpack (fileOf "another-game" games) @?= Nothing
+        map unpack ["", "[]", "{}", "not JSON"] @?= replicate 4 Nothing
     , testCase "forty years fit into a hundred kilobytes" $ do
         g <- playedFor (40 * 48) usual{surveying = minBound, tenured = Endless, fluctuating = False}
         let size = T.length (fromMisoString (encodeDetails (detailsOf g)))

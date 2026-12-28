@@ -525,6 +525,11 @@ circle.s4 { fill: var(--s4); }
 .archive li button { width: 100%; display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 0.1rem 1rem; text-align: left; }
 .archive li b { overflow-wrap: anywhere; }
 .archive li small { grid-column: 1 / -1; color: var(--ink-2); }
+.archive .choices { display: flex; flex-wrap: wrap; gap: 0.6rem; font-size: 0.88rem; }
+.file { cursor: pointer; padding: 0.45rem 0.9rem; background: var(--surface); border: 1px solid var(--hairline); border-radius: 6px; }
+.file:hover { border-color: var(--ink-2); }
+.file:focus-within { outline: 2px solid var(--accent); outline-offset: 2px; }
+.file input { position: absolute; width: 1px; height: 1px; opacity: 0; }
 .naming { display: grid; gap: 0.25rem; font-size: 0.85rem; color: var(--ink-2); }
 .naming input {
   font: inherit;

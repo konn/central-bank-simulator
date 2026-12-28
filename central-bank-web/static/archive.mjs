@@ -65,6 +65,29 @@ function store(name, text, key) {
   }
 }
 
+// Files carry games to other browsers. The texts stay as they are in the storage.
+let delivered = "";
+
+function save(text) {
+  const link = document.createElement("a");
+  const day = new Date();
+  const two = (n) => String(n).padStart(2, "0");
+  link.download = `central-bank-simulator-${day.getFullYear()}-${two(day.getMonth() + 1)}-${two(day.getDate())}.json`;
+  link.href = URL.createObjectURL(new Blob([text], { type: "application/json" }));
+  document.body.append(link);
+  link.click();
+  link.remove();
+  setTimeout(() => URL.revokeObjectURL(link.href), 60000);
+}
+
+// The game cannot wait for a file, so it is told when the text is there.
+addEventListener("change", async ({ target }) => {
+  if (!(target instanceof HTMLInputElement) || target.type !== "file" || !target.files.length) return;
+  delivered = await target.files[0].text().catch(() => "");
+  target.value = ""; // So that the same file can be chosen again.
+  dispatchEvent(new Event("central-bank-file"));
+});
+
 globalThis.centralBankArchive = {
   newKey: () => String(Date.now()),
 
@@ -95,6 +118,47 @@ globalThis.centralBankArchive = {
   },
 
   remove,
+
+  export: () =>
+    attempt(() => {
+      const games = shelf()
+        .map(({ key, updated, content }) => ({
+          key,
+          updated,
+          summary: content,
+          details: localStorage.getItem(DETAILS + key),
+        }))
+        .filter((game) => game.details);
+      save(JSON.stringify({ game: "central-bank-simulator", format: 1, games }));
+    }),
+
+  delivered: () => delivered,
+
+  // Puts a game from a file here. Unlike write, this never makes room by removing others.
+  // Answers added, replaced, untouched or refused.
+  take(key, updated, summary, details) {
+    const when = Math.min(Number(updated), Date.now());
+    try {
+      const names = [DETAILS + key, SUMMARY + key];
+      const before = names.map((name) => localStorage.getItem(name));
+      const here = attempt(() => JSON.parse(before[1])?.updated, null) ?? null;
+      if (here !== null && here >= when) return "untouched";
+      if (here === null && shelf().length >= LIMIT) return "refused";
+      try {
+        localStorage.setItem(names[0], details);
+        localStorage.setItem(names[1], JSON.stringify({ updated: when, content: summary }));
+      } catch {
+        names.forEach((name, i) =>
+          before[i] === null ? localStorage.removeItem(name) : localStorage.setItem(name, before[i]),
+        );
+        return "refused";
+      }
+      if (localStorage.getItem(CURRENT) === key) localStorage.removeItem(CURRENT);
+      return here === null ? "added" : "replaced";
+    } catch {
+      return "refused";
+    }
+  },
 
   pace: () => attempt(() => localStorage.getItem(PACE), null) ?? "",
   setPace: (pace) => attempt(() => localStorage.setItem(PACE, pace)),

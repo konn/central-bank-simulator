@@ -4,11 +4,21 @@ module CentralBank.Web.App (app) where
 import Control.Concurrent (threadDelay)
 import Data.Foldable (for_, traverse_)
 import Data.List (find)
-import Miso (App, Component (mount, mountPoint), Effect, component, io, io_)
+import Data.Traversable (for)
+import Miso
+  ( App
+  , Component (mount, mountPoint, subs)
+  , Effect
+  , component
+  , emptyDecoder
+  , io
+  , io_
+  )
 import Miso.DSL (fromJSValUnchecked, jsg, toJSVal, (#))
 import Miso.Random (newStdGen, next)
 import Miso.State (get, put)
-import Miso.String (MisoString)
+import Miso.String (MisoString, ms)
+import Miso.Subscription.Window (windowSub)
 
 import CentralBank.Web.Archive
 import CentralBank.Web.Model
@@ -21,6 +31,7 @@ app texts =
   (component initial update (view texts))
     { mount = Just Mounted
     , mountPoint = Just "game"
+    , subs = [windowSub "central-bank-file" emptyDecoder (const Delivered)]
     }
 
 update :: Message -> Effect context props Model Message
@@ -50,6 +61,8 @@ update message = do
       traverse_ keep (filing message old)
       telling theArchive "leave" []
       Listed <$> shelf
+    Export -> io_ (telling theArchive "export" [])
+    Delivered -> io (uncurry Unpacked <$> receive)
     Erase | Reviewing r <- old.screen -> io (discard r.entry.key)
     _ -> for_ (filing message new) (io_ . keep)
   where
@@ -76,6 +89,17 @@ fetch games key = case find ((== key) . (.key)) games of
   Nothing -> pure Nothing
   Just entry ->
     fmap (entry,) . decodeDetails <$> asking theArchive "details" [key]
+
+-- | Puts the games of a file that the player has chosen into the archive.
+receive :: IO (Delivery, [Entry])
+receive = do
+  contents <- unpack <$> asking theArchive "delivered" []
+  delivery <- case contents of
+    Nothing -> pure Unfamiliar
+    Just (unreadable, parcels) ->
+      Familiar . receiptFor unreadable <$> for parcels \p ->
+        asking theArchive "take" [p.key, ms p.updated, p.summary, p.details]
+  (delivery,) <$> shelf
 
 discard :: MisoString -> IO Message
 discard key = telling theArchive "remove" [key] *> (Listed <$> shelf)

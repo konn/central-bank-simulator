@@ -23,6 +23,13 @@ module CentralBank.Web.Archive
   , decodeSummary
   , decodeDetails
   , decodeShelf
+
+    -- * Files
+  , Parcel (..)
+  , unpack
+  , Delivery (..)
+  , Receipt (..)
+  , receiptFor
   )
 where
 
@@ -33,6 +40,7 @@ import Data.List.NonEmpty qualified as NonEmpty
 import Data.Maybe (catMaybes, fromMaybe)
 import Miso.JSON
 import Miso.String (MisoString, fromMisoString, ms)
+import Miso.String qualified as MS
 
 import CentralBank.Assessment (Mark (..), assess)
 import CentralBank.Economy (Collapse (..), stepsPerYear)
@@ -431,6 +439,79 @@ decodeShelf input =
     sorted (key, updated, content) = case decodeSummary content of
       Just summary -> Right Entry{key, updated, summary}
       Nothing -> Left key
+
+-- * Files
+
+-- | A game from a file that static/archive.mjs wrote, perhaps in another browser.
+data Parcel = Parcel
+  { key :: !MisoString
+  , updated :: !Double
+    -- ^ In milliseconds, as browsers count the time.
+  , summary :: !MisoString
+    -- ^ As in the archive, but known to be readable, and so are the details.
+  , details :: !MisoString
+  }
+  deriving (Show, Eq)
+
+{- | The games in a file, and how many more there are that this version cannot read.
+'Nothing' if the file is not from this game.
+-}
+unpack :: MisoString -> Maybe (Int, [Parcel])
+unpack input = do
+  games <- flip reading input $ withObject "a file" \o -> do
+    origin <- o .: "game"
+    if origin == ("central-bank-simulator" :: MisoString)
+      then o .: "games"
+      else fail' "a file of something else"
+  let (unreadable, parcels) = partitionEithers (map opened games)
+  pure (length unreadable, parcels)
+  where
+    opened x = maybe (Left ()) Right do
+      p <- either (const Nothing) Just (parseEither parcel x)
+      _ <- decodeSummary p.summary
+      _ <- decodeDetails p.details
+      pure p
+    parcel = withObject "a game" \o -> do
+      key <- o .: "key"
+      updated <- o .: "updated"
+      summary <- o .: "summary"
+      details <- o .: "details"
+      if not (MS.null key) && MS.all (`elem` ['0' .. '9']) key
+        then pure Parcel{..}
+        else fail' "not a key"
+
+-- | A file that the player has chosen.
+data Delivery
+  = -- | The file is not from this game.
+    Unfamiliar
+  | Familiar !Receipt
+  deriving (Show, Eq)
+
+-- | What became of the games in a file, counted.
+data Receipt = Receipt
+  { added :: !Int
+  , replaced :: !Int
+    -- ^ The game was already here, but had been played further in the file.
+  , untouched :: !Int
+    -- ^ The one that was already here is the same or newer.
+  , refused :: !Int
+    -- ^ There was no room.
+  , unreadable :: !Int
+  }
+  deriving (Show, Eq)
+
+-- | Counts the answers of static/archive.mjs to each of the games that could be read.
+receiptFor :: Int -> [MisoString] -> Receipt
+receiptFor unreadable answers =
+  Receipt
+    { added = count "added"
+    , replaced = count "replaced"
+    , untouched = count "untouched"
+    , refused = count "refused"
+    , unreadable
+    }
+  where
+    count answer = length (filter (== answer) answers)
 
 choiceFrom :: Value -> Parser Choice
 choiceFrom = withObject "a choice" \o -> do
