@@ -55,10 +55,30 @@ test_briefing =
     , testCase "the advice weighs prices against jobs" $ do
         x <- calmReport
         advise [] (atRate 3) x{inflation = 0.04} @?= Tighten
-        advise [] (atRate 8) x{inflation = 0.04} @?= Wait
+        advise [] (atRate 8) x{inflation = 0.04} @?= Enough
+        advise [] (atRate 8) x @?= Apart
+        advise [] (atRate 0) x{inflation = 0.01} @?= Enough
         advise [] (atRate 3) x{inflation = 0.04, firmDebt = 1.6} @?= TightenGently
         advise [] (atRate 3) x{unemployment = 0.1} @?= Ease
         advise [] (atRate 3) x{inflation = 0.04, unemployment = 0.1} @?= Torn
+    , testCase "the advice never contradicts the guide that is shown next to it" $ do
+        x <- calmReport
+        sequence_
+          [ assertBool (show (inflation, unemployment, rate, advice)) $ case advice of
+              Tighten -> rate < guide
+              TightenGently -> rate < guide
+              Ease -> rate > guide
+              EaseOtherwise _ -> rate >= guide - 0.25
+              Wait -> abs (rate - guide) <= 1 + 1e-9
+              Apart -> abs (rate - guide) > 1 - 1e-9
+              _ -> True
+          | inflation <- [-0.04, -0.035 .. 0.12]
+          , unemployment <- [0.01, 0.02 .. 0.15]
+          , rate <- [-2, -1.5 .. 20]
+          , let y = x{inflation, unemployment}
+                guide = 100 * guideRate y
+                advice = advise [] (atRate rate) y
+          ]
     , testCase "the staff judges demands by the policy rate, and names the way out" $ do
         x <- calmReport
         let judged claim before level rate y =

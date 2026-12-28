@@ -528,6 +528,7 @@ guide texts c =
              []
              [ H.h2_ [] [text "教科書どおりとは限りません"]
              , H.p_ [] [text "ここに書いたのは一般論です。金利の効き方も、利子を受け取るのが誰かも、国によって違います。数字が思ったとおりに動かないときは、その国の事情を疑ってください。"]
+             , H.p_ [] [text "「事務局の報告」に出る教科書の目安は、3%を基準に、インフレ率が目標の2%を1ポイント上回るごとに1.5ポイント上げ、失業率が平常の5%を1ポイント上回るごとに1ポイント下げた金利です。もとになる統計には遅れと誤差があり、借金や銀行、通貨のことは考えていません。"]
              , H.p_ [] [text "「裏側を見る」を押すと、その国の本当の性質、統計に出ない数字、別の政策をとった場合の経過が分かります。箱庭ではいつでも、シナリオでは終わった後に見られます。"]
              ]
          , H.button_ [HP.class_ "primary", HE.onClick (ReadGuide False)] [text "手引きを閉じる"]
@@ -1183,7 +1184,24 @@ briefing trading mandate s =
       , H.div_
           [HP.classList_ [("findings", True), ("trading", trading)]]
           (map finding (findings now <> (if trading then foreignFindings now else [])))
-      , H.p_ [HP.class_ "advice"] [text (advice mandate (advise dials (standing s.game) now))]
+      , H.p_
+          [HP.class_ "advice"]
+          [ H.b_ [] [text ("教科書の目安は" <> percent 1 (guideRate now))]
+          , text
+              ( "(いまは"
+                  <> percent 2 (standing s.game).policy.policyRate
+                  <> ")。"
+                  <> advice mandate (advise dials (standing s.game) now)
+              )
+          , H.small_
+              []
+              [ text
+                  ( "目安は物価と失業だけから決まり、借金や"
+                      <> (if trading then "銀行、通貨" else "銀行")
+                      <> "のことは考えていません。"
+                  )
+              ]
+          ]
       ]
       <> [ H.p_
              [HP.classList_ [("urgent", strain == Severe)]]

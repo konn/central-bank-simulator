@@ -361,56 +361,53 @@ counselStory :: Claim -> Counsel -> MisoString
 counselStory claim c = case claim of
   LowerRate -> ofRate "下げすぎ"
   HigherRate -> ofRate "上げすぎ"
-  MoreBonds -> ofBonds "増やす" "緩和" "低" "上げて"
-  FewerBonds -> ofBonds "減らす" "引き締め" "高" "下げて"
+  MoreBonds -> ofBonds "増やす" "緩和" "上げて"
+  FewerBonds -> ofBonds "減らす" "引き締め" "下げて"
   _ -> ""
   where
-    ofRate beyond =
-      "応じると、政策金利は"
-        <> rate
-        <> "になります。いまの物価と失業から見た目安は"
-        <> guide
-        <> case c.suspicion of
-          Harmless -> "なので、" <> beyond <> "にはならず、独立性の評判は傷つきません。"
-          Doubtful -> "なので、少し" <> beyond <> "です。" <> blame
-          Servile -> "なので、" <> beyond <> "です。" <> blame
-    ofBonds trade direction side remedy =
+    ofRate beyond = case c.suspicion of
+      Harmless -> "応じても、金利は" <> compared "です。" "めです。" <> unharmed
+      Doubtful ->
+        "応じると、金利は" <> compared "で" "くなり" <> "、少し" <> beyond <> "です。" <> blame
+      Servile ->
+        "応じると、金利は" <> compared "で" "くなり" <> "、" <> beyond <> "です。" <> blame
+    ofBonds trade direction remedy =
       "国債を"
         <> trade
         <> "のは、金融の"
         <> direction
-        <> "に当たります。いまの物価と失業から見た金利の目安は"
-        <> guide
+        <> "に当たります。金利は"
         <> case c.suspicion of
-          Harmless ->
-            "で、政策金利"
-              <> rate
-              <> "は"
-              <> side
-              <> "すぎません。応じても、独立性の評判は傷つきません。"
+          Harmless -> compared "です。" "めです。" <> "応じても、" <> unharmed
           Doubtful -> already "気味"
           Servile -> already "すぎ"
       where
         already degree =
-          "で、政策金利"
-            <> rate
-            <> "はすでに"
+          "すでに"
+            <> compared "で" "く"
+            <> "、"
             <> direction
             <> degree
-            <> "です。このまま"
+            <> "です。応じると、"
             <> blame
             <> ( if c.curable
-                   then
-                     "金利を目安の近くまで"
-                       <> remedy
-                       <> "おけば、応じても評判は傷つきません。"
+                   then "金利を目安の近くまで" <> remedy <> "おけば、評判は傷つきません。"
                    else ""
                )
+    unharmed = "独立性の評判は傷つきません。"
     blame = case c.suspicion of
-      Servile -> "応じると、政府の言いなりと見られ、独立性の評判が大きく下がります。"
-      _ -> "応じると、独立性の評判が少し下がります。"
-    rate = percent 2 c.resulting
-    guide = percent 1 c.guide
+      Servile -> "政府の言いなりと見られ、独立性の評判が大きく下がります。"
+      _ -> "独立性の評判が少し下がります。"
+    gap = 100 * (c.resulting - c.guide)
+    -- The guide itself is in the report of the staff.
+    compared ifEqual ifApart
+      | abs gap <= 0.25 = "教科書の目安とほぼ同じ" <> ifEqual
+      | otherwise =
+          "教科書の目安より"
+            <> fixed 1 (abs gap)
+            <> "ポイント"
+            <> (if gap > 0 then "高" else "低")
+            <> ifApart
 
 -- | What the staff makes of a habit that has become stronger, or weaker.
 habitStory :: Habit -> Bool -> MisoString
@@ -869,15 +866,17 @@ debtStory mandate x =
 
 advice :: Mandate -> Advice -> MisoString
 advice mandate = \case
-  Tighten -> "教科書どおりなら、利上げを考える場面です。"
-  TightenGently -> "教科書どおりなら利上げを考える場面ですが、借金の多い企業や銀行が耐えられるかに注意が必要です。"
-  Ease -> "教科書どおりなら、利下げを考える場面です。"
+  Tighten -> "利上げを考える場面です。"
+  TightenGently -> "利上げを考える場面ですが、借金の多い企業や銀行が耐えられるかに注意が必要です。"
+  Ease -> "利下げを考える場面です。"
   EaseOtherwise [] -> "景気を支えたい場面ですが、使える手はほとんど残っていません。これまでの緩和が効いてくるのを待つことになります。"
   EaseOtherwise means ->
     "景気を支えたい場面ですが、ふつうの利下げの余地はほとんどありません。残っている手は、"
       <> mconcat (intersperse "、" (map remedy means))
       <> "です。"
-  Wait -> "教科書どおりなら、いま大きく動かす必要はなさそうです。"
+  Wait -> "いま大きく動かす必要はなさそうです。"
+  Enough -> "金利はもう目安に届いているので、効いてくるのを待つ場面です。"
+  Apart -> "目安からは離れていますが、物価と失業を合わせて見ると過熱も不況も目立たないので、急いで動かす必要はなさそうです。"
   Torn -> "物価高と失業が重なっています。利上げは失業を、利下げは物価高を悪化させかねず、どちらを優先するかはあなた次第です。"
   where
     remedy = \case

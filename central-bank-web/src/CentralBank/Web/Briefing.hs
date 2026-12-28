@@ -14,6 +14,7 @@ module CentralBank.Web.Briefing
   , heavyDebts
   , Advice (..)
   , advise
+  , guideRate
   , Counsel (..)
   , Suspicion (..)
   , counsel
@@ -92,7 +93,7 @@ counsel d planned x
                 && guide <= range.highest / 100 + unnoticed
           }
   where
-    guide = bookRate x.inflation x.unemployment
+    guide = guideRate x
     met = obeying d planned
     range = rangeOf PolicyRate
     gap = excess d.claim guide met
@@ -279,30 +280,39 @@ data Advice
     -- strongest first.
     EaseOtherwise ![Dial]
   | Wait
+  | -- | The policy rate has already reached what the guide asks for.
+    Enough
+  | -- | The policy rate is far from the guide, but nothing is wrong.
+    Apart
   | -- | Prices call for higher rates, and jobs for lower ones.
     Torn
   deriving (Show, Eq, Ord)
 
+-- | The policy rate that a textbook recommends for the published inflation and
+-- unemployment. It knows nothing about debts, banks and the currency.
+guideRate :: Report -> Double
+guideRate x = bookRate x.inflation x.unemployment
+
 {- | The first argument is what the player can turn or ask for, and the second one the
-decisions in force.
+decisions in force. The player sees the 'guideRate' next to it, so the two must agree.
 -}
 advise :: [Dial] -> Action -> Report -> Advice
 advise dials action x
   | heat >= 1 && slack >= 1.5 = Torn
-  -- The rate is already where a textbook wants it, or beyond.
-  | pressure > 0.75 && distance > 1 = Wait
-  | pressure > 0.75 = if fragile then TightenGently else Tighten
-  | pressure < -0.75 =
-      if reading PolicyRate action <= 0.25
-        then EaseOtherwise remedies
-        else if distance < -1 then Wait else Ease
+  | pressure > 0.75 && distance < -near =
+      if fragile then TightenGently else Tighten
+  | pressure < -0.75 && distance >= -near && reading PolicyRate action <= 0.25 =
+      EaseOtherwise remedies
+  | pressure < -0.75 && distance > near = Ease
+  | abs pressure > 0.75 = Enough
+  | abs distance > 1 = Apart
   | otherwise = Wait
   where
     heat = measure Inflation x - 2
     slack = measure Unemployment x - 5
     pressure = heat - 0.5 * slack
-    distance =
-      reading PolicyRate action - 100 * bookRate x.inflation x.unemployment
+    near = 0.25
+    distance = reading PolicyRate action - 100 * guideRate x
     remedies =
       filter
         (\dial -> dial `elem` dials && useful dial)
