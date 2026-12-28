@@ -28,7 +28,7 @@ test_traits =
           let stories = [fromMisoString s | Just s <- map (.contrast) (traitsOf unshaped world)] :: [String]
           assertBool "some difference" (not (null stories))
           for_ stories \story ->
-            assertBool story ("ふつうの国" `isInfixOf` story || "ほとんどゼロ" `isInfixOf` story)
+            assertBool story ("基準の国" `isInfixOf` story || "MMTの考え" `isInfixOf` story || "ほとんどゼロ" `isInfixOf` story)
     , testCase "more and less of a trait are told differently" $ do
         let world factor =
               conventional

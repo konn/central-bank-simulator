@@ -57,7 +57,7 @@ Package `central-bank-web`, the browser UI, under `src/CentralBank/Web`:
 - `Briefing`: the staff's textbook judgement, from published statistics only
 - `Press`: what is on the front page: fresh news, a crisis that goes on, or a light story
 - `Tab`: how the charts and the detailed figures are divided, and which tabs hide something alarming
-- `Traits`: the hidden nature of a country, told by how it differs from the ordinary one. Only `View.Backstage` may show it. Its figures come from the equations, so update it after changing one
+- `Traits`: the hidden nature of a country, told by how it differs from the standard one (the baseline with an MMT-like `Doctrine`, called 基準の国, never ふつうの国). Only `View.Backstage` may show it. Its figures come from the equations, so update it after changing one
 - `Influence`: what each instrument generally does in an ordinary country that trades, for the guide. The tests compare it with the simulation, so update it after changing an equation
 - `Theme`: light or dark colours. `static/theme.js` applies and remembers them; `style.css` must look at the `data-theme` of `<html>`, never at `prefers-color-scheme`
 - `App`: the Miso component, with the clock, the archive and the theme as its only effects

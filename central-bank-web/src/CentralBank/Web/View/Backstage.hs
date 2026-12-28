@@ -369,12 +369,13 @@ nature habits world =
   H.section_
     []
     $ [ H.h2_ [] [text "この国の本当の性質"]
-      , H.p_ [] [text (if null special then "「ふつうの国」と変わるところはありません。" else "「ふつうの国」と違うところです。")]
+      , H.p_ [] [text (if null special then "「基準の国」と変わるところはありません。" else "「基準の国」と違うところです。")]
+      , H.p_ [HP.class_ "hint"] [text "「基準の国」は、このゲームのすべての国のもとになっているモデルです。人々も政府も、MMT(現代貨幣理論)の考え方に沿って動きます。国債が増えても、家計は増税に備えず、投資家も高い金利を求めません。現実の平均的な国を表すものではありません。"]
       ]
       <> [listing special | not (null special)]
       <> [ H.details_
              []
-             [H.summary_ [] [text "ふつうの国とほぼ同じ性質も見る"], listing common]
+             [H.summary_ [] [text "基準の国とほぼ同じ性質も見る"], listing common]
          | not (null common)
          ]
   where
@@ -385,7 +386,7 @@ nature habits world =
         [ H.h3_ [] [text t.name]
         , H.span_
             [HP.class_ "values"]
-            [H.b_ [] [text (t.here <> foldMap (" → いま " <>) t.nowadays)], text (" / ふつうの国 " <> t.usual)]
+            [H.b_ [] [text (t.here <> foldMap (" → いま " <>) t.nowadays)], text (" / 基準の国 " <> t.usual)]
         ]
           <> [H.p_ [] [text story] | Just story <- [t.contrast]]
           <> [H.small_ [] [text t.meaning]]

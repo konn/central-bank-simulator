@@ -1,5 +1,9 @@
-{- | The hidden nature of a country, told by what is different from the ordinary country
+{- | The hidden nature of a country, told by what is different from the standard country
 (docs/DESIGN.md §8.3). Only spoiler mode may show it.
+
+The standard is the model that all countries are made from. Its people behave as MMT says, so
+it must not be called ordinary, and it is not the country of that name in the sandbox, whose
+people the player may teach standard economics.
 
 The figures in the texts are the direct effects in the equations of "CentralBank.Economy.Dynamics",
 before anybody reacts to them.
@@ -21,7 +25,7 @@ data Trait = Trait
   , nowadays :: !(Maybe MisoString)
     -- ^ What experience has made of it, if that shows (docs/DESIGN.md §5.20).
   , contrast :: !(Maybe MisoString)
-    -- ^ What is different from the ordinary country, unless they are about the same.
+    -- ^ What is different from the standard country, unless they are about the same.
   , meaning :: !MisoString
     -- ^ What the figure means in any country.
   }
@@ -290,56 +294,56 @@ economy habits world =
           else "好況でも企業は浮かれにくい国です。"
     boomMeaning = "大きいほど、好況が強気を呼び、強気が好況を呼ぶ。"
 
--- | A coefficient here, and in the ordinary country.
-data Pair = Pair{own, ordinary :: !Double}
+-- | A coefficient here, and in the standard country.
+data Pair = Pair{own, standard :: !Double}
 
 more :: Pair -> Bool
-more x = x.own > x.ordinary
+more x = x.own > x.standard
 
--- | "It is so much here (in the ordinary country, so much)."
+-- | "It is so much here (in the standard country, so much)."
 versus
   :: MisoString -> (Double -> MisoString) -> MisoString -> Pair -> MisoString
 versus before display after x =
   before
     <> display x.own
     <> after
-    <> "(ふつうの国では"
-    <> display x.ordinary
+    <> "(基準の国では"
+    <> display x.standard
     <> ")。"
 
 times :: Pair -> MisoString
 times x
   | ratio < 0.05 = "、ほとんどゼロです。"
-  | ratio < 0.95 = "、ふつうの国の" <> fixed 0 (max 1 (10 * ratio)) <> "割ほどです。"
-  | otherwise = "、ふつうの国の" <> fixed 1 ratio <> "倍です。"
+  | ratio < 0.95 = "、基準の国の" <> fixed 0 (max 1 (10 * ratio)) <> "割ほどです。"
+  | otherwise = "、基準の国の" <> fixed 1 ratio <> "倍です。"
   where
-    ratio = x.own / x.ordinary
+    ratio = x.own / x.standard
 
 points :: Double -> MisoString
 points x = fixed 1 (100 * x) <> "ポイント"
 
--- | The ordinary country follows none of standard economics, so there is only one direction.
+-- | The standard country follows none of standard economics, so there is only one direction.
 standardEconomics :: MisoString -> Double -> MisoString
 standardEconomics name degree = case name of
   "増税への備え" ->
     "家計は、増えた国債の"
       <> percent 0 degree
-      <> "を、いずれ来る増税とみなして節約します。ふつうの国の家計は気にしません。給付や減税が景気を押し上げる力は、その分弱くなります。"
+      <> "を、いずれ来る増税とみなして節約します。MMTの考えでは、家計は国債の量を気にしません。給付や減税が景気を押し上げる力は、その分弱くなります。"
   "国債への警戒" ->
     "国債がGDPの50%分増えると、長期金利が"
       <> points (0.02 * degree)
-      <> "上がります。ふつうの国では、国債が増えても上がりません。赤字を続けすぎると、国債の信用を失う恐れもあります。"
+      <> "上がります。MMTの考えでは、国債が増えただけでは上がりません。赤字を続けすぎると、国債の信用を失う恐れもあります。"
   "政府の財政規律" ->
     "国債が平常より増えると、政府が"
       <> strength
-      <> "増税します。ふつうの国の政府は、国債の量を理由に増税しません。国債は膨らみにくい代わりに、不況のときにも増税が重なることがあります。"
+      <> "増税します。MMTの考えでは、国債の量は増税の理由になりません。国債は膨らみにくい代わりに、不況のときにも増税が重なることがあります。"
   "企業の冷静さ" ->
-    "強気や弱気が投資と投機を動かす力は、ふつうの国の"
+    "強気や弱気が投資と投機を動かす力は、基準の国の"
       <> fixed 0 (10 * (1 - 0.8 * degree))
       <> "割ほどです。過熱もその反動も、小さくて済みます。"
   _ ->
     percent 0 degree
-      <> "の人が、2〜3年先の見通しをもとに動きます。ふつうの国では、誰もが最近の経験で動きます。中央銀行が信頼されていれば物価は早く落ち着きますが、疑われると予想が一気に崩れます。"
+      <> "の人が、2〜3年先の見通しをもとに動きます。基準の国では、誰もが最近の経験をもとに動きます。中央銀行が信頼されていれば物価は早く落ち着きますが、疑われると予想が一気に崩れます。"
   where
     strength
       | degree < 0.35 = "少し"
@@ -367,7 +371,7 @@ politics world = case world.authority of
                         <> date mind.austerityBegins
                         <> "から、赤字をGDPの"
                         <> percent 1 mind.targetDeficit
-                        <> "に近づけようと支出を削ります。ふつうの国の政府は、赤字を理由に支出を削りません。不況でも削るので、その分を金融政策で支える必要があります。"
+                        <> "に近づけようと支出を削ります。基準の国の政府は、赤字を理由に支出を削りません。不況でも削るので、その分を金融政策で支える必要があります。"
                     )
                 else Nothing
           , meaning = "0なら、赤字を理由に支出を削らない。大きいほど、赤字を減らすために支出を速く削る。"
@@ -405,7 +409,7 @@ scarcity world =
           Just
             ( "この間は、作れる量が"
                 <> percent 0 s.capacityLoss
-                <> "減り、費用も上がります。ふつうの国には、決まって起きる資源不足はありません。"
+                <> "減り、費用も上がります。基準の国には、決まって起きる資源不足はありません。"
             )
       , meaning = "終わりが近いなら待てるが、長引くと予想インフレ率に根づく。"
       }
