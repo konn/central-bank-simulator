@@ -344,6 +344,7 @@ choiceValue c =
     , "pressing" .= c.pressing
     , "learning" .= c.learning
     , "honeymoon" .= c.honeymoon
+    , "debatable" .= c.debatable
     , "doctrine"
         .= object
           [ "taxForesight" .= c.doctrine.taxForesight
@@ -562,6 +563,8 @@ choiceFrom = withObject "a choice" \o -> do
   learning <- o .:? "learning" .!= False
   -- And those from before new governments were popular at first.
   honeymoon <- o .:? "honeymoon" .!= False
+  -- And those from before economists differed.
+  debatable <- o .:? "debatable" .!= False
   doctrine <- o .:? "doctrine" >>= maybe (pure usual.doctrine) doctrineFrom
   regime <- known "regime" usual.regime
   tenured <- known "tenured" usual.tenured

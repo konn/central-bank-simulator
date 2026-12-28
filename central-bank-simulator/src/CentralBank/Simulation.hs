@@ -57,6 +57,9 @@ data Scenario = Scenario
     -- ^ Whether experience changes the nature of the country (§5.20).
   , honeymoon :: !Bool
     -- ^ Whether a new government is popular at first, whatever it has inherited (§5.19).
+  , debatable :: !Bool
+    -- ^ Whether economists differ about the right policy rate, so that the governor has some
+    -- latitude before looking obedient (§5.19).
   }
   deriving (Show, Eq, Generic)
   deriving anyclass (NFData)
@@ -88,6 +91,7 @@ baselineScenario =
     , blunder = Nothing
     , learning = False
     , honeymoon = False
+    , debatable = False
     }
 
 -- | What the player sets at each instant.

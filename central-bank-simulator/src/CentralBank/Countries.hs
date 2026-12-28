@@ -11,6 +11,7 @@ module CentralBank.Countries
   , bargaining
   , learning
   , welcoming
+  , debating
   , following
   , predecessorYears
   )
@@ -112,6 +113,10 @@ learning x = x{learning = True}
 -- | Let people spare a new government the blame for what it has inherited (§5.19).
 welcoming :: Scenario -> Scenario
 welcoming x = x{honeymoon = True}
+
+-- | Let economists differ about the right policy rate (§5.19).
+debating :: Scenario -> Scenario
+debating x = x{debatable = True}
 
 -- | Let a government that listens to the governor want something in return (§5.19).
 bargaining :: Scenario -> Scenario

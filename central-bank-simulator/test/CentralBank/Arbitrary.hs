@@ -185,6 +185,7 @@ genScenario = do
   politicalTurnover <- between 0 5
   learning <- Gen.elem (False :| [True])
   honeymoon <- Gen.elem (False :| [True])
+  debatable <- Gen.elem (False :| [True])
   blunder <-
     Gen.choose
       (pure Nothing)

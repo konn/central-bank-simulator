@@ -12,7 +12,11 @@ module CentralBank.Council
   , settingOf
   , obeying
   , demandOf
+  , School (..)
+  , bookRateOf
   , bookRate
+  , Band (..)
+  , bookBand
   , Demand (..)
   , compliance
   , excess
@@ -79,12 +83,55 @@ obeying d p = case d.claim of
   StricterBanks -> p{capitalRequirement = max d.level p.capitalRequirement}
   LeanerReserves -> p{reserveRemuneration = min d.level p.reserveRemuneration}
 
--- | The policy rate that textbooks recommend, given inflation and unemployment.
-bookRate :: Double -> Double -> Double
-bookRate inflation unemployment =
+-- | Economists agree on the shape of the rule for the policy rate, but not on its weights.
+data School
+  = Balanced
+  | JobsFirst
+  | PricesFirst
+  deriving (Show, Eq, Ord, Enum, Bounded)
+
+-- | The policy rate that a school recommends, given inflation and unemployment.
+bookRateOf :: School -> Double -> Double -> Double
+bookRateOf school inflation unemployment =
   neutralRate
-    + 1.5 * (inflation - inflationTarget)
-    - (unemployment - (1 - normalEmployment))
+    + onPrices * (inflation - inflationTarget)
+    - onJobs * (unemployment - (1 - normalEmployment))
+  where
+    (onPrices, onJobs) = case school of
+      Balanced -> (1.5, 1)
+      JobsFirst -> (1.5, 2)
+      PricesFirst -> (2, 0.5)
+
+-- | What the most common textbook recommends.
+bookRate :: Double -> Double -> Double
+bookRate = bookRateOf Balanced
+
+-- | The policy rates from the lowest to the highest that can be defended.
+data Band = Band{lower, upper :: !Double}
+  deriving (Show, Eq)
+
+{- | Whatever any school recommends, given inflation and unemployment, and a little more,
+because nobody can measure the neutral rate. If economists do not differ, only the
+'bookRate' is left.
+-}
+bookBand
+  :: Bool
+  -- ^ Whether they differ.
+  -> Double
+  -> Double
+  -> Band
+bookBand differing inflation unemployment
+  | differing =
+      Band
+        { lower = foldr (min . rate) book schools - doubt
+        , upper = foldr (max . rate) book schools + doubt
+        }
+  | otherwise = Band{lower = book, upper = book}
+  where
+    book = bookRate inflation unemployment
+    rate school = bookRateOf school inflation unemployment
+    schools = [minBound .. maxBound]
+    doubt = 0.005
 
 {- | What a party wants most, and the level it asks for. It considers only half of what the
 situation calls for, and before an election everybody but the austere wants a boom.
@@ -143,7 +190,7 @@ data Demand = Demand
     -- ^ How many instants have counted so far. Only the later half of the time does.
   , totalSetting, totalExcess :: !Double
     -- ^ Sums over these instants: the setting, and how far the policy rate went beyond
-    -- the 'bookRate' in the direction asked for.
+    -- the 'bookBand' in the direction asked for.
   }
   deriving (Show, Eq, Generic)
   deriving anyclass (NFData)
@@ -153,15 +200,15 @@ compliance :: Demand -> Double -> Double
 compliance d setting =
   max 0 (min 1 ((setting - d.before) / (d.level - d.before)))
 
-{- | How far the policy rate goes beyond the 'bookRate' in the direction of a claim. People
-do not mind claims about the banks.
+{- | How far the policy rate goes beyond the 'bookBand' in the direction of a claim. People
+do not mind claims about the banks, nor what at least some economist can defend.
 -}
-excess :: Claim -> Double -> PolicyInput -> Double
-excess claim book now = case claim of
-  LowerRate -> book - now.policyRate
-  MoreBonds -> book - now.policyRate
-  HigherRate -> now.policyRate - book
-  FewerBonds -> now.policyRate - book
+excess :: Claim -> Band -> PolicyInput -> Double
+excess claim band now = case claim of
+  LowerRate -> band.lower - now.policyRate
+  MoreBonds -> band.lower - now.policyRate
+  HigherRate -> now.policyRate - band.upper
+  FewerBonds -> now.policyRate - band.upper
   _ -> 0
 
 data Relations = Relations
@@ -226,6 +273,8 @@ data Moment = Moment
   , policy :: !PolicyInput
   , book :: !Double
     -- ^ The 'bookRate' according to the published statistics.
+  , band :: !Band
+    -- ^ The 'bookBand' according to them.
   , trust :: !Double
   , risk :: !Double
     -- ^ The 'turnoverProbability'.
@@ -320,7 +369,7 @@ witness m d
       d
         { instants = d.instants + 1
         , totalSetting = d.totalSetting + settingOf d.claim m.policy
-        , totalExcess = d.totalExcess + excess d.claim m.book m.policy
+        , totalExcess = d.totalExcess + excess d.claim m.band m.policy
         }
 
 settle :: Double -> Demand -> Relations -> (Relations, [Turn])

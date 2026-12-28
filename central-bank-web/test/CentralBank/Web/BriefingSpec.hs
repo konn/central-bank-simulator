@@ -4,7 +4,7 @@ import Data.List.NonEmpty (NonEmpty (..))
 import Test.Tasty (TestTree, testGroup)
 import Test.Tasty.HUnit (assertBool, assertFailure, testCase, (@?=))
 
-import CentralBank.Council (Claim (..), Demand (..))
+import CentralBank.Council (Band (..), Claim (..), Demand (..))
 import CentralBank.Countries
 import CentralBank.Disturbance (Incident (..), IncidentKind (..), still)
 import CentralBank.Economy (Outcome (..), Regime (..))
@@ -27,7 +27,7 @@ test_briefing =
     [ testCase "an undisturbed ordinary country needs nothing" $ do
         x <- calmReport
         map (.verdict) (findings x) @?= replicate 4 Normal
-        advise [] (atRate 3) x @?= Wait
+        told [] (atRate 3) x @?= Wait
     , testCase "a weak currency and empty reserves are reported" $ do
         x <- calmReport
         let judged rate reserves =
@@ -54,45 +54,54 @@ test_briefing =
         map heavyDebts [x, x{firmDebt = 1.2}] @?= [False, True]
     , testCase "the advice weighs prices against jobs" $ do
         x <- calmReport
-        advise [] (atRate 3) x{inflation = 0.04} @?= Tighten
-        advise [] (atRate 8) x{inflation = 0.04} @?= Enough
-        advise [] (atRate 8) x @?= Apart
-        advise [] (atRate 0) x{inflation = 0.01} @?= Enough
-        advise [] (atRate 3) x{inflation = 0.04, firmDebt = 1.6} @?= TightenGently
-        advise [] (atRate 3) x{unemployment = 0.1} @?= Ease
-        advise [] (atRate 3) x{inflation = 0.04, unemployment = 0.1} @?= Torn
+        told [] (atRate 3) x{inflation = 0.04} @?= Tighten
+        told [] (atRate 6.5) x{inflation = 0.04} @?= Enough
+        told [] (atRate 8) x{inflation = 0.04} @?= Overdone
+        told [] (atRate 8) x @?= Apart
+        told [] (atRate 1) x{inflation = 0.01} @?= Enough
+        told [] (atRate 0) x{inflation = 0.01} @?= Overdone
+        told [] (atRate 3) x{inflation = 0.04, firmDebt = 1.6} @?= TightenGently
+        told [] (atRate 3) x{unemployment = 0.1} @?= Ease
+        told [] (atRate 3) x{inflation = 0.04, unemployment = 0.1} @?= Torn
     , testCase "the advice never contradicts the guide that is shown next to it" $ do
         x <- calmReport
         sequence_
-          [ assertBool (show (inflation, unemployment, rate, advice)) $ case advice of
-              Tighten -> rate < guide
-              TightenGently -> rate < guide
-              Ease -> rate > guide
-              EaseOtherwise _ -> rate >= guide - 0.25
-              Wait -> abs (rate - guide) <= 1 + 1e-9
-              Apart -> abs (rate - guide) > 1 - 1e-9
-              _ -> True
-          | inflation <- [-0.04, -0.035 .. 0.12] <> [0.2, 0.4]
+          [ assertBool (show (debatable, inflation, unemployment, rate, advice)) $ case advice of
+              Tighten -> below > 0
+              TightenGently -> below > 0
+              Ease -> above > 0
+              EaseOtherwise _ -> below <= 0.25
+              Wait -> max below above <= 1 + 1e-9
+              Apart -> max below above > 1 - 1e-9
+              Torn -> not debatable || max below above <= 0.25 + 1e-9
+              Outside -> debatable && max below above > 0.25 - 1e-9
+              Enough -> max below above <= 1 + 1e-9
+              Overdone -> max below above > 1 - 1e-9
+          | debatable <- [False, True]
+          , inflation <- [-0.04, -0.035 .. 0.12] <> [0.2, 0.4]
           , unemployment <- [0.01, 0.02 .. 0.15]
           , rate <- [-2, -1.5 .. 20]
           , let y = x{inflation, unemployment}
-                guide = 100 * guideRate y
-                advice = advise [] (atRate rate) y
+                guide = guideRates debatable y
+                below = 100 * guide.lower - rate
+                above = rate - 100 * guide.upper
+                advice = advise [] (textbookRates debatable y) (atRate rate) y
           ]
     , testCase "the guide is a rate that the player can set" $ do
         x <- calmReport
         let soaring = x{inflation = 0.25}
             slump = x{inflation = 0, unemployment = 0.2}
-        assertBool "beyond" (textbookRate soaring > 0.3 && textbookRate slump < -0.1)
-        map guideRate [soaring, slump] @?= [0.2, -0.02]
-        guideRate x @?= textbookRate x
-        advise [] (atRate 10) soaring @?= Tighten
-        advise [] (atRate 20) soaring @?= Enough
+        assertBool "beyond" ((textbookRates False soaring).lower > 0.3 && (textbookRates False slump).upper < -0.1)
+        [guideRates debatable y | debatable <- [False, True], y <- [soaring, slump]]
+          @?= concat (replicate 2 [Band 0.2 0.2, Band (-0.02) (-0.02)])
+        guideRates True x @?= textbookRates True x
+        told [] (atRate 10) soaring @?= Tighten
+        told [] (atRate 20) soaring @?= Enough
     , testCase "the staff judges demands by the policy rate, and names the way out" $ do
         x <- calmReport
         let judged claim before level rate y =
               (\c -> (c.suspicion, c.curable))
-                <$> counsel (asking claim before level) neutralPolicy{Dynamics.policyRate = rate} y
+                <$> counsel (textbookRates False y) (asking claim before level) neutralPolicy{Dynamics.policyRate = rate}
             slump = x{inflation = 0.02, unemployment = 0.06}
         -- The guide is near 2%, so that a rate of 4.25% is already too tight.
         judged FewerBonds 0.25 0.2 0.0425 slump @?= Just (Servile, True)
@@ -104,18 +113,30 @@ test_briefing =
         -- No rate is low enough here.
         judged FewerBonds 0.25 0.2 0 x{inflation = 0, unemployment = 0.12}
           @?= Just (Servile, False)
+    , testCase "whatever some economist recommends is within the guide, and does no harm" $ do
+        x <- calmReport
+        let y = x{inflation = 0.047, unemployment = 0.068}
+            guide = textbookRates True y
+            basisPoints r = round (10000 * r) :: Int
+            suspected claim before level rate =
+              (.suspicion) <$> counsel guide (asking claim before level) neutralPolicy{Dynamics.policyRate = rate}
+        (basisPoints guide.lower, basisPoints guide.upper) @?= (295, 800)
+        map lean [y, x, x{unemployment = 0.03}] @?= [PricesHigh, Agreed, PricesLow]
+        suspected LowerRate 0.05 0.03 0.05 @?= Just Harmless
+        suspected LowerRate 0.03 0.01 0.03 @?= Just Servile
+        map (\rate -> advise [] guide (atRate rate) y) [1, 4, 10] @?= [Outside, Torn, Outside]
     , testCase "without room for rate cuts, only means that are left are named" $ do
         slump <- (\x -> x{unemployment = 0.1}) <$> calmReport
         let alone = dialsFor True CentralBankOnly
             most = turn BondHoldings 90 (turn ForeignExchange 5 (atRate 0))
-        advise alone (atRate 0) slump
+        told alone (atRate 0) slump
           @?= EaseOtherwise [ForeignExchange, PolicyRate, CapitalRule, BondHoldings]
-        advise (dialsFor False WholeGovernment) (atRate 0) slump
+        told (dialsFor False WholeGovernment) (atRate 0) slump
           @?= EaseOtherwise [Spending, PolicyRate, CapitalRule, BondHoldings]
-        advise alone most slump @?= EaseOtherwise [PolicyRate, CapitalRule]
-        advise alone most slump{capitalAdequacy = 0.08} @?= EaseOtherwise []
-        advise alone (turn CapitalRule 8 (turn PolicyRate (-2) most)) slump @?= EaseOtherwise []
-        advise alone (atRate 0) slump{exchangeRate = 1.3}
+        told alone most slump @?= EaseOtherwise [PolicyRate, CapitalRule]
+        told alone most slump{capitalAdequacy = 0.08} @?= EaseOtherwise []
+        told alone (turn CapitalRule 8 (turn PolicyRate (-2) most)) slump @?= EaseOtherwise []
+        told alone (atRate 0) slump{exchangeRate = 1.3}
           @?= EaseOtherwise [PolicyRate, CapitalRule, BondHoldings]
     , testCase "negative rates are blamed once the banks weaken" $ do
         x <- calmReport
@@ -166,6 +187,10 @@ test_briefing =
             r = recordSince 1 (y :| [x{inflation = 0.02, time = 1}, x{inflation = 0.5, time = 0}])
         (round (10 * r.averageInflation), r.before.time, r.after.time, r.tenseYears) @?= (30 :: Int, 1, 2, 1 / 48)
     ]
+
+-- | The advice as it is without any dispute among economists.
+told :: [Dial] -> Action -> Report -> Advice
+told dials action x = advise dials (textbookRates False x) action x
 
 atRate :: Double -> Action
 atRate rate =

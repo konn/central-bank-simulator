@@ -471,6 +471,11 @@ advance g = case g.phase of
                             && electionWithinYear now.time
                       , policy = applied.policy
                       , book = bookRate figures.inflation figures.unemployment
+                      , band =
+                          bookBand
+                            g.setup.scenario.debatable
+                            figures.inflation
+                            figures.unemployment
                       , trust = now.flow.trust
                       , risk = turnoverProbability now
                       , conceded = favours

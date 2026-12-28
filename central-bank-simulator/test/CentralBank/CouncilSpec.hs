@@ -74,6 +74,22 @@ test_council =
         let after book = (fst (sittingWith book 0.6 0.01 False)).independence
         after 0.01 @?= 1
         assertBool "folly" (after 0.04 < 0.8)
+    , testCase "nobody minds what at least one school of economists can defend" $ do
+        let after band = (fst (sittingWithin band 0.02 0.6 0.01 False)).independence
+        after Band{lower = 0.01, upper = 0.05} @?= 1
+        after Band{lower = 0.02, upper = 0.02} @?= after Band{lower = 0.02, upper = 0.06}
+        assertBool "beyond" (after Band{lower = 0.02, upper = 0.06} < 1)
+    , testProperty "the band has room for every school, and is widest when prices and jobs disagree" $ do
+        inflation <- gen (between (-0.05) 0.3)
+        jobless <- gen (between 0.01 0.2)
+        let band = bookBand True inflation jobless
+            only = bookBand False inflation jobless
+            book = bookRate inflation jobless
+            width x = x.upper - x.lower
+        check "schools" (and [band.lower < rate && rate < band.upper | school <- [minBound .. maxBound], let rate = bookRateOf school inflation jobless])
+        check "only one" (only == Band{lower = book, upper = book})
+        check "no news" (abs (width (bookBand True 0.02 0.05) - 0.01) < 1e-9)
+        check "disagreement" (width (bookBand True 0.04 0.08) > width (bookBand True 0.04 0.02))
     , testCase "a new government distrusts the friends of the old one, and judges no old demand" $ do
         let old = strangers{favour = 0.5, demand = Just (pending LowerRate 0.03 0.01), spurned = True}
             (new, turns) = proceed (moment 60){elected = True, party = Centrists, voting = False} old
@@ -192,20 +208,22 @@ test_council =
         , voting = False
         , policy = neutralPolicy
         , book = 0.03
+        , band = bookBand False 0.02 0.05
         , trust = 0.6
         , risk = usualTurnover
         , conceded = 0
         }
     -- A whole year in which the government wants 1% instead of 3%.
     sitting = sittingWith 0.02
-    sittingWith book trust rate promised =
+    sittingWith book = sittingWithin Band{lower = book, upper = book} book
+    sittingWithin band book trust rate promised =
       foldl'
         step
         (strangers{demand = Just (pending LowerRate 0.03 0.01){promised}}, [])
         [43 .. 90]
       where
         step (r, _) tick =
-          proceed (moment tick){book, trust, policy = at rate} r
+          proceed (moment tick){book, band, trust, policy = at rate} r
     at :: Double -> PolicyInput
     at rate = turnedTo rate neutralPolicy
       where

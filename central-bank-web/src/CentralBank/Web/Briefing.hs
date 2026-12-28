@@ -14,8 +14,11 @@ module CentralBank.Web.Briefing
   , heavyDebts
   , Advice (..)
   , advise
-  , guideRate
-  , textbookRate
+  , guideRates
+  , textbookRates
+  , attainableBand
+  , Lean (..)
+  , lean
   , attainable
   , Counsel (..)
   , Suspicion (..)
@@ -37,7 +40,16 @@ where
 import Data.List.NonEmpty (NonEmpty (..))
 import Data.List.NonEmpty qualified as NonEmpty
 
-import CentralBank.Council (Claim (..), Demand (..), bookRate, excess, obeying)
+import CentralBank.Council
+  ( Band (..)
+  , Claim (..)
+  , Demand (..)
+  , School (..)
+  , bookBand
+  , bookRateOf
+  , excess
+  , obeying
+  )
 import CentralBank.Economy (stepsPerYear)
 import CentralBank.Economy.Dynamics (Habit, PolicyInput (..), cripplingShortage)
 import CentralBank.Game (News (..))
@@ -67,8 +79,8 @@ data Suspicion = Harmless | Doubtful | Servile
 
 -- | What the staff thinks of a demand about the policy rate or the bonds.
 data Counsel = Counsel
-  { guide :: !Double
-    -- ^ The 'bookRate'.
+  { guide :: !Band
+    -- ^ The 'textbookRates'.
   , resulting :: !Double
     -- ^ The policy rate if the demand is met.
   , suspicion :: !Suspicion
@@ -78,9 +90,10 @@ data Counsel = Counsel
   }
   deriving (Show, Eq)
 
--- | Nobody minds what the central bank does about demands that concern the banks.
-counsel :: Demand -> PolicyInput -> Report -> Maybe Counsel
-counsel d planned x
+-- | Given the 'textbookRates'. Nobody minds what the central bank does about demands that
+-- concern the banks.
+counsel :: Band -> Demand -> PolicyInput -> Maybe Counsel
+counsel guide d planned
   | d.claim `elem` [LooserBanks, StricterBanks, LeanerReserves] = Nothing
   | otherwise =
       Just
@@ -91,11 +104,10 @@ counsel d planned x
           , curable =
               d.claim `elem` [MoreBonds, FewerBonds]
                 && suspicion /= Harmless
-                && guide >= range.lowest / 100 - unnoticed
-                && guide <= range.highest / 100 + unnoticed
+                && guide.upper >= range.lowest / 100 - unnoticed
+                && guide.lower <= range.highest / 100 + unnoticed
           }
   where
-    guide = textbookRate x
     met = obeying d planned
     range = rangeOf PolicyRate
     gap = excess d.claim guide met
@@ -284,21 +296,46 @@ data Advice
   | Wait
   | -- | The policy rate has already reached what the guide asks for.
     Enough
+  | -- | It has gone far beyond that.
+    Overdone
   | -- | The policy rate is far from the guide, but nothing is wrong.
     Apart
   | -- | Prices call for higher rates, and jobs for lower ones.
     Torn
+  | -- | The same, but no school would recommend the present rate.
+    Outside
   deriving (Show, Eq, Ord)
 
--- | The policy rate that a textbook recommends for the published inflation and
--- unemployment, as far as the player can set it. It knows nothing about debts, banks and
--- the currency.
-guideRate :: Report -> Double
-guideRate = attainable . textbookRate
+-- | The policy rates that textbooks recommend for the published inflation and
+-- unemployment, as far as the player can set them. They know nothing about debts, banks
+-- and the currency. The first argument tells whether economists differ.
+guideRates :: Bool -> Report -> Band
+guideRates debatable = attainableBand . textbookRates debatable
 
--- | The same, even if no central bank could set it. Governments and people judge by this.
-textbookRate :: Report -> Double
-textbookRate x = bookRate x.inflation x.unemployment
+-- | The same, even if no central bank could set them. People judge by these.
+textbookRates :: Bool -> Report -> Band
+textbookRates debatable x = bookBand debatable x.inflation x.unemployment
+
+-- | The nearest rates that the player can set.
+attainableBand :: Band -> Band
+attainableBand x = Band{lower = attainable x.lower, upper = attainable x.upper}
+
+-- | Which end of the band somebody prefers who cares most about prices.
+data Lean
+  = PricesHigh
+  | PricesLow
+  | -- | All schools recommend nearly the same.
+    Agreed
+  deriving (Show, Eq, Ord, Enum, Bounded)
+
+lean :: Report -> Lean
+lean x
+  | gap > 0.005 = PricesHigh
+  | gap < -0.005 = PricesLow
+  | otherwise = Agreed
+  where
+    gap = rate PricesFirst - rate JobsFirst
+    rate school = bookRateOf school x.inflation x.unemployment
 
 -- | The nearest policy rate that the player can set.
 attainable :: Double -> Double
@@ -306,17 +343,20 @@ attainable = max (range.lowest / 100) . min (range.highest / 100)
   where
     range = rangeOf PolicyRate
 
-{- | The first argument is what the player can turn or ask for, and the second one the
-decisions in force. The player sees the 'guideRate' next to it, so the two must agree.
+{- | The first argument is what the player can turn or ask for, the second one the
+'textbookRates', and the third one the decisions in force. The player sees the
+'guideRates' next to it, so the two must agree.
 -}
-advise :: [Dial] -> Action -> Report -> Advice
-advise dials action x
-  | heat >= 1 && slack >= 1.5 = Torn
+advise :: [Dial] -> Band -> Action -> Report -> Advice
+advise dials wanted action x
+  | heat >= 1 && slack >= 1.5 && (narrow || abs distance <= near) = Torn
+  | heat >= 1 && slack >= 1.5 = Outside
   | pressure > 0.75 && distance < -near =
       if fragile then TightenGently else Tighten
   | pressure < -0.75 && distance >= -near && reading PolicyRate action <= 0.25 =
       EaseOtherwise remedies
   | pressure < -0.75 && distance > near = Ease
+  | abs pressure > 0.75 && abs distance > 1 = Overdone
   | abs pressure > 0.75 = Enough
   | abs distance > 1 = Apart
   | otherwise = Wait
@@ -325,7 +365,12 @@ advise dials action x
     slack = measure Unemployment x - 5
     pressure = heat - 0.5 * slack
     near = 0.25
-    distance = reading PolicyRate action - 100 * guideRate x
+    -- How far the policy rate is above the guide, or below it if negative.
+    distance =
+      max (rate - 100 * guide.upper) 0 + min (rate - 100 * guide.lower) 0
+    rate = reading PolicyRate action
+    guide = attainableBand wanted
+    narrow = wanted.lower >= wanted.upper
     remedies =
       filter
         (\dial -> dial `elem` dials && useful dial)
@@ -342,8 +387,8 @@ advise dials action x
       PolicyRate -> above PolicyRate && soundBanks x
       CapitalRule -> above CapitalRule && soundBanks x
       Spending -> case asked Spending action of
-        Just wanted ->
-          wanted < (askingRange Spending (reading Spending action)).highest
+        Just level ->
+          level < (askingRange Spending (reading Spending action)).highest
         Nothing -> below Spending
       dial -> below dial
     below dial = reading dial action < (rangeOf dial).highest - 1e-9

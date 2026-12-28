@@ -243,7 +243,7 @@ council names =
                 heeds
                 ( start
                     ( Setup
-                        (welcoming (pressed (world (Seed n))))
+                        (debating (welcoming (pressed (world (Seed n)))))
                         (Seed n)
                         Endless
                         Surveyed

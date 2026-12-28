@@ -45,6 +45,8 @@ data Choice = Choice
   , honeymoon :: !Bool
     -- ^ Whether a new government is popular at first. Only games from before that was so
     -- go on without it.
+  , debatable :: !Bool
+    -- ^ Whether economists differ about the right policy rate. The same holds for it.
   , doctrine :: !Doctrine
     -- ^ How far the country of the sandbox follows standard economics. Scenarios hide theirs.
   , regime :: !Regime
@@ -68,6 +70,7 @@ usual =
     , pressing = True
     , learning = True
     , honeymoon = True
+    , debatable = True
     , doctrine = leaning 0
     , regime = Unshakeable
     , tenured = Terms
@@ -112,4 +115,5 @@ setupOf c = case c.venture of
       (if c.pressing then bargaining else id)
         . (if c.learning then Countries.learning else id)
         . (if c.honeymoon then welcoming else id)
+        . (if c.debatable then debating else id)
     seed = Seed c.seedNumber

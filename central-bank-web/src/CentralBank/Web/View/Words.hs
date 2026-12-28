@@ -80,7 +80,7 @@ import Numeric (showFFloat)
 import CentralBank.Assessment
 import CentralBank.Assignments
 import CentralBank.Bubble (Craze (..), Fad (..))
-import CentralBank.Council (Claim (..), Demand (..), Turn (..))
+import CentralBank.Council (Band (..), Claim (..), Demand (..), Turn (..))
 import CentralBank.Countries
 import CentralBank.Disturbance (IncidentKind (..))
 import CentralBank.Economy
@@ -414,13 +414,23 @@ counselStory claim c = case claim of
     blame = case c.suspicion of
       Servile -> "政府の言いなりと見られ、独立性の評判が大きく下がります。"
       _ -> "独立性の評判が少し下がります。"
-    gap = 100 * (c.resulting - c.guide)
+    single = c.guide.lower >= c.guide.upper
+    below = c.resulting < c.guide.lower
+    end = if below then c.guide.lower else c.guide.upper
+    gap
+      | below || c.resulting > c.guide.upper = 100 * (c.resulting - end)
+      | otherwise = 0
     -- The guide itself is in the report of the staff, but only as far as it can be set.
     standard
-      | attainable c.guide == c.guide = "教科書の目安"
-      | otherwise = "教科書の計算(" <> percent 1 c.guide <> ")"
+      | attainable end == end = "教科書の目安"
+      | otherwise =
+          "教科書の計算("
+            <> percent 1 end
+            <> (if single then "" else if below then "以上" else "以下")
+            <> ")"
     compared ifEqual ifApart
-      | abs gap <= 0.25 = standard <> "とほぼ同じ" <> ifEqual
+      | abs gap <= 0.25 && single = standard <> "とほぼ同じ" <> ifEqual
+      | abs gap <= 0.25 = "教科書の目安の範囲内" <> ifEqual
       | otherwise =
           standard
             <> "より"
@@ -896,7 +906,9 @@ advice mandate = \case
       <> "です。"
   Wait -> "いま大きく動かす必要はなさそうです。"
   Enough -> "金利はもう目安に届いているので、効いてくるのを待つ場面です。"
+  Overdone -> "金利はもう目安を通り越しています。このまま効いてくるのを待つか、目安の近くへ戻すかを考える場面です。"
   Apart -> "目安からは離れていますが、物価と失業を合わせて見ると過熱も不況も目立たないので、急いで動かす必要はなさそうです。"
+  Outside -> "物価高と失業が重なっています。何を優先するにしても、いまの金利は目安の外にあります。"
   Torn -> "物価高と失業が重なっています。利上げは失業を、利下げは物価高を悪化させかねず、どちらを優先するかはあなた次第です。"
   where
     remedy = \case

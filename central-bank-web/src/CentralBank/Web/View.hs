@@ -610,7 +610,7 @@ guide texts c =
              []
              [ H.h2_ [] [text "教科書どおりとは限りません"]
              , H.p_ [] [text "ここに書いたのは一般論です。金利の効き方も、利子を受け取るのが誰かも、国によって違います。数字が思ったとおりに動かないときは、その国の事情を疑ってください。"]
-             , H.p_ [] [text "「事務局の報告」に出る教科書の目安は、3%を基準に、インフレ率が目標の2%を1ポイント上回るごとに1.5ポイント上げ、失業率が平常の5%を1ポイント上回るごとに1ポイント下げた政策金利です。設定できる範囲を超えるときは、上限の20%か下限の−2%で示します。もとになる統計には遅れと誤差があり、借金や銀行、通貨のことは考えていません。"]
+             , H.p_ [] [text "「事務局の報告」に出る教科書の目安は、3%を基準に、インフレ率が目標の2%を1ポイント上回るごとに1.5〜2ポイント上げ、失業率が平常の5%を1ポイント上回るごとに0.5〜2ポイント下げた政策金利です。何をどれだけ重くみるかは経済学者の間でも分かれ、基準の3%も正確には分からないので、幅で示します。物価高と失業が重なると、幅は広がります。設定できる範囲を超えるときは、上限の20%か下限の−2%で示します。もとになる統計には遅れと誤差があり、借金や銀行、通貨のことは考えていません。"]
              , H.p_ [] [text "「裏側を見る」を押すと、その国の本当の性質、統計に出ない数字、別の政策をとった場合の経過が分かります。箱庭ではいつでも、シナリオでは終わった後に見られます。"]
              ]
          , H.button_ [HP.class_ "primary", HE.onClick (ReadGuide False)] [text "手引きを閉じる"]
@@ -626,7 +626,7 @@ guide texts c =
               []
               [ H.li_ [] [text "従う義務はありません。応じると政府への「貸し」ができ、要望が通りやすく、再任されやすくなります。断るとその逆です。総裁への信頼が厚いほど、断っても関係は悪くなりにくく、信頼が80点以上なら政府も再任を止められません。"]
               , H.li_ [] [text "要望をたくさん聞いてもらうと、そのぶん「借り」が増えていきます。"]
-              , H.li_ [] [text "経済の状況に逆らう要求に応じると、「政府の言いなりだ」と見られ、独立性の評判が下がります。先を読んで動く人が多い国ほど、物価が目標に戻りにくくなります。"]
+              , H.li_ [] [text "経済の状況に逆らう要求に応じ、金利が教科書の目安の幅を外れると、「政府の言いなりだ」と見られ、独立性の評判が下がります。先を読んで動く人が多い国ほど、物価が目標に戻りにくくなります。"]
               , H.li_ [] [text "応じると約束して、代わりに要望を通してもらう取引もできます。約束を破ると、関係も評判も大きく損ない、その政権とは二度と取引できません。"]
               , H.li_ [] [text "内閣支持率が高い政府の要求ほど、重く受け取られます。国が荒れていても、誕生したばかりの政権は支持が厚く、1年ほどで実情に見合う水準へ近づきます。"]
               , H.li_ [] [text "応じたかどうかは、期限までの期間の後半の平均で判断されます。最後だけ合わせても効きません。"]
@@ -1105,6 +1105,10 @@ panel texts pace c s = case phase s.game of
         before = reading dial (standing s.game)
         after = reading dial s.draft
 
+-- | Whether economists differ in this game. In older ones they do not.
+debated :: Session -> Bool
+debated s = (setup s.game).scenario.debatable
+
 -- | The relations as they will be if the player decides like this.
 prospective :: Session -> Rapport
 prospective s =
@@ -1151,7 +1155,7 @@ demandOf' texts s fresh d =
         <> maybe
           "銀行についての要求なので、応じても独立性の評判には響きません。"
           (counselStory d.claim)
-          (counsel d s.draft.policy now)
+          (counsel (textbookRates (debated s) now) d s.draft.policy)
     met = compliance d (settingOf d.claim s.draft.policy)
     progress =
       H.div_
@@ -1278,12 +1282,17 @@ briefing trading mandate s =
                   <> "いまは"
                   <> percent 2 (standing s.game).policy.policyRate
                   <> ")。"
-                  <> advice mandate (advise dials (standing s.game) now)
+                  <> advice mandate (advise dials wanted (standing s.game) now)
               )
           , H.small_
               []
               [ text
-                  ( "目安は物価と失業だけから決まり、借金や"
+                  ( ( case lean now of
+                        PricesHigh | several -> "物価を重くみるほど高め、雇用を重くみるほど低めです。"
+                        PricesLow | several -> "雇用を重くみるほど高め、物価を重くみるほど低めです。"
+                        _ -> ""
+                    )
+                      <> "目安は物価と失業だけから決まり、借金や"
                       <> (if trading then "銀行、通貨" else "銀行")
                       <> "のことは考えていません。"
                   )
@@ -1323,12 +1332,17 @@ briefing trading mandate s =
     now = latestReport s.game
     old = reference s
     (guided, beyond)
-      | wanted > guideRate now = ("上限の" <> percent 0 (guideRate now), formula)
-      | wanted < guideRate now = ("下限の" <> percent 0 (guideRate now), formula)
-      | otherwise = (percent 1 wanted, "")
-      where
-        wanted = textbookRate now
-        formula = "計算では" <> percent 1 wanted <> "。"
+      | several = (rates guides, "")
+      | wanted.lower > guides.lower = ("上限の" <> percent 0 guides.upper, formula)
+      | wanted.upper < guides.upper = ("下限の" <> percent 0 guides.lower, formula)
+      | otherwise = (rates guides, "")
+    formula = "計算では" <> rates wanted <> "。"
+    rates x
+      | percent 1 x.lower == percent 1 x.upper = percent 1 x.lower
+      | otherwise = fixed 1 (100 * x.lower) <> "〜" <> percent 1 x.upper
+    wanted = textbookRates (debated s) now
+    guides = attainableBand wanted
+    several = guides.lower < guides.upper
     lending = (standing s.game).policy.emergencyLending
     dials = dialsFor trading mandate <> requestsFor mandate
     gravity = \case
