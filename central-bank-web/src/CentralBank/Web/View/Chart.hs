@@ -10,6 +10,7 @@ module CentralBank.Web.View.Chart
   , Label (..)
   , labelText
   , chart
+  , chartWith
   )
 where
 
@@ -69,7 +70,6 @@ right = 470
 top = 8
 bottom = 166
 
--- | The last argument but one is the time pointed at.
 chart
   :: (a -> Double)
   -- ^ When something was.
@@ -78,14 +78,26 @@ chart
   -> NonEmpty a
   -- ^ Newest first.
   -> Maybe Double
+  -- ^ The time pointed at.
   -> Chart a
   -> View context props model Message
-chart timeOf windowYears reports pointedAt c =
+chart = chartWith (const [])
+
+-- | Puts something behind the title of the chart.
+chartWith
+  :: (Chart a -> [View context props model Message])
+  -> (a -> Double)
+  -> Double
+  -> NonEmpty a
+  -> Maybe Double
+  -> Chart a
+  -> View context props model Message
+chartWith extra timeOf windowYears reports pointedAt c =
   H.figure_
     [HP.class_ "chart"]
     [ H.figcaption_
         []
-        [ H.h3_ [] [text c.title, H.small_ [] [text c.unit]]
+        [ H.h3_ [] ([text c.title, H.small_ [] [text c.unit]] <> extra c)
         , H.ul_
             [HP.class_ "legend"]
             [ H.li_

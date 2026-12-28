@@ -11,6 +11,7 @@ import CentralBank.Random (Seed (..))
 import CentralBank.Report (Alarm (..), Report (..))
 import CentralBank.Survey (Precision (..))
 import CentralBank.Web.Briefing (Verdict (..))
+import CentralBank.Web.Statistic
 import CentralBank.Web.Tab
 
 test_tab :: TestTree
@@ -32,6 +33,15 @@ test_tab =
         marked 0 x{creditSupply = 0.8} @?= [(Details, Notable)]
         marked 0 x{emergencyLoans = 0.1} @?= [(Details, Alarming)]
         marked 1 x{emergencyLoans = 0.1} @?= []
+    , testCase "each problem is blamed on its own figure" $ do
+        x <- calmReport
+        let blamed y =
+              [(s, v) | s <- [minBound ..], let v = concernAbout y s, v /= Normal]
+        blamed x @?= []
+        blamed x{sharePrices = 2.4} @?= [(SharePrices, Alarming)]
+        blamed x{landPrices = 1.65} @?= [(LandPrices, Notable)]
+        blamed x{alarm = Warning, debtAlarm = Emergency}
+          @?= [(DebtCredit, Alarming), (Stability, Notable)]
     , testCase "only countries that trade have a tab for the world abroad" $
         filter (`notElem` tabsFor False) (tabsFor True) @?= [Abroad]
     ]

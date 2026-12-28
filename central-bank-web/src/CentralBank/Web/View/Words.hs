@@ -58,6 +58,7 @@ module CentralBank.Web.View.Words
   , guideline
   , remark
   , strainStory
+  , swingStory
   , advice
   , debtStory
   , delay
@@ -71,6 +72,7 @@ import Data.List.NonEmpty qualified as NonEmpty
 import Data.Maybe (fromMaybe)
 import Data.Word (Word64)
 import Miso.String (MisoString, ms)
+import Miso.String qualified as MS
 import Numeric (showFFloat)
 
 import CentralBank.Assessment
@@ -810,6 +812,43 @@ strainStory lending x strain =
     <> (if soundCapital then "" else "緊急融資では、自己資本の不足は直せません。")
   where
     soundCapital = soundBanks x
+
+{- | Why the prices of shares or land deserve attention. It must not tell whether there is
+a bubble, only what the published figures suggest (docs/DESIGN.md §6.18).
+-}
+swingStory :: Report -> Side -> NonEmpty Finding -> MisoString
+swingStory x side found = case side of
+  Above ->
+    MS.intercalate "、" (zipWith dear ("最初の水準の" : repeat "") figures)
+      <> "に上がっています。"
+      <> ( if SharePrices `elem` figures
+             then
+               "企業の利益や金利だけでは説明しにくい高さで、急に下がると景気が冷え、失業が増えやすくなります。"
+             else "地価は好景気や低い金利だけでも上がるので、行き過ぎとは限りません。"
+         )
+      <> ( if heavyDebts x
+             then "企業の債務も多いので、下がったときに貸し渋りまで重ならないか、注意が必要です。"
+             else
+               "企業の債務は落ち着いているので、下がっても貸し渋りにまで広がるおそれは小さそうです。"
+         )
+  Below ->
+    MS.intercalate "、" (zipWith cheap ("最初の水準より" : repeat "") figures)
+      <> "低くなっています。"
+      <> "たいていは、景気や利益の悪化か、高い金利を映したものです。値段そのものより、元の原因に手を打つ場面です。"
+  where
+    figures = map (.statistic) (NonEmpty.toList found)
+    dear compared statistic =
+      statisticName statistic
+        <> "が"
+        <> compared
+        <> fixed 1 (measure statistic x / 100)
+        <> "倍"
+    cheap compared statistic =
+      statisticName statistic
+        <> "が"
+        <> compared
+        <> fixed 0 (100 - measure statistic x)
+        <> "%"
 
 -- | What the doubt about public debt means, and what helps.
 debtStory :: Mandate -> Report -> MisoString

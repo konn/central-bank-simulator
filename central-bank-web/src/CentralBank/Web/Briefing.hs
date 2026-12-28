@@ -10,6 +10,8 @@ module CentralBank.Web.Briefing
   , findings
   , foreignFindings
   , marketFindings
+  , marketSwings
+  , heavyDebts
   , Advice (..)
   , advise
   , Counsel (..)
@@ -138,6 +140,24 @@ marketFindings x =
   [ judge x SharePrices 100 (never, 45) (50, 100)
   , judge x LandPrices 100 (never, 25) (30, 70)
   ]
+
+{- | Shares and land that are strangely dear, and those that are strangely cheap. The
+reasons differ, but those of each group belong together.
+-}
+marketSwings :: Report -> [(Side, NonEmpty Finding)]
+marketSwings x =
+  [ (side, found)
+  | side <- [Above, Below]
+  , Just found <-
+      [ NonEmpty.nonEmpty
+          [f | f <- marketFindings x, f.verdict /= Normal, f.side == side]
+      ]
+  ]
+
+-- | Whether firms owe more than usual, so that a fall of prices could reach the banks.
+heavyDebts :: Report -> Bool
+heavyDebts x =
+  or [f.verdict /= Normal | f <- findings x, f.statistic == FirmDebt]
 
 never :: Double
 never = 1 / 0

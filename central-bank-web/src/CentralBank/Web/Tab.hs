@@ -6,6 +6,7 @@ module CentralBank.Web.Tab
   ( Tab (..)
   , tabsFor
   , concern
+  , concernAbout
   )
 where
 
@@ -33,29 +34,37 @@ The first argument is how readily the central bank lends in an emergency, from 0
 concern :: Double -> Report -> Tab -> Verdict
 concern lending x = \case
   Activity -> worst [Inflation, Unemployment]
-  Money -> max (alarming x.debtAlarm) (worst [FirmDebt, CapitalAdequacy])
+  Money -> worst [DebtCredit, FirmDebt, CapitalAdequacy]
   Assets -> worst [SharePrices, LandPrices]
   Abroad -> worst [ExchangeRate, ForeignReserves]
-  People -> alarming x.alarm
+  People -> worst [Stability]
   Details -> max credit $ case reserveStrain lending x of
     Just Severe -> Alarming
     Just Slight -> Notable
     _ -> Normal
   Everything -> Normal
   where
-    alarming = \case
-      Quiet -> Normal
-      Warning -> Notable
-      Emergency -> Alarming
-    worst statistics =
-      maximum
-        ( Normal
-            : [ f.verdict
-              | f <- findings x <> foreignFindings x <> marketFindings x
-              , f.statistic `elem` statistics
-              ]
-        )
+    worst = maximum . map (concernAbout x)
     credit
       | x.creditSupply < 0.5 = Alarming
       | x.creditSupply < 0.99 = Notable
       | otherwise = Normal
+
+-- | How serious the state of a single figure is. The marks of the tabs follow from it.
+concernAbout :: Report -> Statistic -> Verdict
+concernAbout x = \case
+  DebtCredit -> alarming x.debtAlarm
+  Stability -> alarming x.alarm
+  statistic ->
+    maximum
+      ( Normal
+          : [ f.verdict
+            | f <- findings x <> foreignFindings x <> marketFindings x
+            , f.statistic == statistic
+            ]
+      )
+  where
+    alarming = \case
+      Quiet -> Normal
+      Warning -> Notable
+      Emergency -> Alarming

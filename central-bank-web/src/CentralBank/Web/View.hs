@@ -1197,6 +1197,15 @@ briefing trading mandate s =
              ]
          | marginsSqueezed now
          ]
+      <> [ H.p_
+             []
+             [ text
+                 ( icon (maximum (fmap (.verdict) found))
+                     <> swingStory now side found
+                 )
+             ]
+         | (side, found) <- marketSwings now
+         ]
       <> [ H.p_ [] [text (habitStory habit stronger)]
          | (habit, stronger) <- noticedLately now (news s.game)
          ]
@@ -1447,7 +1456,7 @@ evidence x =
         ]
         : [ H.div_
               [HP.class_ "charts", HE.onPointerLeave (const (PointAt Nothing))]
-              (map (chart (.time) 10 x.reports x.pointedAt) shown)
+              (map (chartWith warning (.time) 10 x.reports x.pointedAt) shown)
           | not (null shown)
           ]
           <> [ conditions x.trading x.before now
@@ -1459,6 +1468,15 @@ evidence x =
     )
   where
     now = NonEmpty.head x.reports
+    -- Shows which charts are the reason for the mark of a tab.
+    warning c =
+      mark $
+        maximum
+          ( Normal
+              : [ concernAbout now statistic
+                | Series{subject = Explained (Figure statistic)} <- c.series
+                ]
+          )
     shown =
       [ c
       | (tab, c) <- charts x.trading x.precision

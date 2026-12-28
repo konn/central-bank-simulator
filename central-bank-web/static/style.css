@@ -346,9 +346,9 @@ select.theme:hover { border-color: var(--ink-2); }
 .tabs { display: flex; flex-wrap: wrap; gap: 0.4rem; }
 .tabs button { padding: 0.3rem 0.9rem; font-size: 0.88rem; }
 .tabs button[aria-pressed="true"] { background: var(--accent-wash); border-color: var(--accent); color: var(--accent); font-weight: 600; }
-.tabs span { margin-left: 0.4em; font-size: 0.8em; }
-.tabs .notable { color: var(--warning); }
-.tabs .alarming { color: var(--critical); }
+:is(.tabs, .chart h3) span { margin-left: 0.4em; font-size: 0.8em; }
+:is(.tabs, .chart h3) .notable { color: var(--warning); }
+:is(.tabs, .chart h3) .alarming { color: var(--critical); }
 .charts { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 1rem; }
 @media (min-width: 87.5rem) {
   .charts:has(> :nth-child(3):last-child) { grid-template-columns: repeat(3, minmax(0, 1fr)); }

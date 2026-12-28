@@ -38,6 +38,20 @@ test_briefing =
         judged 1.2 0.06 @?= [(Notable, Above), (Notable, Below)]
         judged 2 0.01 @?= [(Alarming, Above), (Alarming, Below)]
         map fst (judged 0.8 0.4) @?= [Notable, Normal]
+    , testCase "strange prices of shares and land are explained, the dear ones first" $ do
+        x <- calmReport
+        let swings shares land =
+              [ (side, fmap (\f -> (f.statistic, f.verdict)) found)
+              | (side, found) <- marketSwings x{sharePrices = shares, landPrices = land}
+              ]
+        swings 1.4 1.2 @?= []
+        swings 2.4 1.65
+          @?= [(Above, (SharePrices, Alarming) :| [(LandPrices, Notable)])]
+        swings 0.5 1.4
+          @?= [ (Above, (LandPrices, Notable) :| [])
+              , (Below, (SharePrices, Notable) :| [])
+              ]
+        map heavyDebts [x, x{firmDebt = 1.2}] @?= [False, True]
     , testCase "the advice weighs prices against jobs" $ do
         x <- calmReport
         advise [] (atRate 3) x{inflation = 0.04} @?= Tighten
