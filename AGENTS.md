@@ -68,7 +68,7 @@ Package `central-bank-web`, the browser UI, under `src/CentralBank/Web`:
 - `View.Words`, `View.Glossary`: labels of controls and figures, numbers in words, and the explanations of terms
 - `static/`: page, styles, the Wasm loader, `theme.js`, which runs before the first paint, `sound.mjs`, which turns the `data-*` attributes of `<main>` into sounds, `scroll.mjs`, which shows new screens and panes from their beginning, and `archive.mjs`, which keeps games and the pace in the local storage and carries games to other browsers in files and on the clipboard. `ci/scripts/assemble-web.sh` puts all of it, except the page, into a folder of `_site/` named after the contents, so that browsers never mix the cached files of two versions
 
-`cabal run central-bank-simulator -- assignments|difficulty|council|situations|incidents|levers|parties|governance|survival|waves` reproduces the numbers in `docs/DESIGN.md` §6. `assignments`, `difficulty`, `council` and `waves` accept names of countries, such as `difficulty Ordinary CurrencyCrisis`, so that several can run at the same time. After changing an equation or coefficient, run it and update the tables.
+`cabal run central-bank-simulator -- assignments|difficulty|council|situations|incidents|levers|parties|governance|survival|waves|powers` reproduces the numbers in `docs/DESIGN.md` §6. `waves` measures mode A and `powers` mode C, both without and with waves of wage demands, like `council` for mode B. `assignments`, `difficulty`, `council`, `waves` and `powers` accept names of countries, such as `difficulty Ordinary CurrencyCrisis`, so that several can run at the same time. After changing an equation or coefficient, run it and update the tables.
 
 ## Architecture rules
 

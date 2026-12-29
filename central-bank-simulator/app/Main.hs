@@ -1,7 +1,7 @@
 {- | Reproduces the experiments of docs/DESIGN.md §6.
 
-Usage: @central-bank-simulator [assignments|difficulty|council|situations|incidents|levers|parties|governance|survival|waves]@.
-Without an argument, everything is printed. After @assignments@, @difficulty@, @council@ and @waves@, names of countries may follow.
+Usage: @central-bank-simulator [assignments|difficulty|council|situations|incidents|levers|parties|governance|survival|waves|powers]@.
+Without an argument, everything is printed. After @assignments@, @difficulty@, @council@, @waves@ and @powers@, names of countries may follow.
 -}
 module Main (main) where
 
@@ -42,11 +42,13 @@ main =
         >> parties
         >> governance
         >> survival
-        >> waves []
+        >> waves CentralBankOnly []
+        >> waves WholeGovernment []
     "assignments" : names -> assignments names
     "difficulty" : names -> difficulty names
     "council" : names -> council names
-    "waves" : names -> waves names
+    "waves" : names -> waves CentralBankOnly names
+    "powers" : names -> waves WholeGovernment names
     ["situations"] -> situations
     ["incidents"] -> incidents
     ["levers"] -> levers
@@ -55,7 +57,7 @@ main =
     ["survival"] -> survival
     _ ->
       putStrLn
-        "usage: central-bank-simulator [assignments|difficulty|council|situations|incidents|levers|parties|governance|survival|waves]"
+        "usage: central-bank-simulator [assignments|difficulty|council|situations|incidents|levers|parties|governance|survival|waves|powers]"
 
 -- | A run, reduced to its snapshots and how it ended.
 data Run = Run{snapshots :: [Snapshot], ending :: Maybe (Double, Collapse)}
@@ -213,9 +215,10 @@ difficulty names =
 
 {- | How far waves of wage demands (§5.21) come within ten years, and how likely two full
 terms are, by how the governor reacts. Those who react know the true strength of the wave.
+A governor with the powers of the government may use the budget, too.
 -}
-waves :: [String] -> IO ()
-waves names =
+waves :: Mandate -> [String] -> IO ()
+waves mandate names =
   sequence_
     [ printf
         "%-20s %-8s %-5s lost %2d of %d; two terms %3.0f%%; signs %.1f; spread %3.0f%%; raged %3.0f%%; still on %3.0f%%; inflation %4.1f%%; jobless %4.1f%%\n"
@@ -236,7 +239,8 @@ waves names =
         (100 * mean [mean (map unemployment (inOffice r)) | r <- runs])
     | (name, world) <- worlds
     , null names || name `elem` names
-    , (habit, strategy) <- habits
+    , (habit, strategy) <-
+        habits <> (if mandate == WholeGovernment then budgets else [])
     , organised <- [False, True]
     , let runs =
             [ either
@@ -258,28 +262,57 @@ waves names =
     worlds =
       [ ( show country
         , const
-            (trading (sandbox country CentralBankOnly ordinary Overthrowable))
+            (trading (sandbox country mandate ordinary Overthrowable))
         )
-      | country <- [minBound .. maxBound]
+      | country <- countriesFor mandate
       ]
-        <> [ (show what, assign what CentralBankOnly)
-           | what <- [minBound .. maxBound]
+        <> [ (show what, assign what mandate)
+           | what <- assignmentsFor mandate
            ]
     habits =
       [ ("steady", steady)
       , ("rule", ruleOfThumb)
       , ("early", raising 0.1 0.015)
       , ("late", raising 0.6 0.05)
-      , ( "textbook"
-        , \cal now seen ->
-            rated
-              (\x _ -> bookRate x.flow.inflation (unemployment x))
-              seen
-              (ruleOfThumb cal now seen)
-        )
+      , ("textbook", textbook)
       , ("restore", restoring)
       ]
         :: [(String, Strategy)]
+    budgets =
+      [ ("rule+jobs", \cal now seen -> hiring (ruleOfThumb cal now seen))
+      , ("rule+all", \cal now seen -> spending seen (ruleOfThumb cal now seen))
+      , ("book+jobs", \cal now seen -> hiring (textbook cal now seen))
+      ]
+        :: [(String, Strategy)]
+    textbook cal now seen =
+      rated
+        (\x _ -> bookRate x.flow.inflation (unemployment x))
+        seen
+        (ruleOfThumb cal now seen)
+    -- Public work for everybody who looks for it.
+    hiring = budgeting 0
+    budgeting more action =
+      Action
+        { policy = action.policy
+        , wishes = planned action.wishes
+        , appeal = action.appeal
+        }
+      where
+        planned FiscalInput{spendingShare = usual, jobGuarantee = _, ..} =
+          FiscalInput
+            { spendingShare = max 0.15 (min 0.28 (usual + more))
+            , jobGuarantee = 1
+            , ..
+            }
+    -- Also spend more while people are out of work, and less while prices rise.
+    spending seen action = case seen of
+      Nothing -> hiring action
+      Just x ->
+        budgeting
+          ( 0.5 * max 0 (normalEmployment - x.flow.employmentRate)
+              - 0.5 * max 0 (x.flow.inflation - 0.04)
+          )
+          action
     -- Raise the policy rate by so much while the wave is stronger than that.
     raising level amount cal now seen =
       rated
@@ -333,15 +366,17 @@ waves names =
 
 {- | How governors fare who follow the rule of thumb, but treat the demands of the
 government (§5.19) differently: the chance of two full terms, how they stand after ten
-years, and how often their independence was ever in doubt.
+years, and how often their independence was ever in doubt, without and with waves of
+wage demands (§5.21).
 -}
 council :: [String] -> IO ()
 council names =
   sequence_
     [ printf
-        "%-20s %-8s lost %2d of %d; two terms %3.0f%%; favour %5.2f; independence %.2f (%3.0f%% below 0.8); demands %.1f, met %3.0f%%\n"
+        "%-20s %-8s %-5s lost %2d of %d; two terms %3.0f%%; favour %5.2f; independence %.2f (%3.0f%% below 0.8); demands %.1f, met %3.0f%%; spread %3.0f%%\n"
         name
         habit
+        (if organised then "waves" else "none")
         (length [() | (_, _, True) <- ends])
         (length ends)
         (100 * mean [chance | (chance, _, _) <- ends])
@@ -354,6 +389,7 @@ council names =
             / max 1 (fromIntegral (length (concatMap judged games)))
             :: Double
         )
+        (100 * mean [if spread g then 1 else 0 | g <- games])
     | (name, world) <- worlds
     , null names || name `elem` names
     , (habit, pressed, answer) <-
@@ -365,12 +401,15 @@ council names =
         , ("textbook", bargaining, \g _ -> rated (guide g))
         , ("flatter", bargaining, \g now -> heeding (\_ _ -> True) g now . flattering g)
         ]
+    , organised <- [False, True]
     , let games =
             [ govern
                 answer
                 ( start
                     ( Setup
-                        (rules (pressed (world (Seed n))))
+                        ( (if organised then organising else id)
+                            (rules (pressed (world (Seed n))))
+                        )
                         (Seed n)
                         Endless
                         Surveyed
@@ -411,7 +450,7 @@ council names =
       InMeeting _ -> decide (choice answer g) g
       _ -> advance g
     choice answer g =
-      let now = (NonEmpty.head (observations g)).snapshot
+      let now = truth g
        in answer g now (ruleOfThumb (calibrationOf g) now.time (Just now))
     with policy a = Action{policy, wishes = a.wishes, appeal = a.appeal}
     rated rate a = with (setTo (max (-0.02) (min 0.2 rate)) a.policy) a
@@ -428,6 +467,9 @@ council names =
         rated
           (wishOf party (electionWithinYear (latestReport g).time) (guide g))
       Nothing -> id
+    spread games =
+      or [momentumOf (truth g).inputs.disturbance > 0.2 | g <- games]
+    truth g = (NonEmpty.head (observations g)).snapshot
     doubted games =
       or [r.independence < 0.8 | g <- games, Just r <- [relations g]]
     calibrationOf g =
