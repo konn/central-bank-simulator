@@ -11,6 +11,7 @@ import CentralBank.Game
 import CentralBank.Random (Seed (..))
 import CentralBank.Report
 import CentralBank.Survey (Precision (..))
+import CentralBank.Wages (Stage (..))
 import CentralBank.Web.Press (Lead (..))
 import CentralBank.Web.Press qualified as Press
 
@@ -85,6 +86,15 @@ test_press =
         lead (at 1.1 Quiet) [fad, alarmed] @?= Newsworthy fad
         lead (at 1.1 Warning) [fad, alarmed] @?= Newsworthy alarmed
         isPastime (lead (at 1.5 Quiet) [fad])
+    , testCase "a sign of wage demands never displaces a crisis, but a spreading wave does for a while" $ do
+        calm <- quietReport
+        let rally stage = News{time = 1, event = Rallied stage}
+            alarmed = News{time = 0.5, event = AlarmRaised Warning}
+            at t alarm = calm{time = t, alarm} :: Report
+        lead (at 1.1 Quiet) [rally Stirring] @?= Newsworthy (rally Stirring)
+        lead (at 1.1 Warning) [rally Stirring, alarmed] @?= Newsworthy alarmed
+        lead (at 1.1 Warning) [rally Spreading, alarmed] @?= Newsworthy (rally Spreading)
+        isPastime (lead (at 1.5 Quiet) [rally Raging])
     , testCase "nothing displaces the end of a governor" $ do
         calm <- quietReport
         let alarmed = News{time = 3, event = AlarmRaised Emergency}

@@ -16,6 +16,7 @@ module CentralBank.Hindsight
   , balances
   , burstRisk
   , landingChance
+  , waveMomentum
   , Fate (..)
   , fates
 
@@ -46,6 +47,7 @@ import CentralBank.Report (Report)
 import CentralBank.Scenarios (ruleOfThumb)
 import CentralBank.Simulation
 import CentralBank.Survey (Observation (..), known)
+import CentralBank.Wages (momentumOf)
 
 -- | Everything about the course of a game so far. Lists start with the newest.
 data Hindsight = Hindsight
@@ -172,6 +174,10 @@ burstRisk x =
   (\age -> 1 - exp (-(burstingRate age x))) <$> x.inputs.markets.frenzy
 landingChance x =
   (\age -> 1 - exp (-(landingRate age x))) <$> x.inputs.markets.frenzy
+
+-- | How strong a wave of wage demands is, from 0 to 1.
+waveMomentum :: Snapshot -> Double
+waveMomentum x = momentumOf x.inputs.disturbance
 
 -- | What a fad came to.
 data Fate

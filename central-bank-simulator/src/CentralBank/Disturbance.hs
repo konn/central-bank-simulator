@@ -60,6 +60,8 @@ data Volatility = Volatility
     -- years. Zero means not at all.
   , bubblesPerYear :: !Double
     -- ^ How often a bubble begins in quiet times, see "CentralBank.Bubble".
+  , wavesPerYear :: !Double
+    -- ^ How often workers begin to demand more, see "CentralBank.Wages".
   , politicalTurnover :: !Double
     -- ^ Scales the probability that the government changes. Zero means never.
   }
@@ -78,12 +80,13 @@ ordinary =
     , incidentsPerYear = 2
     , escalation = 1
     , bubblesPerYear = 0.3
+    , wavesPerYear = 0.4
     , politicalTurnover = 1
     }
 
--- | Without bubbles, and with incidents that never become worse.
+-- | Without bubbles and waves of wage demands, and with incidents that never become worse.
 uneventful :: Volatility -> Volatility
-uneventful v = v{escalation = 0, bubblesPerYear = 0}
+uneventful v = v{escalation = 0, bubblesPerYear = 0, wavesPerYear = 0}
 
 -- | How far the escalation has gone at the given time, from 0 to 'escalation'.
 escalationAt :: Volatility -> Double -> Double
@@ -91,7 +94,7 @@ escalationAt v now = v.escalation * max 0 (min 1 (now / 10))
 
 -- | No fluctuations, no random incidents and no changes of government, for experiments.
 still :: Volatility
-still = Volatility none none none none none 0 0 0 0
+still = Volatility none none none none none 0 0 0 0 0
   where
     none = Fluctuation 0 1
 
@@ -287,6 +290,7 @@ aftermath incidents now =
         , foreignRate = sumOf (.foreignRate)
         , exuberance = sumOf (.exuberance)
         , marketMood = sumOf (.marketMood)
+        , wagePush = sumOf (.wagePush)
         }
       where
         impact = impactOf x.kind
@@ -326,6 +330,7 @@ disturbances dt volatility shocks incidents gens = proc now -> do
         , foreignRate = after.foreignRate
         , exuberance = after.exuberance
         , marketMood = after.marketMood
+        , wagePush = after.wagePush
         }
   where
     signal x = ornsteinUhlenbeck dt x.persistence x.deviation

@@ -70,9 +70,9 @@ test_archive =
         let skipped = details{course = details.course{decisions = []}}
         assertBool "refused" (isNothing (reopen usual skipped))
     , testCase "a game from before the council goes on without demands, and with a country that never changes" $ do
-        let calm = usual{pressing = False, learning = False, honeymoon = False, debatable = False, gossiping = False}
+        let calm = usual{pressing = False, learning = False, honeymoon = False, debatable = False, gossiping = False, organised = False}
             former = summarise "旧作" calm sample
-            old = without "\"pressing\":false," . without "\"learning\":false," . without "\"honeymoon\":false," . without "\"debatable\":false," . without "\"gossiping\":false,"
+            old = without "\"pressing\":false," . without "\"learning\":false," . without "\"honeymoon\":false," . without "\"debatable\":false," . without "\"gossiping\":false," . without "\"organised\":false,"
         fmap (.conditions) (decodeSummary (old (encodeSummary former))) @?= Just calm
         (setupOf calm).scenario.authority @?= PersuadableGovernment moderate
         (setupOf calm).scenario.learning @?= False
@@ -82,6 +82,8 @@ test_archive =
         (setupOf usual).scenario.debatable @?= True
         (setupOf calm).scenario.gossiping @?= False
         (setupOf usual).scenario.gossiping @?= True
+        (setupOf calm).scenario.organised @?= False
+        (setupOf usual).scenario.organised @?= True
         (setupOf usual).scenario.learning @?= True
         (setupOf usual).scenario.authority @?= BargainingGovernment moderate
     , testCase "what cannot be read is reported, and the rest is kept" $ do
@@ -194,6 +196,7 @@ anyChoice = gen $ do
   honeymoon <- oneOf
   debatable <- oneOf
   gossiping <- oneOf
+  organised <- oneOf
   taxForesight <- share
   riskPremium <- share
   budgetRule <- share

@@ -354,6 +354,7 @@ choiceValue c =
     , "honeymoon" .= c.honeymoon
     , "debatable" .= c.debatable
     , "gossiping" .= c.gossiping
+    , "organised" .= c.organised
     , "doctrine"
         .= object
           [ "taxForesight" .= c.doctrine.taxForesight
@@ -576,6 +577,7 @@ choiceFrom = withObject "a choice" \o -> do
   debatable <- o .:? "debatable" .!= False
   -- And those from before people argued about the motives of the governor.
   gossiping <- o .:? "gossiping" .!= False
+  organised <- o .:? "organised" .!= False
   doctrine <- o .:? "doctrine" >>= maybe (pure usual.doctrine) doctrineFrom
   -- Games that do not tell are from when regimes did not fall by default.
   regime <- known "regime" Unshakeable

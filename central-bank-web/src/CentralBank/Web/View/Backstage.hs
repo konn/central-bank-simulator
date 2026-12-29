@@ -195,6 +195,20 @@ backstage texts c pointedAt h =
          | not (null (fates (game h)))
          ]
       <> [ section
+             "賃上げの波"
+             "労働組合の賃上げ要求がほかの業界に広がると、賃金の伸びが最大で年3ポイント上がり、その費用が物価に移ります。物価高と人手不足で勢いづき、物価への信頼と失業で弱まります。1年を過ぎると、人々は疲れて勢いが落ちていきます。兆しの多くは、広がらずに消えます。"
+             (drawing (.time) actual)
+             [ Chart
+                 { title = "賃上げの波の勢い"
+                 , unit = "%"
+                 , series = [line "勢い" (Just . waveMomentum)]
+                 , reference = Nothing
+                 , atLeast = (0, 100)
+                 }
+             ]
+         | any ((> 0) . waveMomentum) actual
+         ]
+      <> [ section
              "別の政策をとっていたら"
              "同じ国、同じ出来事で、政策だけを変えてやり直した結果です。「据え置き」は前任者のまま何も変えず、「教科書どおり」は予想インフレ率と失業率を見て金利を動かし、困った銀行には融資します。教科書どおりの総裁は正確な数字を見ているので、あなたより有利です。"
              (drawing (.at) compared)

@@ -13,7 +13,7 @@ import Test.Tasty.HUnit (assertBool, assertFailure, testCase, (@?=))
 
 import CentralBank.Arbitrary
 import CentralBank.Assignments
-import CentralBank.Countries (Mandate (..))
+import CentralBank.Countries (Mandate (..), organising)
 import CentralBank.Disturbance (SupplyShock (..))
 import CentralBank.Economy (Outcome (..), Snapshot (..), unemployment, unrest)
 import CentralBank.Economy.Dynamics
@@ -129,5 +129,5 @@ decade strategy what n =
     Just
     (play world (Seed n) (succeeding world (strategy world)) years)
   where
-    world = assign what CentralBankOnly (Seed n)
+    world = organising (assign what CentralBankOnly (Seed n))
     years = 10 + fromIntegral world.priorYears

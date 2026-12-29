@@ -32,6 +32,7 @@ Package `central-bank-simulator`, the pure core, under `src/CentralBank`:
 - `Council`: what governments demand from the governor in mode B, what they owe each other, promises, the reputation of independence, and the `Rumour`: how people argue whether the governor is flexible or obedient (`docs/DESIGN.md` §5.19). `Game` keeps the `Relations`; the economy only learns the reputation
 - `Habits`: how the player's years in office change the nature of the country, by up to a quarter (`docs/DESIGN.md` §5.20). `Economy.Dynamics.shaped` applies it to the coefficients
 - `Bubble`: fads, some of which grow into bubbles in quiet times and burst at an unknown moment. Unlike other incidents they depend on the player. The public must not learn which fad is the seed of a bubble (`Craze` is public, `Turn` is not)
+- `Wages`: waves of wage demands, which spread while prices rise and workers are scarce (`docs/DESIGN.md` §5.21). They depend on the player, too, and only the later stages prompt meetings. The true momentum belongs into spoiler mode
 - `Markets`: the prices of shares and land, which mirror the economy and never affect it
 - `Foresight`: three forecasters with different beliefs, and how people divide their attention among them. They must never see future events
 - `Disturbance`, `Random`: supply shocks, fluctuations, incidents, and seeded random streams
@@ -67,7 +68,7 @@ Package `central-bank-web`, the browser UI, under `src/CentralBank/Web`:
 - `View.Words`, `View.Glossary`: labels of controls and figures, numbers in words, and the explanations of terms
 - `static/`: page, styles, the Wasm loader, `theme.js`, which runs before the first paint, `sound.mjs`, which turns the `data-*` attributes of `<main>` into sounds, `scroll.mjs`, which shows new screens and panes from their beginning, and `archive.mjs`, which keeps games and the pace in the local storage and carries games to other browsers in files and on the clipboard. `ci/scripts/assemble-web.sh` puts all of it, except the page, into a folder of `_site/` named after the contents, so that browsers never mix the cached files of two versions
 
-`cabal run central-bank-simulator -- assignments|difficulty|council|situations|incidents|levers|parties|governance|survival` reproduces the numbers in `docs/DESIGN.md` §6. `assignments`, `difficulty` and `council` accept names of countries, such as `difficulty Ordinary CurrencyCrisis`, so that several can run at the same time. After changing an equation or coefficient, run it and update the tables.
+`cabal run central-bank-simulator -- assignments|difficulty|council|situations|incidents|levers|parties|governance|survival|waves` reproduces the numbers in `docs/DESIGN.md` §6. `assignments`, `difficulty`, `council` and `waves` accept names of countries, such as `difficulty Ordinary CurrencyCrisis`, so that several can run at the same time. After changing an equation or coefficient, run it and update the tables.
 
 ## Architecture rules
 

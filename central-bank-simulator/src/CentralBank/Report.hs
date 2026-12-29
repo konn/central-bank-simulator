@@ -30,6 +30,7 @@ import CentralBank.Economy
 import CentralBank.Economy.Dynamics
 import CentralBank.Economy.State (State (..))
 import CentralBank.Fiscal (Authority (..), Party, ReliefKind (..))
+import CentralBank.Wages (Stage)
 
 -- | All ratios are fractions, not percentages. Amounts are relative to GDP.
 data Report = Report
@@ -164,6 +165,8 @@ data Event
   | Happened !IncidentKind
   | -- | People are excited about something. Whether that matters, nobody can tell yet.
     Raving !Fad !Craze
+  | -- | Workers demand higher wages, or have come to terms.
+    Rallied !Stage
   | GovernmentFormed !Party
   | -- | In the council with the government.
     Negotiated !Turn

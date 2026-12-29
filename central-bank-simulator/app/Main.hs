@@ -1,7 +1,7 @@
 {- | Reproduces the experiments of docs/DESIGN.md §6.
 
-Usage: @central-bank-simulator [assignments|difficulty|council|situations|incidents|levers|parties|governance|survival]@.
-Without an argument, everything is printed. After @assignments@, @difficulty@ and @council@, names of countries may follow.
+Usage: @central-bank-simulator [assignments|difficulty|council|situations|incidents|levers|parties|governance|survival|waves]@.
+Without an argument, everything is printed. After @assignments@, @difficulty@, @council@ and @waves@, names of countries may follow.
 -}
 module Main (main) where
 
@@ -27,6 +27,7 @@ import CentralBank.Report (Event (..), Report (..), happenings)
 import CentralBank.Scenarios
 import CentralBank.Simulation
 import CentralBank.Survey (Observation (..), Precision (..))
+import CentralBank.Wages (momentumOf)
 
 main :: IO ()
 main =
@@ -41,9 +42,11 @@ main =
         >> parties
         >> governance
         >> survival
+        >> waves []
     "assignments" : names -> assignments names
     "difficulty" : names -> difficulty names
     "council" : names -> council names
+    "waves" : names -> waves names
     ["situations"] -> situations
     ["incidents"] -> incidents
     ["levers"] -> levers
@@ -52,7 +55,7 @@ main =
     ["survival"] -> survival
     _ ->
       putStrLn
-        "usage: central-bank-simulator [assignments|difficulty|council|situations|incidents|levers|parties|governance|survival]"
+        "usage: central-bank-simulator [assignments|difficulty|council|situations|incidents|levers|parties|governance|survival|waves]"
 
 -- | A run, reduced to its snapshots and how it ended.
 data Run = Run{snapshots :: [Snapshot], ending :: Maybe (Double, Collapse)}
@@ -207,6 +210,126 @@ difficulty names =
         ]
     mean xs = sum xs / fromIntegral (length xs) :: Double
     median xs = sort xs !! (length xs `div` 2)
+
+{- | How far waves of wage demands (§5.21) come within ten years, and how likely two full
+terms are, by how the governor reacts. Those who react know the true strength of the wave.
+-}
+waves :: [String] -> IO ()
+waves names =
+  sequence_
+    [ printf
+        "%-20s %-8s %-5s lost %2d of %d; two terms %3.0f%%; signs %.1f; spread %3.0f%%; raged %3.0f%%; still on %3.0f%%; inflation %4.1f%%; jobless %4.1f%%\n"
+        name
+        habit
+        (if organised then "waves" else "none")
+        (length (filter defeated runs))
+        (length runs)
+        ( 100
+            * mean
+              [if defeated r then 0 else renewal 5 r * renewal 10 r | r <- runs]
+        )
+        (mean [fromIntegral (length (signs r)) | r <- runs])
+        (share (any ((> 0.2) . momentum) . inOffice) runs)
+        (share (any ((> 0.6) . momentum) . inOffice) runs)
+        (share (any ((> 0.2) . momentum) . take 1 . reverse . inOffice) runs)
+        (100 * mean [mean (map (.flow.inflation) (inOffice r)) | r <- runs])
+        (100 * mean [mean (map unemployment (inOffice r)) | r <- runs])
+    | (name, world) <- worlds
+    , null names || name `elem` names
+    , (habit, strategy) <- habits
+    , organised <- [False, True]
+    , let runs =
+            [ either
+                (error . show)
+                id
+                ( play
+                    x
+                    (Seed n)
+                    (succeeding x strategy)
+                    (10 + fromIntegral x.priorYears)
+                )
+            | n <- [1 .. 60]
+            , let x =
+                    (if organised then organising else id)
+                      (learning (world (Seed n)))
+            ]
+    ]
+  where
+    worlds =
+      [ ( show country
+        , const
+            (trading (sandbox country CentralBankOnly ordinary Overthrowable))
+        )
+      | country <- [minBound .. maxBound]
+      ]
+        <> [ (show what, assign what CentralBankOnly)
+           | what <- [minBound .. maxBound]
+           ]
+    habits =
+      [ ("steady", steady)
+      , ("rule", ruleOfThumb)
+      , ("early", raising 0.1 0.015)
+      , ("late", raising 0.6 0.05)
+      , ( "textbook"
+        , \cal now seen ->
+            rated
+              (\x _ -> bookRate x.flow.inflation (unemployment x))
+              seen
+              (ruleOfThumb cal now seen)
+        )
+      , ("restore", restoring)
+      ]
+        :: [(String, Strategy)]
+    -- Raise the policy rate by so much while the wave is stronger than that.
+    raising level amount cal now seen =
+      rated
+        (\x rate -> if momentum x > level then rate + amount else rate)
+        seen
+        (ruleOfThumb cal now seen)
+    -- What suits countries in a crisis of prices or the currency (§6.7).
+    restoring cal now seen =
+      let action =
+            rated
+              ( \x _ ->
+                  max (-0.01) $
+                    0.03
+                      + 2.5 * (x.state.expectedInflation - 0.02)
+                      - max 0 (unemployment x - 0.06)
+              )
+              seen
+              (ruleOfThumb cal now seen)
+          scarce x = x.state.foreignReserves < 0.15 * x.flow.nominalOutput
+          policy =
+            action.policy
+              { emergencyLending = 1
+              , intervention = if maybe False scarce seen then 0.03 else 0
+              }
+       in Action{policy, wishes = action.wishes, appeal = action.appeal}
+    rated f seen action = case seen of
+      Nothing -> action
+      Just x ->
+        let policy =
+              setRate
+                (max (-0.02) (min 0.2 (f x action.policy.policyRate)))
+                action.policy
+         in Action{policy, wishes = action.wishes, appeal = action.appeal}
+    setRate policyRate PolicyInput{policyRate = _, ..} = PolicyInput{..}
+    momentum x = momentumOf x.inputs.disturbance
+    signs r =
+      [ ()
+      | (x, y) <- zip (inOffice r) (drop 1 (inOffice r))
+      , momentum x <= 0
+      , momentum y > 0
+      ]
+    defeated r = not (null [() | Collapsed _ _ <- r])
+    inOffice r = [x | Running x <- r, x.time >= 0]
+    renewal t r =
+      case [x | x <- inOffice r, x.time >= t - 1e-6] of
+        x : _
+          | unrest x < 0.6 -> min 1 (x.flow.trust / 0.8)
+        _ -> 0 :: Double
+    share f runs = 100 * mean [if f r then 1 else 0 | r <- runs]
+    mean xs = sum xs / fromIntegral (length xs) :: Double
 
 {- | How governors fare who follow the rule of thumb, but treat the demands of the
 government (§5.19) differently: the chance of two full terms, how they stand after ten

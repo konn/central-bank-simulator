@@ -410,7 +410,13 @@ respond message model = case message of
       Choosing _ -> model.nextLabel
       _ -> ""
     -- The player cannot choose these, but may come from an older game.
-    offered = model.choice{honeymoon = True, debatable = True, gossiping = True}
+    offered =
+      model.choice
+        { honeymoon = True
+        , debatable = True
+        , gossiping = True
+        , organised = True
+        }
     restarted m = m{beat = model.beat + 1}
     opening choice game =
       Session
@@ -541,6 +547,7 @@ moment s = case phase s.game of
   InMeeting Extraordinary -> Summoned
   InMeeting (Prompted _) -> Shaken
   InMeeting (Gripped _ _) -> Shaken
+  InMeeting (Pressed _) -> Shaken
   InMeeting (Reformed _) -> Shaken
   InMeeting (Alarmed _) -> Alerted
   InMeeting (Mistrusted _) -> Alerted
@@ -631,6 +638,7 @@ settle pace s
         InMeeting Regular -> not scheduled
         InMeeting (Prompted _) -> not (pace.heedsIncidents || scheduled)
         InMeeting (Gripped _ _) -> not (pace.heedsIncidents || scheduled)
+        InMeeting (Pressed _) -> not (pace.heedsIncidents || scheduled)
         InMeeting (Reformed _) -> not (pace.heedsIncidents || scheduled)
         _ -> False
     scheduled =

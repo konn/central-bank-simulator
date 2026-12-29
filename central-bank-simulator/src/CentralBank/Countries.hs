@@ -13,6 +13,7 @@ module CentralBank.Countries
   , welcoming
   , debating
   , gossipy
+  , organising
   , following
   , predecessorYears
   )
@@ -122,6 +123,10 @@ debating x = x{debatable = True}
 -- | Let people argue about the motives of the governor (§5.19).
 gossipy :: Scenario -> Scenario
 gossipy x = x{gossiping = True}
+
+-- | Let workers join in waves of wage demands (§5.21), if incidents escalate at all.
+organising :: Scenario -> Scenario
+organising x = x{organised = True}
 
 -- | Let a government that listens to the governor want something in return (§5.19).
 bargaining :: Scenario -> Scenario

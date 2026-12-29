@@ -92,6 +92,7 @@ import CentralBank.Random (Seed (..))
 import CentralBank.Replay (Change (..))
 import CentralBank.Report
 import CentralBank.Simulation (Action, Blunder (..), Scenario (..))
+import CentralBank.Wages (Stage (..))
 import CentralBank.Web.Briefing
 import CentralBank.Web.Dial
 import CentralBank.Web.Model
@@ -216,6 +217,8 @@ occasionWords texts scenario seed t governing = \case
           excited fad craze $
             texts.incidents (if craze == Burst then BubbleBurst else Mania)
      in scene Texts.IncidentMeeting [("name", name), ("story", story)]
+  Pressed Raging -> scene Texts.WagePeakMeeting []
+  Pressed _ -> scene Texts.WageMeeting []
   Consulted _ ->
     scene
       Texts.CouncilMeeting
@@ -256,6 +259,11 @@ headline texts seed = \case
   DebtDoubted _ -> says Texts.DebtDoubted []
   Happened kind -> nameOf (texts.incidents kind)
   Raving fad craze -> raveHeadline texts seed fad craze
+  Rallied stage -> case stage of
+    Stirring -> says Texts.WagesStirred []
+    Spreading -> says Texts.WagesSpread []
+    Raging -> says Texts.WagesRaged []
+    Settling -> says Texts.WagesSettled []
   GovernmentFormed party ->
     says Texts.GovernmentFormed [("party", partyName texts party)]
   Changed habit stronger -> case (habit, stronger) of

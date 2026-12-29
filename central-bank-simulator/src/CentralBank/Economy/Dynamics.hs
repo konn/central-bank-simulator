@@ -138,12 +138,14 @@ data Disturbance = Disturbance
     -- ^ How much more, or less, confident firms are than their business justifies.
   , marketMood :: !Double
     -- ^ By how much news lifts share prices, as a logarithm. The economy ignores it.
+  , wagePush :: !Double
+    -- ^ By how much a wave of wage demands (§5.21) speeds up wages, per year.
   }
   deriving (Show, Eq, Generic)
   deriving anyclass (NFData)
 
 calm :: Disturbance
-calm = Disturbance 0 0 0 0 0 0 0 0 0 0 0
+calm = Disturbance 0 0 0 0 0 0 0 0 0 0 0 0
 
 -- | The effects of two causes at once.
 together :: Disturbance -> Disturbance -> Disturbance
@@ -160,6 +162,7 @@ together a b =
     , foreignRate = a.foreignRate + b.foreignRate
     , exuberance = a.exuberance + b.exuberance
     , marketMood = a.marketMood + b.marketMood
+    , wagePush = a.wagePush + b.wagePush
     }
 
 -- | What a forecaster expects of the coming years.
@@ -510,6 +513,7 @@ flows native cal Inputs{policy, fiscal, disturbance, outlook, habits} s =
         + s.expectedInflation
         + 0.0015 * (1 / (1.01 - tightness) - 1 / (1.01 - normalEmployment))
         + 0.3 * log (normalWageShare / wageShare)
+        + disturbance.wagePush
     -- Public jobs are left for better paid ones, but less readily than unemployment.
     tightness = employmentRate + 0.3 * guaranteedShare
     guaranteedShare =

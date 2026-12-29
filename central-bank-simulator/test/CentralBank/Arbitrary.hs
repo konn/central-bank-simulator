@@ -132,6 +132,7 @@ genInputs = do
       <*> between (-0.02) 0.04
       <*> between (-2) 1.5
       <*> between (-0.5) 0.5
+      <*> between 0 0.03
   outlook <- Outlook <$> genOpinion <*> genOpinion <*> genOpinion
   let quote = Quote <$> between 0.2 5 <*> between 0.2 5
   markets <-
@@ -187,6 +188,7 @@ genScenario = do
   honeymoon <- Gen.elem (False :| [True])
   debatable <- Gen.elem (False :| [True])
   gossiping <- Gen.elem (False :| [True])
+  organised <- Gen.elem (False :| [True])
   blunder <-
     Gen.choose
       (pure Nothing)

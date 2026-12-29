@@ -48,6 +48,8 @@ data Choice = Choice
   , debatable :: !Bool
   , gossiping :: !Bool
     -- ^ Whether economists differ about the right policy rate. The same holds for it.
+  , organised :: !Bool
+    -- ^ Whether workers may begin waves of wage demands. The same holds for it.
   , doctrine :: !Doctrine
     -- ^ How far the country of the sandbox follows standard economics. Scenarios hide theirs.
   , regime :: !Regime
@@ -73,6 +75,7 @@ usual =
     , honeymoon = True
     , debatable = True
     , gossiping = True
+    , organised = True
     , doctrine = leaning 0
     , regime = Overthrowable
     , tenured = Terms
@@ -119,4 +122,5 @@ setupOf c = case c.venture of
         . (if c.honeymoon then welcoming else id)
         . (if c.debatable then debating else id)
         . (if c.gossiping then gossipy else id)
+        . (if c.organised then organising else id)
     seed = Seed c.seedNumber

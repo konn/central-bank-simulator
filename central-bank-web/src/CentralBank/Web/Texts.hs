@@ -107,6 +107,10 @@ data Headline
   | MoneySettledDown
   | PatienceRanThin
   | PatienceReturned
+  | WagesStirred
+  | WagesSpread
+  | WagesRaged
+  | WagesSettled
   deriving (Show, Eq, Enum, Bounded)
 
 data Scene
@@ -122,6 +126,10 @@ data Scene
   | DebtEmergencyMeeting
   | IncidentMeeting
   | SoftLandingMeeting
+  | -- | A wave of wage demands has spread.
+    WageMeeting
+  | -- | It has reached its height.
+    WagePeakMeeting
   | ReformMeeting
   | -- | The government demands something before the budget.
     CouncilMeeting

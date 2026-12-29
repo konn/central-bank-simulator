@@ -81,6 +81,7 @@ import CentralBank.Report
 import CentralBank.Simulation
 import CentralBank.Stepping (step)
 import CentralBank.Survey
+import CentralBank.Wages (Stage (..))
 
 data Setup = Setup
   { scenario :: !Scenario
@@ -135,6 +136,8 @@ data Occasion
     Prompted !IncidentKind
   | -- | A bubble began or ended.
     Gripped !Fad !Craze
+  | -- | A wave of wage demands has spread, or reached its height.
+    Pressed !Stage
   | -- | Another party came to power.
     Reformed !Party
   | -- | The government demands something in the council before the budget (§5.19).
@@ -463,7 +466,7 @@ advance g = case g.phase of
       _ -> Nothing
     applied =
       maybe g.inForce (\request -> withSupport request.level g.inForce) approved
-    (World{outcome, rulers = governing, stirs = stirring, favours}, machine) =
+    (World{outcome, rulers = governing, stirs = stirring, rallies, favours}, machine) =
       step g.machine (applied, rapport g)
     (errors, office) = step g.office ()
     (mood, moods) = step g.moods ()
@@ -530,6 +533,7 @@ advance g = case g.phase of
                   <> map GovernmentFormed (toList reform)
                   <> map Negotiated turns
                   <> map (uncurry Raving) crazes
+                  <> map Rallied rallies
                   <> map (Happened . (.kind)) struck
                   <> filter
                     (not . (isJust reform &&) . aboutTaxes)
@@ -554,6 +558,8 @@ advance g = case g.phase of
       | (fad, craze) : _ <-
           filter ((`elem` [Began, Burst, Settled]) . snd) crazes =
           Just (Gripped fad craze)
+      | stage : _ <- filter (`elem` [Spreading, Raging]) rallies =
+          Just (Pressed stage)
       | x : _ <- struck = Just (Prompted x.kind)
       | claim : _ <- [claim | Demanded claim <- turns] = Just (Consulted claim)
       | tick `mod` ticksPerMeeting == 0 = Just Regular

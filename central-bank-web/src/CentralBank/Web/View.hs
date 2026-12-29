@@ -195,7 +195,7 @@ choosing texts theme archive delivery title c failed =
           (ChooseFluctuating (not c.fluctuating))
       , toggle
           (c.fluctuating && c.eventful)
-          "年を追うごとに出来事が激しくなり、バブルも起きる"
+          "年を追うごとに出来事が激しくなり、バブルや賃上げの波も起きる"
           (ChooseEventful (not c.eventful))
       , toggle
           c.trading

@@ -25,6 +25,7 @@ where
 import Control.Arrow (arr, returnA, (>>>))
 import Control.DeepSeq (NFData)
 import Data.Functor.Identity (Identity (..))
+import Data.Maybe (isJust)
 import Data.MonadicStreamFunction (MSF, embed, feedback, mealy)
 import GHC.Generics (Generic)
 
@@ -39,6 +40,8 @@ import CentralBank.Foresight (foresee)
 import CentralBank.Habits (accustom)
 import CentralBank.Markets (appraise)
 import CentralBank.Random
+import CentralBank.Wages (Stage, wave)
+import CentralBank.Wages qualified as Wages
 
 data Scenario = Scenario
   { params :: !Params
@@ -62,6 +65,8 @@ data Scenario = Scenario
     -- latitude before looking obedient (§5.19).
   , gossiping :: !Bool
     -- ^ Whether people argue about the motives of the governor within that latitude (§5.19).
+  , organised :: !Bool
+    -- ^ Whether workers may begin a wave of wage demands (§5.21).
   }
   deriving (Show, Eq, Generic)
   deriving anyclass (NFData)
@@ -95,6 +100,7 @@ baselineScenario =
     , honeymoon = False
     , debatable = False
     , gossiping = False
+    , organised = False
     }
 
 -- | What the player sets at each instant.
@@ -115,6 +121,8 @@ data World = World
     -- ^ 'Nothing' if the player is the government.
   , stirs :: ![Stir]
     -- ^ What became of fads and bubbles at this instant.
+  , rallies :: ![Stage]
+    -- ^ How far a wave of wage demands has come at this instant.
   , favours :: !Double
     -- ^ How much the government does because the governor asked for it.
   }
@@ -137,7 +145,7 @@ negotiate
 negotiate scenario seed = game scenario seed <$> calibrate scenario.params
 
 {- | Everything that will happen in a run, in chronological order. May be endless.
-Bubbles are not among it, because they depend on the player.
+Bubbles and waves of wage demands are not among it, because they depend on the player.
 
 The predecessor would do nothing about a run on the banks, and could leave a ruined
 country behind. So there are no rumours about banks before the player takes office.
@@ -174,6 +182,16 @@ game scenario seed cal = feedback Nothing $ proc ((action, rapport), seen) -> do
       -<
         (seen, action.wishes, action.appeal, rapport)
   bubbly <- bubble timeStep scenario.volatility gens -< (now, seen)
+  rally <-
+    wave
+      timeStep
+      ( if scenario.organised
+          then scenario.volatility
+          else scenario.volatility{wavesPerYear = 0}
+      )
+      gens.wageStream
+      -<
+        (now, seen, isJust bubbly.frenzy)
   outlook <- foresee scenario.params gens.beliefStream -< seen
   usual <-
     disturbances
@@ -195,7 +213,7 @@ game scenario seed cal = feedback Nothing $ proc ((action, rapport), seen) -> do
         Inputs
           { policy = action.policy
           , fiscal = decided
-          , disturbance = together usual bubbly.effect
+          , disturbance = together (together usual bubbly.effect) rally.effect
           , outlook
           , markets
           , independence = rapport.repute
@@ -203,7 +221,13 @@ game scenario seed cal = feedback Nothing $ proc ((action, rapport), seen) -> do
           }
   returnA
     -<
-      ( World{outcome, rulers, stirs = bubbly.stirs, favours}
+      ( World
+          { outcome
+          , rulers
+          , stirs = bubbly.stirs
+          , rallies = rally.stages
+          , favours
+          }
       , Just (latest outcome)
       )
   where

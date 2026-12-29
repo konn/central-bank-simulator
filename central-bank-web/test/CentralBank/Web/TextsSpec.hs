@@ -28,6 +28,7 @@ import CentralBank.Fiscal (Party (..), ReliefKind (..))
 import CentralBank.Game
 import CentralBank.Random (Seed (..))
 import CentralBank.Report
+import CentralBank.Wages (Stage (..))
 import CentralBank.Web.Texts (Texts (..), readTexts)
 import CentralBank.Web.View.Words
 
@@ -50,6 +51,7 @@ test_texts =
                 <> map GovernmentFormed [minBound ..]
                 <> [Negotiated (turn claim) | turn <- [Demanded, Complied, Defied], claim <- [minBound ..]]
                 <> map Negotiated [PromiseBroken, Obeyed]
+                <> map Rallied [minBound ..]
                 <> [Changed habit stronger | habit <- [minBound ..], stronger <- [True, False]]
             occasions =
               [Inaugural, Regular, Extraordinary]
@@ -57,6 +59,7 @@ test_texts =
                 <> map Mistrusted [minBound ..]
                 <> map Prompted (filter (`notElem` [Mania, BubbleBurst]) [minBound ..])
                 <> [Gripped (Fad n) craze | n <- [0 .. 9], craze <- [Began, Burst, Settled]]
+                <> map Pressed [Spreading, Raging]
                 <> map Reformed [minBound ..]
                 <> map Consulted [minBound ..]
             reliefs = [CashPayment, TaxCut]

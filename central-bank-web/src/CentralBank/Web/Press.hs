@@ -12,6 +12,7 @@ import CentralBank.Bubble (Craze (..))
 import CentralBank.Disturbance (Impact (..), IncidentKind (..), impactOf)
 import CentralBank.Game (Ending, News (..))
 import CentralBank.Report
+import CentralBank.Wages (Stage (..))
 import CentralBank.Web.Briefing (shortOfReserves)
 
 data Lead
@@ -39,6 +40,7 @@ lead Nothing now news =
     crisis = ongoing now news
     light x = case x.event of
       Raving _ Trending -> True
+      Rallied Stirring -> True
       Changed _ _ -> True
       _ -> False
     issue = floor (now.time * issuesPerYear + 1e-6)
