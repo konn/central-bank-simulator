@@ -134,6 +134,18 @@ test_model =
             sparing (after [Start] reviewed) @?= Just False
             sparing (after [Start, Leave, Start] reviewed) @?= Just True
           _ -> assertFailure "the game should be kept"
+    , testCase "a new game does not inherit the former preset of the economics, but a choice" $ do
+        let next conditions = case filing Conclude opened of
+              Just Filing{key, summary, details = Just details} ->
+                let entry = Entry{key, updated = "", summary = summary{conditions}}
+                    resumed = after [Recalled [entry] (Just (entry, details))] initial{choice = conditions}
+                 in [m.choice.doctrine | m <- [resumed, after [Leave] resumed]]
+              _ -> []
+              where
+                opened = after [ChooseDoctrine conditions.doctrine, quiet, Start, Filed "7", Conclude] initial
+        next Choice.usual{Choice.doctrine = leaning 0, Choice.mainstream = False} @?= [leaning 0, leaning 0.7]
+        next Choice.usual{Choice.doctrine = leaning 0} @?= [leaning 0, leaning 0]
+        next Choice.usual{Choice.doctrine = leaning 0.3, Choice.mainstream = False} @?= [leaning 0.3, leaning 0.3]
     , testCase "events escalate only if the player wants them to" $ do
         let escalates choices = case (after (choices <> [Start]) initial).screen of
               Playing s -> Just ((setup s.game).scenario.volatility.escalation > 0)
@@ -145,7 +157,7 @@ test_model =
         let doctrineOf choices = case (after (choices <> [Start]) initial).screen of
               Playing s -> Just (setup s.game).scenario.params.doctrine
               _ -> Nothing
-        doctrineOf [] @?= Just (leaning 0)
+        doctrineOf [] @?= Just (leaning 0.7)
         doctrineOf [ChooseDoctrine (leaning 0.6)] @?= Just (leaning 0.6)
         assertBool
           "hidden"

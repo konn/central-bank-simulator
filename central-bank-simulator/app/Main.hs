@@ -1,13 +1,13 @@
 {- | Reproduces the experiments of docs/DESIGN.md §6.
 
-Usage: @central-bank-simulator [assignments|difficulty|council|situations|incidents|levers|parties|governance|survival|waves|powers]@.
-Without an argument, everything is printed. After @assignments@, @difficulty@, @council@, @waves@ and @powers@, names of countries may follow.
+Usage: @central-bank-simulator [assignments|difficulty|council|situations|incidents|levers|parties|governance|survival|waves|powers|doctrine]@.
+Without an argument, everything is printed. After @assignments@, @difficulty@, @council@, @waves@, @powers@ and @doctrine@, names of countries may follow.
 -}
 module Main (main) where
 
 import Data.List (find, sort, unfoldr)
 import Data.List.NonEmpty qualified as NonEmpty
-import Data.Maybe (fromMaybe)
+import Data.Maybe (fromMaybe, isNothing)
 import System.Environment (getArgs)
 import System.Random.SplitMix (mkSMGen, nextDouble)
 import Text.Printf (printf)
@@ -42,13 +42,15 @@ main =
         >> parties
         >> governance
         >> survival
-        >> waves CentralBankOnly []
-        >> waves WholeGovernment []
+        >> waves Nothing CentralBankOnly []
+        >> waves Nothing WholeGovernment []
+        >> doctrines []
     "assignments" : names -> assignments names
     "difficulty" : names -> difficulty names
     "council" : names -> council names
-    "waves" : names -> waves CentralBankOnly names
-    "powers" : names -> waves WholeGovernment names
+    "waves" : names -> waves Nothing CentralBankOnly names
+    "powers" : names -> waves Nothing WholeGovernment names
+    "doctrine" : names -> doctrines names
     ["situations"] -> situations
     ["incidents"] -> incidents
     ["levers"] -> levers
@@ -57,7 +59,7 @@ main =
     ["survival"] -> survival
     _ ->
       putStrLn
-        "usage: central-bank-simulator [assignments|difficulty|council|situations|incidents|levers|parties|governance|survival|waves|powers]"
+        "usage: central-bank-simulator [assignments|difficulty|council|situations|incidents|levers|parties|governance|survival|waves|powers|doctrine]"
 
 -- | A run, reduced to its snapshots and how it ended.
 data Run = Run{snapshots :: [Snapshot], ending :: Maybe (Double, Collapse)}
@@ -213,12 +215,25 @@ difficulty names =
     mean xs = sum xs / fromIntegral (length xs) :: Double
     median xs = sort xs !! (length xs `div` 2)
 
+-- | How hard the countries of the sandbox are, by how far people follow standard economics.
+doctrines :: [String] -> IO ()
+doctrines names =
+  sequence_
+    [ printf "%s, following standard economics by %.1f\n" (show mandate) degree
+        >> waves (Just degree) mandate names
+    | mandate <- [CentralBankOnly, WholeGovernment]
+    , degree <- [0, 0.5, 0.7, 1]
+    ]
+
 {- | How far waves of wage demands (§5.21) come within ten years, and how likely two full
 terms are, by how the governor reacts. Those who react know the true strength of the wave.
 A governor with the powers of the government may use the budget, too.
+
+With a degree of following standard economics, only the countries of the sandbox are tried,
+always with waves. Without one, they behave as MMT says.
 -}
-waves :: Mandate -> [String] -> IO ()
-waves mandate names =
+waves :: Maybe Double -> Mandate -> [String] -> IO ()
+waves degree mandate names =
   sequence_
     [ printf
         "%-20s %-8s %-5s lost %2d of %d; two terms %3.0f%%; signs %.1f; spread %3.0f%%; raged %3.0f%%; still on %3.0f%%; inflation %4.1f%%; jobless %4.1f%%\n"
@@ -241,7 +256,7 @@ waves mandate names =
     , null names || name `elem` names
     , (habit, strategy) <-
         habits <> (if mandate == WholeGovernment then budgets else [])
-    , organised <- [False, True]
+    , organised <- [False | isNothing degree] <> [True]
     , let runs =
             [ either
                 (error . show)
@@ -262,12 +277,14 @@ waves mandate names =
     worlds =
       [ ( show country
         , const
-            (trading (sandbox country mandate ordinary Overthrowable))
+            . maybe id (following . leaning) degree
+            $ trading (sandbox country mandate ordinary Overthrowable)
         )
       | country <- countriesFor mandate
       ]
         <> [ (show what, assign what mandate)
-           | what <- assignmentsFor mandate
+           | isNothing degree
+           , what <- assignmentsFor mandate
            ]
     habits =
       [ ("steady", steady)

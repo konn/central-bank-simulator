@@ -1,9 +1,9 @@
-{- | The hidden nature of a country, told by what is different from the standard country
+{- | The hidden nature of a country, told by what is different from the standard world
 (docs/DESIGN.md §8.3). Only spoiler mode may show it.
 
-The standard is the model that all countries are made from. Its people behave as MMT says, so
-it must not be called ordinary, and it is not the country of that name in the sandbox, whose
-people the player may teach standard economics.
+The standard world has the usual coefficients, and its people follow standard economics to the
+letter (@leaning 1@). It is not the ordinary country of the sandbox, whose economics the
+player chooses.
 
 The figures in the texts are the direct effects in the equations of "CentralBank.Economy.Dynamics",
 before anybody reacts to them.
@@ -25,7 +25,7 @@ data Trait = Trait
   , nowadays :: !(Maybe MisoString)
     -- ^ What experience has made of it, if that shows (docs/DESIGN.md §5.20).
   , contrast :: !(Maybe MisoString)
-    -- ^ What is different from the standard country, unless they are about the same.
+    -- ^ What is different from the standard world, unless they are about the same.
   , meaning :: !MisoString
     -- ^ What the figure means in any country.
   }
@@ -201,12 +201,12 @@ economy habits world =
            { name
            , here = fixed 2 degree
            , nowadays = changed (fixed 2) (degreeOf' p) (degreeOf' present)
-           , usual = fixed 2 (0 :: Double)
+           , usual = fixed 2 (1 :: Double)
            , contrast =
-               if degree < 0.05
+               if degree > 0.95
                  then Nothing
-                 else Just (standardEconomics name degree)
-           , meaning = "0ならMMT寄り、1なら標準的な経済学寄り。" <> explanation
+                 else Just (heterodox name degree)
+           , meaning = "1なら標準的な経済学の通り、0ならMMTの通り。" <> explanation
            }
        | (name, explanation, itemOf, _, always) <- doctrineItems
        , always || world.authority /= ConsolidatedGovernment
@@ -294,61 +294,72 @@ economy habits world =
           else "好況でも企業は浮かれにくい国です。"
     boomMeaning = "大きいほど、好況が強気を呼び、強気が好況を呼ぶ。"
 
--- | A coefficient here, and in the standard country.
+-- | A coefficient here, and in the standard world.
 data Pair = Pair{own, standard :: !Double}
 
 more :: Pair -> Bool
 more x = x.own > x.standard
 
--- | "It is so much here (in the standard country, so much)."
+-- | "It is so much here (in the standard world, so much)."
 versus
   :: MisoString -> (Double -> MisoString) -> MisoString -> Pair -> MisoString
 versus before display after x =
   before
     <> display x.own
     <> after
-    <> "(基準の国では"
+    <> "(標準の世界では"
     <> display x.standard
     <> ")。"
 
 times :: Pair -> MisoString
 times x
   | ratio < 0.05 = "、ほとんどゼロです。"
-  | ratio < 0.95 = "、基準の国の" <> fixed 0 (max 1 (10 * ratio)) <> "割ほどです。"
-  | otherwise = "、基準の国の" <> fixed 1 ratio <> "倍です。"
+  | ratio < 0.95 = "、標準の世界の" <> fixed 0 (max 1 (10 * ratio)) <> "割ほどです。"
+  | otherwise = "、標準の世界の" <> fixed 1 ratio <> "倍です。"
   where
     ratio = x.own / x.standard
 
 points :: Double -> MisoString
 points x = fixed 1 (100 * x) <> "ポイント"
 
--- | The standard country follows none of standard economics, so there is only one direction.
-standardEconomics :: MisoString -> Double -> MisoString
-standardEconomics name degree = case name of
+-- | The people of the standard world follow standard economics to the letter, so there is only
+-- one direction.
+heterodox :: MisoString -> Double -> MisoString
+heterodox name degree = case name of
   "増税への備え" ->
-    "家計は、増えた国債の"
+    "家計が将来の増税とみなして節約するのは、増えた国債の"
       <> percent 0 degree
-      <> "を、いずれ来る増税とみなして節約します。MMTの考えでは、家計は国債の量を気にしません。給付や減税が景気を押し上げる力は、その分弱くなります。"
+      <> "です(標準の世界では、すべて)。給付や減税が景気を押し上げる力は、その分だけ強くなります。"
+      <> if degree < 0.3
+        then "MMTの考え方に近く、家計は国債の量をほとんど気にしません。"
+        else ""
   "国債への警戒" ->
-    "国債がGDPの50%分増えると、長期金利が"
-      <> points (0.02 * degree)
-      <> "上がります。MMTの考えでは、国債が増えただけでは上がりません。赤字を続けすぎると、国債の信用を失う恐れもあります。"
+    versus
+      "国債がGDPの50%分増えると、長期金利が"
+      (points . (0.02 *))
+      "上がります"
+      pair
+      <> "国債を増やしても金利が上がりにくく、国債の信用も失いにくい国です。"
+      <> if degree < 0.3
+        then "MMTの考え方に近く、国債が増えただけでは、金利はほとんど上がりません。"
+        else ""
   "政府の財政規律" ->
-    "国債が平常より増えると、政府が"
-      <> strength
-      <> "増税します。MMTの考えでは、国債の量は増税の理由になりません。国債は膨らみにくい代わりに、不況のときにも増税が重なることがあります。"
+    "国債が平常より増えたとき、政府が増税する幅は"
+      <> times pair
+      <> "不況のときに増税が重なりにくい代わりに、国債は膨らみやすくなります。"
+      <> if degree < 0.3
+        then "MMTの考え方に近く、国債の量は増税の理由になりません。"
+        else ""
   "企業の冷静さ" ->
-    "強気や弱気が投資と投機を動かす力は、基準の国の"
-      <> fixed 0 (10 * (1 - 0.8 * degree))
-      <> "割ほどです。過熱もその反動も、小さくて済みます。"
+    "強気や弱気が投資と投機を動かす力は"
+      <> times (Pair (1 - 0.8 * degree) (1 - 0.8))
+      <> "過熱もその反動も、大きくなりやすい国です。"
   _ ->
-    percent 0 degree
-      <> "の人が、2〜3年先の見通しをもとに動きます。基準の国では、誰もが最近の経験をもとに動きます。中央銀行が信頼されていれば物価は早く落ち着きますが、疑われると予想が一気に崩れます。"
+    "2〜3年先の見通しをもとに動く人は、"
+      <> percent 0 degree
+      <> "です(標準の世界では、全員)。残りの人は、最近の経験をもとに動きます。物価は落ち着くまでに時間がかかりますが、中央銀行が疑われても、予想は一気には崩れません。"
   where
-    strength
-      | degree < 0.35 = "少し"
-      | degree < 0.7 = "はっきりと"
-      | otherwise = "大きく"
+    pair = Pair degree 1
 
 politics :: Scenario -> [Trait]
 politics world = case world.authority of
@@ -371,7 +382,7 @@ politics world = case world.authority of
                         <> date mind.austerityBegins
                         <> "から、赤字をGDPの"
                         <> percent 1 mind.targetDeficit
-                        <> "に近づけようと支出を削ります。基準の国の政府は、赤字を理由に支出を削りません。不況でも削るので、その分を金融政策で支える必要があります。"
+                        <> "に近づけようと支出を削ります。標準の世界の政府は、国債が増えたときに税率を上げますが、支出は削りません。不況でも削るので、その分を金融政策で支える必要があります。"
                     )
                 else Nothing
           , meaning = "0なら、赤字を理由に支出を削らない。大きいほど、赤字を減らすために支出を速く削る。"
@@ -409,7 +420,7 @@ scarcity world =
           Just
             ( "この間は、作れる量が"
                 <> percent 0 s.capacityLoss
-                <> "減り、費用も上がります。基準の国には、決まって起きる資源不足はありません。"
+                <> "減り、費用も上がります。標準の世界には、決まって起きる資源不足はありません。"
             )
       , meaning = "終わりが近いなら待てるが、長引くと予想インフレ率に根づく。"
       }

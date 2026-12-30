@@ -17,7 +17,7 @@ import Test.Tasty.HUnit (assertBool, assertFailure, testCase, (@?=))
 import CentralBank.Assignments (assignmentsFor)
 import CentralBank.Countries (countriesFor)
 import CentralBank.Economy (Regime (..))
-import CentralBank.Economy.Params (Doctrine (..))
+import CentralBank.Economy.Params (Doctrine (..), leaning)
 import CentralBank.Fiscal (Authority (..), moderate)
 import CentralBank.Game
 import CentralBank.Replay (Course (..))
@@ -86,6 +86,12 @@ test_archive =
         (setupOf usual).scenario.organised @?= True
         (setupOf usual).scenario.learning @?= True
         (setupOf usual).scenario.authority @?= BargainingGovernment moderate
+    , testCase "a game from before the player chose the economics keeps its people" $ do
+        let former = usual{doctrine = leaning 0, mainstream = False}
+            zeros = "\"doctrine\":{\"budgetRule\":0,\"composure\":0,\"foresight\":0,\"riskPremium\":0,\"taxForesight\":0},"
+            kept = without "\"mainstream\":false," (encodeSummary (summarise "旧作" former sample))
+        assertBool (fromMisoString kept) (without zeros kept /= kept)
+        fmap (.conditions) (decodeSummary (without zeros kept)) @?= Just former
     , testCase "what cannot be read is reported, and the rest is kept" $ do
         let good = encodeSummary summary
             shelf =
@@ -197,6 +203,7 @@ anyChoice = gen $ do
   debatable <- oneOf
   gossiping <- oneOf
   organised <- oneOf
+  mainstream <- oneOf
   taxForesight <- share
   riskPremium <- share
   budgetRule <- share

@@ -58,8 +58,8 @@ Package `central-bank-web`, the browser UI, under `src/CentralBank/Web`:
 - `Briefing`: the staff's textbook judgement, from published statistics only
 - `Press`: what is on the front page: fresh news, a crisis that goes on, or a light story
 - `Tab`: how the charts and the detailed figures are divided, and which tabs hide something alarming
-- `Traits`: the hidden nature of a country, told by how it differs from the standard one (the baseline with an MMT-like `Doctrine`, called 基準の国, never ふつうの国). Only `View.Backstage` may show it. Its figures come from the equations, so update it after changing one
-- `Influence`: what each instrument generally does in an ordinary country that trades, for the guide. The tests compare it with the simulation, so update it after changing an equation
+- `Traits`: the hidden nature of a country, told by how it differs from the world whose people follow standard economics to the letter (the baseline with `leaning 1`, introduced as 人々が標準的な経済学の通りに動く世界 and then called 標準の世界). Never present MMT as the norm. Only `View.Backstage` may show it. Its figures come from the equations, so update it after changing one
+- `Influence`: what each instrument generally does in an ordinary country that trades, for the guide, both under standard economics and under MMT. The tests compare it with the simulation, so update it after changing an equation
 - `Theme`: light or dark colours. `static/theme.js` applies and remembers them; `style.css` must look at the `data-theme` of `<html>`, never at `prefers-color-scheme`
 - `App`: the Miso component, with the clock, the archive and the theme as its only effects
 - `View`, `View.Chart`, `View.Axis`: screens and charts
@@ -68,7 +68,7 @@ Package `central-bank-web`, the browser UI, under `src/CentralBank/Web`:
 - `View.Words`, `View.Glossary`: labels of controls and figures, numbers in words, and the explanations of terms
 - `static/`: page, styles, the Wasm loader, `theme.js`, which runs before the first paint, `sound.mjs`, which turns the `data-*` attributes of `<main>` into sounds, `scroll.mjs`, which shows new screens and panes from their beginning, and `archive.mjs`, which keeps games and the pace in the local storage and carries games to other browsers in files and on the clipboard. `ci/scripts/assemble-web.sh` puts all of it, except the page, into a folder of `_site/` named after the contents, so that browsers never mix the cached files of two versions
 
-`cabal run central-bank-simulator -- assignments|difficulty|council|situations|incidents|levers|parties|governance|survival|waves|powers` reproduces the numbers in `docs/DESIGN.md` §6. `waves` measures mode A and `powers` mode C, both without and with waves of wage demands, like `council` for mode B. `assignments`, `difficulty`, `council`, `waves` and `powers` accept names of countries, such as `difficulty Ordinary CurrencyCrisis`, so that several can run at the same time. After changing an equation or coefficient, run it and update the tables.
+`cabal run central-bank-simulator -- assignments|difficulty|council|situations|incidents|levers|parties|governance|survival|waves|powers|doctrine` reproduces the numbers in `docs/DESIGN.md` §6. `waves` measures mode A and `powers` mode C, both without and with waves of wage demands, like `council` for mode B. `doctrine` measures how hard the sandbox is by how far people follow standard economics. `assignments`, `difficulty`, `council`, `waves`, `powers` and `doctrine` accept names of countries, such as `difficulty Ordinary CurrencyCrisis`, so that several can run at the same time. After changing an equation or coefficient, run it and update the tables.
 
 ## Architecture rules
 

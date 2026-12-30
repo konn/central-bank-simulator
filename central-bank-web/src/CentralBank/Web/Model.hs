@@ -46,7 +46,7 @@ import CentralBank.Assignments
 import CentralBank.Council (Demand (..), Relations (..))
 import CentralBank.Countries hiding (learning, trading)
 import CentralBank.Economy (Regime (..), stepsPerYear)
-import CentralBank.Economy.Params (CalibrationError, Doctrine)
+import CentralBank.Economy.Params (CalibrationError, Doctrine, leaning)
 import CentralBank.Fiscal (Appeal (..))
 import CentralBank.Game
 import CentralBank.Hindsight (Hindsight, lookBack)
@@ -268,7 +268,7 @@ respond message model = case message of
         , nextLabel = ""
         , screen = Playing (opening chosen game){label = named}
         }
-  Leave -> restarted model{screen = Choosing Nothing}
+  Leave -> restarted (inviting model)
   Turn dial value -> playing \s -> case phase s.game of
     InMeeting _ -> s{draft = turn dial value s.draft}
     _ -> s
@@ -377,9 +377,8 @@ respond message model = case message of
   Doom doomed -> reviewing \r -> r{doomed}
   Erase -> case model.screen of
     Reviewing r ->
-      model
-        { screen = Choosing Nothing
-        , archive = filter ((/= r.entry.key) . (.key)) model.archive
+      (inviting model)
+        { archive = filter ((/= r.entry.key) . (.key)) model.archive
         }
     _ -> model
   Beat n
@@ -417,6 +416,13 @@ respond message model = case message of
         , gossiping = True
         , organised = True
         }
+    -- The next game may have the conditions of the last one, but not its former preset.
+    inviting m = m{screen = Choosing Nothing, choice = updated}
+      where
+        updated
+          | m.choice.mainstream || m.choice.doctrine /= leaning 0 =
+              m.choice{mainstream = True}
+          | otherwise = m.choice{mainstream = True, doctrine = usual.doctrine}
     restarted m = m{beat = model.beat + 1}
     opening choice game =
       Session

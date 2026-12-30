@@ -146,7 +146,7 @@ choosing texts theme archive delivery title c failed =
              [HP.class_ "options"]
              ( H.legend_ [] [text "条件"]
                  : ( case c.venture of
-                       Assigned -> [H.p_ [HP.class_ "hint"] [text "揺らぎと出来事があり、統計には遅れと誤差があります。人々が標準的な経済学のとおりに動くか、MMTのように動くかも、国ごとに違います。任期は5年で、社会の安定度が0%になると体制が崩壊します。経済の裏側は、終わった後に見られます。"]]
+                       Assigned -> [H.p_ [HP.class_ "hint"] [text "揺らぎと出来事があり、統計には遅れと誤差があります。人々が標準的な経済学の通りに動くか、MMT(現代貨幣理論)の通りに動くかも、国ごとに違います。任期は5年で、社会の安定度が0%になると体制が崩壊します。経済の裏側は、終わった後に見られます。"]]
                        FreePlay -> conditionsOnOffer
                    )
                    <> [ H.label_
@@ -463,9 +463,9 @@ economics c =
   H.fieldset_
     [HP.class_ "options economics"]
     [ H.legend_ [] [text "この世界の経済学"]
-    , H.p_ [HP.class_ "hint"] [text "お金の出入りの帳尻は、どちらの世界でも必ず合います。変わるのは人々の行動です。左では、利上げで増えた利子や政府の給付が、そのまま買い物に回ります。右へ動かすほど、人々は先を読んで将来の増税に備え、投資家は国債の増えすぎを嫌い、利上げは素直に物価を下げます。"]
+    , H.p_ [HP.class_ "hint"] [text "右端は、人々が標準的な経済学の通りに動く世界です。先を読んで将来の増税に備え、投資家は国債の増えすぎを嫌います。左へ動かすほど、人々も政府も国債の量を気にしなくなり、左端ではMMT(現代貨幣理論)の通りに動きます。利上げで増えた利子や政府の給付が、そのまま買い物に回ります。はじめは、標準的な経済学にやや近い位置にあります。お金の出入りの帳尻は、どの世界でも必ず合います。"]
     , slider "経済学の傾き" (sum degrees / fromIntegral (length degrees)) (ChooseDoctrine . leaning)
-    , H.div_ [HP.class_ "ends"] [H.small_ [] [text "MMT寄り"], H.small_ [] [text "標準的な経済学寄り"]]
+    , H.div_ [HP.class_ "ends"] [H.small_ [] [text "MMTの通り"], H.small_ [] [text "標準的な経済学の通り"]]
     , H.details_
         []
         [ H.summary_ [] [text "項目ごとに変える"]
@@ -584,7 +584,8 @@ guide texts c =
       <> [ H.section_
              []
              ( [ H.h2_ [] [text "操作すると何が起きるか"]
-               , H.p_ [] [text "大きな歪みがなく、貿易をする国で、ほかに何も起きないまま、つまみを上げておいたときの目安です。人々は、MMTの考え方に沿って動くものとしています。下げると、おおむね逆になります。貿易をしない国では、使ったお金が国外へ漏れないので、財政の効き目がこれより3割ほど大きくなります。経済学の傾きが「標準的な経済学寄り」の国ほど、財政の効き目は小さく、利上げが失業を増やし物価を下げる力は強くなります。"]
+               , H.p_ [] [text "大きな歪みがなく、貿易をする国で、ほかに何も起きないまま、つまみを上げておいたときの目安です。単位はポイントです。下げると、おおむね逆になります。貿易をしない国では、使ったお金が国外へ漏れないので、財政の効き目がこれより3〜7割ほど大きくなります。"]
+               , H.p_ [] [text "人々が標準的な経済学の通りに動く世界と、MMT(現代貨幣理論)の通りに動く世界を並べました。実際の国は、その間のどこかにあります。標準的な経済学に近い国ほど、給付や減税の効き目は小さく、利上げが失業を増やし物価を下げる力は強くなります。"]
                ]
                  <> map lever (dialsFor (trades c) mandate <> requestsFor mandate)
              )
@@ -668,19 +669,31 @@ guide texts c =
     lever dial =
       H.article_
         [HP.class_ "lever"]
-        [ H.h3_ [] [term (Instrument dial), text (raised dial)]
-        , H.p_ [] [text (dialStory dial)]
-        , H.ul_
-            [HP.class_ "influences"]
-            [ H.li_
-                []
-                [ H.b_ [] [text (arrow (i.change > 0))]
-                , term (Figure i.on)
-                , H.span_ [] [text (delay i.after <> " 約" <> signed 1 i.change <> "ポイント")]
-                ]
-            | i <- influences dial
-            ]
-        ]
+        ( [ H.h3_ [] [term (Instrument dial), text (raised dial)]
+          , H.p_ [] [text (dialStory dial)]
+          ]
+            <> [ H.table_
+                   [HP.class_ "influences"]
+                   [ H.thead_
+                       []
+                       [H.tr_ [] [H.th_ [] [text x] | x <- ["", "標準的な経済学", "MMT"]]]
+                   , H.tbody_
+                       []
+                       [ H.tr_
+                           []
+                           [ H.th_ [] [term (Figure i.on), H.small_ [] [text (delay i.after)]]
+                           , H.td_ [] [text (towards i.standard)]
+                           , H.td_ [] [text (towards i.mmt)]
+                           ]
+                       | i <- influences dial
+                       ]
+                   ]
+               | not (null (influences dial))
+               ]
+        )
+    towards x
+      | abs x < 0.05 = "ほぼ変わらない"
+      | otherwise = arrow (if x > 0 then Up else Down) <> " " <> signed 1 x
     raised = \case
       BankSupport -> "を増やすと"
       EmergencyLoans -> "を開くと"
@@ -689,8 +702,11 @@ guide texts c =
         | unitOf dial < 0 -> "を" <> fixed 0 (-(unitOf dial)) <> "ポイント下げると"
         | otherwise -> "を" <> fixed 0 (unitOf dial) <> "ポイント上げると"
 
-arrow :: Bool -> MisoString
-arrow up = if up then "↑" else "↓"
+arrow :: Direction -> MisoString
+arrow = \case
+  Up -> "↑"
+  Down -> "↓"
+  EitherWay -> "(国による)"
 
 -- * During the game
 
@@ -1033,7 +1049,7 @@ panel texts pace c s = case phase s.game of
                       []
                       [ text
                           ( statisticName i.on
-                              <> arrow (goesUp dial before after i)
+                              <> arrow (direction dial before after i)
                           )
                       ]
                   | i <- influences dial

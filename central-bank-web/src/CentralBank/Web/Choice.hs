@@ -52,6 +52,10 @@ data Choice = Choice
     -- ^ Whether workers may begin waves of wage demands. The same holds for it.
   , doctrine :: !Doctrine
     -- ^ How far the country of the sandbox follows standard economics. Scenarios hide theirs.
+    -- Kept games that do not tell are from when this began at 0.
+  , mainstream :: !Bool
+    -- ^ Whether standard economics was what the player was offered at first. Games from
+    -- before that began with MMT, which the next game should not inherit unasked.
   , regime :: !Regime
   , tenured :: !Tenure
   , surveying :: !Precision
@@ -59,7 +63,11 @@ data Choice = Choice
   }
   deriving (Show, Eq)
 
--- | What is offered at first. A kept game from before a condition existed gets it from here.
+{- | What is offered at first. A kept game from before a condition existed gets it from here,
+unless "CentralBank.Web.Archive" says otherwise.
+
+People mostly follow standard economics, but not to the letter.
+-}
 usual :: Choice
 usual =
   Choice
@@ -76,7 +84,8 @@ usual =
     , debatable = True
     , gossiping = True
     , organised = True
-    , doctrine = leaning 0
+    , doctrine = leaning 0.7
+    , mainstream = True
     , regime = Overthrowable
     , tenured = Terms
     , surveying = Surveyed

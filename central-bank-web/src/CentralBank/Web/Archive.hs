@@ -45,7 +45,7 @@ import Miso.String qualified as MS
 
 import CentralBank.Assessment (Mark (..), assess)
 import CentralBank.Economy (Collapse (..), Regime (Unshakeable), stepsPerYear)
-import CentralBank.Economy.Params (Doctrine (..))
+import CentralBank.Economy.Params (Doctrine (..), leaning)
 import CentralBank.Game
   ( Ending (..)
   , Game
@@ -363,6 +363,7 @@ choiceValue c =
           , "composure" .= c.doctrine.composure
           , "foresight" .= c.doctrine.foresight
           ]
+    , "mainstream" .= c.mainstream
     , "regime" .= shown c.regime
     , "tenured" .= shown c.tenured
     , "surveying" .= shown c.surveying
@@ -578,7 +579,9 @@ choiceFrom = withObject "a choice" \o -> do
   -- And those from before people argued about the motives of the governor.
   gossiping <- o .:? "gossiping" .!= False
   organised <- o .:? "organised" .!= False
-  doctrine <- o .:? "doctrine" >>= maybe (pure usual.doctrine) doctrineFrom
+  -- Before there was a choice, everybody behaved as MMT says.
+  doctrine <- o .:? "doctrine" >>= maybe (pure former) doctrineFrom
+  mainstream <- o .:? "mainstream" .!= False
   -- Games that do not tell are from when regimes did not fall by default.
   regime <- known "regime" Unshakeable
   tenured <- known "tenured" usual.tenured
@@ -588,13 +591,14 @@ choiceFrom = withObject "a choice" \o -> do
     then pure Choice{seedNumber = truncate seed, ..}
     else fail' "not a seed"
   where
+    former = leaning 0
     doctrineFrom = withObject "a doctrine" \o -> do
       let part field preset = o .:? field .!= preset
-      taxForesight <- part "taxForesight" usual.doctrine.taxForesight
-      riskPremium <- part "riskPremium" usual.doctrine.riskPremium
-      budgetRule <- part "budgetRule" usual.doctrine.budgetRule
-      composure <- part "composure" usual.doctrine.composure
-      foresight <- part "foresight" usual.doctrine.foresight
+      taxForesight <- part "taxForesight" former.taxForesight
+      riskPremium <- part "riskPremium" former.riskPremium
+      budgetRule <- part "budgetRule" former.budgetRule
+      composure <- part "composure" former.composure
+      foresight <- part "foresight" former.foresight
       pure Doctrine{..}
 
 reading :: (Value -> Parser a) -> MisoString -> Maybe a

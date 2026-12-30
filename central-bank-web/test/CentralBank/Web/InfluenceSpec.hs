@@ -4,8 +4,9 @@ import Data.List (find)
 import Test.Tasty (TestTree, testGroup)
 import Test.Tasty.HUnit (assertBool, assertFailure, testCase)
 
-import CentralBank.Countries (trading)
+import CentralBank.Countries (following, trading)
 import CentralBank.Economy (Outcome (..), Snapshot (..))
+import CentralBank.Economy.Params (leaning)
 import CentralBank.Random (Seed (..))
 import CentralBank.Report (Report, publish)
 import CentralBank.Scenarios (conventional)
@@ -24,19 +25,35 @@ test_influence =
     ]
   where
     compareWith dial claim = do
-      let raised action = turn dial (reading dial action + unitOf dial) action
-      changed <- at claim.after (\cal now seen -> raised (steady cal now seen))
-      usual <- at claim.after steady
-      let actual = measure claim.on changed - measure claim.on usual
+      let between = 0.5 * (claim.standard + claim.mmt)
+      [mmt, middle, standard] <- mapM (effect dial claim) [0, 0.7, 1]
+      close claim claim.mmt mmt
+      close claim claim.standard standard
+      assertBool
+        (show claim <> " but in between it is " <> show middle)
+        ( abs (middle - between)
+            <= 0.05 + 0.55 * abs (claim.standard - claim.mmt)
+        )
+    close claim told actual =
       assertBool
         (show claim <> " but the simulation says " <> show actual)
-        (abs (actual - claim.change) <= 0.05 + 0.1 * abs claim.change)
+        (abs (actual - told) <= 0.05 + 0.1 * abs told)
+    effect dial claim degree = do
+      let raised action = turn dial (reading dial action + unitOf dial) action
+      changed <-
+        at degree claim.after (\cal now seen -> raised (steady cal now seen))
+      plain <- at degree claim.after steady
+      pure (measure claim.on changed - measure claim.on plain)
 
 -- | The published statistics after some years of a strategy in an ordinary country that
--- trades.
-at :: Double -> Strategy -> IO Report
-at years strategy =
-  case play (trading conventional) (Seed 0) strategy (years + 0.1) of
+-- trades, and whose people follow standard economics to some degree.
+at :: Double -> Double -> Strategy -> IO Report
+at degree years strategy =
+  case play
+    (following (leaning degree) (trading conventional))
+    (Seed 0)
+    strategy
+    (years + 0.1) of
     Left problem -> assertFailure (show problem)
     Right outcomes ->
       maybe
