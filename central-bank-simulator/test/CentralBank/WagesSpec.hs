@@ -57,6 +57,17 @@ test_wages =
         let base = pressure (hot 0.05 0.5 x)
         assertBool "prices" (base > pressure (hot 0.02 0.5 x))
         assertBool "trust" (base > pressure (hot 0.05 1 x))
+    , testProperty "public work does not make workers scarce, but other jobs do" $ do
+        (params, cal) <- genCalibrated
+        s <- gen (genNearbyState cal)
+        inputs <- gen genInputs
+        guaranteed <- gen (between 0 1)
+        more <- gen (between 0 0.05)
+        let x = Snapshot{time = 0, inputs, state = s, flow = flows params cal inputs s, banksResolved = False}
+            serving = x{flow = x.flow{guaranteedShare = guaranteed}}
+            busier = x{flow = x.flow{employmentRate = x.flow.employmentRate + more}}
+        check "public work" (pressure serving == pressure x)
+        check "other jobs" (pressure busier >= pressure x)
     , testCase "even the strongest wave ends, but not at once" $ do
         x <- snapshot
         let strengths =

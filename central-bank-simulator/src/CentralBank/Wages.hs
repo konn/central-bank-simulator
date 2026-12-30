@@ -54,16 +54,18 @@ data Phase
     Rallying !Double !Double !Stage
 
 {- | How strongly the state of the economy drives a wave. Rising prices and scarce workers
-do, but trust in stable prices and unemployment hold it back.
+do, but trust in stable prices and unemployment hold it back. Public work (§5.6) does not
+make workers scarce, so those who do it count as unemployed here.
 -}
 pressure :: Snapshot -> Double
 pressure x =
   share ((x.flow.inflation - inflationTarget) / 0.03)
-    + share ((normal - unemployment x) / 0.02)
+    + share ((normal - jobless) / 0.02)
     - 0.8 * x.state.priceTrust
-    - share ((unemployment x - normal) / 0.03)
+    - share ((jobless - normal) / 0.03)
   where
     normal = 1 - normalEmployment
+    jobless = 1 - x.flow.employmentRate
     share = max 0 . min 1
 
 -- | By how much a wave with the given momentum, from 0 to 1, speeds up wages.
