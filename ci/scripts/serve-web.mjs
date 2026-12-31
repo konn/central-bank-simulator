@@ -12,6 +12,7 @@ const types = {
   ".mjs": "text/javascript; charset=utf-8",
   ".json": "application/json; charset=utf-8",
   ".wasm": "application/wasm",
+  ".png": "image/png",
 };
 const port = Number(process.argv[2] ?? 8000);
 

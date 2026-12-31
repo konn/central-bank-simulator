@@ -1,0 +1,116 @@
+<!doctype html>
+<!-- The picture that other sites show for a link to the game: a banknote whose value is the
+     inflation target. ci/scripts/draw-card.sh fills in the title and makes card.png of it. -->
+<html lang="ja">
+  <head>
+    <meta charset="utf-8" />
+    <style>
+      * { box-sizing: border-box; margin: 0; }
+      body {
+        position: relative;
+        width: 1200px;
+        height: 630px;
+        overflow: hidden;
+        background: linear-gradient(105deg, #f6f1e0 0%, #eef0e2 45%, #d9e8df 100%);
+        color: #173f38;
+        font-family: "Hiragino Mincho ProN", "Noto Serif JP", "Yu Mincho", serif;
+      }
+      svg { position: absolute; inset: 0; }
+      .words { position: absolute; left: 84px; top: 118px; width: 680px; }
+      .office { font-size: 33px; font-weight: 600; letter-spacing: 0.12em; }
+      h1 {
+        margin-top: 20px;
+        font-size: 124px;
+        font-weight: 600;
+        line-height: 1.17;
+        letter-spacing: -0.01em;
+        word-break: auto-phrase;
+      }
+      .lead { margin-top: 26px; font-size: 33px; font-weight: 600; line-height: 1.5; }
+      .value {
+        position: absolute;
+        left: 922px;
+        top: 315px;
+        translate: -50% -50%;
+        text-align: center;
+        font-family: "Didot", "Bodoni 72", "Hiragino Mincho ProN", serif;
+        line-height: 1;
+        white-space: nowrap;
+      }
+      .value b { display: block; font-size: 120px; font-weight: 700; }
+      .value b small { font-size: 78px; margin-left: 4px; }
+      .value span { display: block; margin-top: 8px; font: 600 25px "Hiragino Mincho ProN", serif; letter-spacing: 0.14em; }
+    </style>
+  </head>
+  <body>
+    <svg id="engraving" viewBox="0 0 1200 630" fill="none"></svg>
+    <div class="words">
+      <p class="office">あなたが総裁です</p>
+      <h1>{{title}}</h1>
+      <p class="lead">次の会合で、金利をどうする？</p>
+    </div>
+    <div class="value"><b>2<small>%</small></b><span>物価目標</span></div>
+    <!-- A module, since `top` is taken outside of one. -->
+    <script type="module">
+      const engraving = document.getElementById("engraving");
+      const add = (name, attributes) => {
+        const element = document.createElementNS("http://www.w3.org/2000/svg", name);
+        for (const [key, value] of Object.entries(attributes)) element.setAttribute(key, value);
+        engraving.append(element);
+      };
+      const path = (points, attributes) =>
+        add("path", { d: "M" + points.map(([x, y]) => x.toFixed(2) + " " + y.toFixed(2)).join("L"), ...attributes });
+      const steps = (n, f) => Array.from({ length: n + 1 }, (_, i) => f(i / n));
+      const turn = 2 * Math.PI;
+
+      // Waves behind everything, as faint as on paper money.
+      for (let k = 0; k < 46; k++) {
+        path(
+          steps(300, (t) => {
+            const swell = 62 * Math.sin(turn * (t * 1.35 + k * 0.011)) + 20 * Math.sin(turn * (t * 3.1 - k * 0.019));
+            return [1200 * t, -80 + k * 17.5 + swell];
+          }),
+          { stroke: k % 2 ? "#b98a3a" : "#2f7a6b", "stroke-opacity": 0.17, "stroke-width": 1.1 },
+        );
+      }
+
+      // The rosette: rings of curves that run between two radii, each a little ahead of the last.
+      const [cx, cy] = [922, 315];
+      const ring = (inner, outer, lobes, curves, stroke, width) => {
+        for (let k = 0; k < curves; k++) {
+          path(
+            steps(1440, (t) => {
+              const wave = Math.sin(lobes * turn * t + (turn * k) / curves);
+              const r = (inner + outer) / 2 + ((outer - inner) / 2) * wave;
+              return [cx + r * Math.cos(turn * t), cy + r * Math.sin(turn * t)];
+            }),
+            { stroke, "stroke-width": width },
+          );
+        }
+      };
+      add("circle", { cx, cy, r: 196, fill: "#f4f2e4", "fill-opacity": 0.75 });
+      ring(164, 204, 24, 8, "#1f4e46", 1.3);
+      ring(135, 171, 18, 8, "#b07f2e", 1.2);
+      ring(113, 144, 36, 6, "#1f4e46", 1.1);
+      add("circle", { cx, cy, r: 112, fill: "#f7f4e6", stroke: "#1f4e46", "stroke-width": 2.5 });
+
+      // The frame: a braid between two lines.
+      const frame = (inset, width) =>
+        add("rect", { x: inset, y: inset, width: 1200 - 2 * inset, height: 630 - 2 * inset, stroke: "#1f4e46", "stroke-width": width });
+      const [left, top, wide, high] = [33, 33, 1134, 564];
+      for (const phase of [0, 1 / 3, 2 / 3]) {
+        const wave = (t, n) => 7 * Math.sin(turn * (n * t + phase));
+        const line = { stroke: "#1f4e46", "stroke-width": 1.4 };
+        for (const y of [top, top + high]) path(steps(1200, (t) => [left + wide * t, y + wave(t, 54)]), line);
+        for (const x of [left, left + wide]) path(steps(600, (t) => [x + wave(t, 27), top + high * t]), line);
+      }
+      for (const x of [left, left + wide])
+        for (const y of [top, top + high]) {
+          add("rect", { x: x - 11, y: y - 11, width: 22, height: 22, fill: "#1f4e46" });
+          add("path", { d: `M${x} ${y - 6}l6 6l-6 6l-6 -6z`, fill: "#e8c987" });
+        }
+      frame(22, 3);
+      frame(44, 1.5);
+    </script>
+  </body>
+</html>

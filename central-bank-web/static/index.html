@@ -3,7 +3,23 @@
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
-    <title>読み込み中…</title>
+    <!-- ci/scripts/assemble-web.sh fills in the title of texts/ja.yaml, and the versions. -->
+    <title>{{title}}</title>
+    <meta name="description" content="中央銀行の総裁になって、金利と国債売買で国の経済を動かすゲーム。物価、雇用、バブル、政府の圧力に目を配りながら、任期を重ねよう。ブラウザですぐ遊べます。" />
+    <!-- What other sites show for a link to the game. They need whole addresses. -->
+    <link rel="canonical" href="https://konn-san.com/central-bank-simulator/" />
+    <meta property="og:type" content="website" />
+    <meta property="og:locale" content="ja_JP" />
+    <meta property="og:url" content="https://konn-san.com/central-bank-simulator/" />
+    <meta property="og:site_name" content="{{title}}" />
+    <meta property="og:title" content="{{title}}" />
+    <meta property="og:description" content="中央銀行の総裁になって、金利と国債売買で国の経済を動かすゲーム。物価、雇用、バブル、政府の圧力に目を配りながら、任期を重ねよう。ブラウザですぐ遊べます。" />
+    <meta property="og:image" content="https://konn-san.com/central-bank-simulator/card.png?{{card}}" />
+    <meta property="og:image:type" content="image/png" />
+    <meta property="og:image:width" content="1200" />
+    <meta property="og:image:height" content="630" />
+    <meta property="og:image:alt" content="紙幣を模した絵。「{{title}}」という題と、額面の代わりに「物価目標 2%」。" />
+    <meta name="twitter:card" content="summary_large_image" />
     <link rel="icon" href="data:," />
     <script>
       // A page that the browser kept may be older than the site, whose files then have other
@@ -23,7 +39,6 @@
         if (message) message.textContent = "読み込みに失敗しました。ページを再読み込みしてください。";
       }
     </script>
-    <!-- ci/scripts/assemble-web.sh fills in the version. -->
     <script src="{{version}}/theme.js"></script>
     <link rel="stylesheet" href="{{version}}/style.css" onerror="refresh()" />
     <script type="module" src="{{version}}/sound.mjs"></script>
