@@ -1,0 +1,670 @@
+.version whole number
+.nature.params.investmentRateSensitivity number
+.nature.params.consumptionRateSensitivity number
+.nature.params.investmentProfitSensitivity number
+.nature.params.investmentUtilisationSensitivity number
+.nature.params.investmentConfidenceSensitivity number
+.nature.params.confidenceProfitWeight number
+.nature.params.confidenceUtilisationWeight number
+.nature.params.confidenceDebtWeight number
+.nature.params.confidenceLag number
+.nature.params.speculation number
+.nature.params.defaultSensitivity number
+.nature.params.workerWealthSpending number
+.nature.params.ownerWealthSpending number
+.nature.params.socialFragility number
+.nature.params.initialPublicDebt number
+.nature.params.initialFirmDebt number
+.nature.params.workerBondShare number
+.nature.params.workerDepositShare number
+.nature.params.openness number
+.nature.params.initialForeignReserves number
+.nature.params.currencyFragility number
+.nature.params.doctrine.taxForesight number
+.nature.params.doctrine.riskPremium number
+.nature.params.doctrine.budgetRule number
+.nature.params.doctrine.composure number
+.nature.params.doctrine.foresight number
+.nature.authority IndependentGovernment
+.nature.authority IndependentGovernment#1.austerity number
+.nature.authority IndependentGovernment#1.austerityBegins number
+.nature.authority IndependentGovernment#1.targetDeficit number
+.nature.authority IndependentGovernment#1.generosity number
+.nature.authority IndependentGovernment#1.cashPreference number
+.nature.authority IndependentGovernment#1.rescueZeal number
+.nature.authority IndependentGovernment#1.spendingGoal? number
+.nature.authority PersuadableGovernment
+.nature.authority PersuadableGovernment#1.austerity number
+.nature.authority PersuadableGovernment#1.austerityBegins number
+.nature.authority PersuadableGovernment#1.targetDeficit number
+.nature.authority PersuadableGovernment#1.generosity number
+.nature.authority PersuadableGovernment#1.cashPreference number
+.nature.authority PersuadableGovernment#1.rescueZeal number
+.nature.authority PersuadableGovernment#1.spendingGoal? number
+.nature.authority BargainingGovernment
+.nature.authority BargainingGovernment#1.austerity number
+.nature.authority BargainingGovernment#1.austerityBegins number
+.nature.authority BargainingGovernment#1.targetDeficit number
+.nature.authority BargainingGovernment#1.generosity number
+.nature.authority BargainingGovernment#1.cashPreference number
+.nature.authority BargainingGovernment#1.rescueZeal number
+.nature.authority BargainingGovernment#1.spendingGoal? number
+.nature.authority ConsolidatedGovernment
+.nature.shocks*.begins number
+.nature.shocks*.ends number
+.nature.shocks*.capacityLoss number
+.nature.shocks*.costPush number
+.nature.incidents*.kind CostlyResources
+.nature.incidents*.kind CheapResources
+.nature.incidents*.kind PoorHarvest
+.nature.incidents*.kind RichHarvest
+.nature.incidents*.kind MarketRally
+.nature.incidents*.kind MarketCrash
+.nature.incidents*.kind Invention
+.nature.incidents*.kind Scandal
+.nature.incidents*.kind Festivity
+.nature.incidents*.kind Epidemic
+.nature.incidents*.kind Disaster
+.nature.incidents*.kind BankRumour
+.nature.incidents*.kind Mania
+.nature.incidents*.kind BubbleBurst
+.nature.incidents*.kind CapitalFlight
+.nature.incidents*.kind CapitalInflow
+.nature.incidents*.kind ForeignRecession
+.nature.incidents*.kind ForeignBoom
+.nature.incidents*.kind ForeignTightening
+.nature.incidents*.begins number
+.nature.incidents*.severity number
+.nature.priorYears whole number
+.nature.initialConfidence number
+.nature.blunder?.since number
+.nature.blunder?.rate number
+.nature.blunder?.spending number
+.nature.blunder?.intervention number
+.economy.inputs.policy.policyRate number
+.economy.inputs.policy.bondShareTarget number
+.economy.inputs.policy.reserveRemuneration number
+.economy.inputs.policy.capitalRequirement number
+.economy.inputs.policy.emergencyLending number
+.economy.inputs.policy.intervention number
+.economy.inputs.fiscal.spendingShare number
+.economy.inputs.fiscal.taxRate number
+.economy.inputs.fiscal.workerRelief number
+.economy.inputs.fiscal.ownerRelief number
+.economy.inputs.fiscal.bankSupport number
+.economy.inputs.fiscal.investmentSupport number
+.economy.inputs.fiscal.jobGuarantee number
+.economy.inputs.disturbance.capacityLoss number
+.economy.inputs.disturbance.costPush number
+.economy.inputs.disturbance.consumptionNoise number
+.economy.inputs.disturbance.investmentNoise number
+.economy.inputs.disturbance.pricingNoise number
+.economy.inputs.disturbance.flight number
+.economy.inputs.disturbance.outflow number
+.economy.inputs.disturbance.worldDemand number
+.economy.inputs.disturbance.foreignRate number
+.economy.inputs.disturbance.exuberance number
+.economy.inputs.disturbance.marketMood number
+.economy.inputs.disturbance.wagePush number
+.economy.inputs.outlook.record.audience number
+.economy.inputs.outlook.record.inflationAhead number
+.economy.inputs.outlook.record.rateAhead number
+.economy.inputs.outlook.record.gapAhead number
+.economy.inputs.outlook.promise.audience number
+.economy.inputs.outlook.promise.inflationAhead number
+.economy.inputs.outlook.promise.rateAhead number
+.economy.inputs.outlook.promise.gapAhead number
+.economy.inputs.outlook.debt.audience number
+.economy.inputs.outlook.debt.inflationAhead number
+.economy.inputs.outlook.debt.rateAhead number
+.economy.inputs.outlook.debt.gapAhead number
+.economy.inputs.markets.shares.price number
+.economy.inputs.markets.shares.worth number
+.economy.inputs.markets.land.price number
+.economy.inputs.markets.land.worth number
+.economy.inputs.markets.frenzy? number
+.economy.inputs.independence number
+.economy.inputs.habits.boldness number
+.economy.inputs.habits.alertness number
+.economy.inputs.habits.flightiness number
+.economy.inputs.habits.brittleness number
+.economy.state.capital number
+.economy.state.productivity number
+.economy.state.labourForce number
+.economy.state.wage number
+.economy.state.priceLevel number
+.economy.state.firmDebt number
+.economy.state.bankEquity number
+.economy.state.publicDebt number
+.economy.state.workerBonds number
+.economy.state.ownerBonds number
+.economy.state.centralBankBonds number
+.economy.state.workerDeposits number
+.economy.state.ownerDeposits number
+.economy.state.ownerCash number
+.economy.state.publicStake number
+.economy.state.exchangeRate number
+.economy.state.foreignPrices number
+.economy.state.foreignReserves number
+.economy.state.reserveMoney number
+.economy.state.foreignDeposits number
+.economy.state.averageBondRate number
+.economy.state.expectedPolicyRate number
+.economy.state.workerExpectedIncome number
+.economy.state.ownerExpectedIncome number
+.economy.state.foreseenTaxes number
+.economy.state.expectedInflation number
+.economy.state.confidence number
+.economy.state.priceTrust number
+.economy.state.jobTrust number
+.economy.state.financeTrust number
+.economy.state.financeUnrest number
+.economy.state.priceUnrest number
+.economy.state.jobUnrest number
+.economy.state.doubt number
+.economy.banksResolved flag
+.cabinet.office.party Centrists
+.cabinet.office.party Austerians
+.cabinet.office.party Builders
+.cabinet.office.party TaxCutters
+.cabinet.office.party Levellers
+.cabinet.office.platform.temperament.austerity number
+.cabinet.office.platform.temperament.austerityBegins number
+.cabinet.office.platform.temperament.targetDeficit number
+.cabinet.office.platform.temperament.generosity number
+.cabinet.office.platform.temperament.cashPreference number
+.cabinet.office.platform.temperament.rescueZeal number
+.cabinet.office.platform.temperament.spendingGoal? number
+.cabinet.office.platform.taxShift number
+.cabinet.office.platform.investmentPolicy number
+.cabinet.office.spending number
+.cabinet.office.measures*.kind CashPayment
+.cabinet.office.measures*.kind TaxCut
+.cabinet.office.measures*.size number
+.cabinet.office.measures*.expires number
+.cabinet.office.debtTax number
+.cabinet.office.budgetLuck generator
+.cabinet.office.votingLuck generator
+.cabinet.office.tick whole number
+.cabinet.concessions.onSpending number
+.cabinet.concessions.onTaxes number
+.cabinet.concessions.onBankSupport number
+.bubble.phase Sober
+.bubble.phase Sober#1 number
+.bubble.phase Sober#2 number
+.bubble.phase Sober#3?.since number
+.bubble.phase Sober#3?.size number
+.bubble.phase Budding
+.bubble.phase Budding#1 number
+.bubble.phase Budding#2 whole number
+.bubble.phase Frenzied
+.bubble.phase Frenzied#1 number
+.bubble.phase Frenzied#2 whole number
+.bubble.bursts*.kind CostlyResources
+.bubble.bursts*.kind CheapResources
+.bubble.bursts*.kind PoorHarvest
+.bubble.bursts*.kind RichHarvest
+.bubble.bursts*.kind MarketRally
+.bubble.bursts*.kind MarketCrash
+.bubble.bursts*.kind Invention
+.bubble.bursts*.kind Scandal
+.bubble.bursts*.kind Festivity
+.bubble.bursts*.kind Epidemic
+.bubble.bursts*.kind Disaster
+.bubble.bursts*.kind BankRumour
+.bubble.bursts*.kind Mania
+.bubble.bursts*.kind BubbleBurst
+.bubble.bursts*.kind CapitalFlight
+.bubble.bursts*.kind CapitalInflow
+.bubble.bursts*.kind ForeignRecession
+.bubble.bursts*.kind ForeignBoom
+.bubble.bursts*.kind ForeignTightening
+.bubble.bursts*.begins number
+.bubble.bursts*.severity number
+.bubble.count whole number
+.bubble.bubbleLuck generator
+.bubble.fashionLuck generator
+.wages.phase Restful
+.wages.phase Restful#1 number
+.wages.phase Rallying
+.wages.phase Rallying#1 number
+.wages.phase Rallying#2 number
+.wages.phase Rallying#3 Stirring
+.wages.phase Rallying#3 Spreading
+.wages.phase Rallying#3 Raging
+.wages.phase Rallying#3 Settling
+.wages.luck generator
+.forum.schools*.recovery number
+.forum.schools*.rateEffect number
+.forum.schools*.priceSlope number
+.forum.schools*.pull number
+.forum.schools*.trusting flag
+.forum.schools*.debtFear number
+.forum.schools*.reaction number
+.forum.ticks whole number
+.forum.smoothed number
+.forum.waiting*#1 whole number
+.forum.waiting*#2*.inflation number
+.forum.waiting*#2*.gap number
+.forum.mistakes* number
+.forum.current.record.audience number
+.forum.current.record.inflationAhead number
+.forum.current.record.rateAhead number
+.forum.current.record.gapAhead number
+.forum.current.promise.audience number
+.forum.current.promise.inflationAhead number
+.forum.current.promise.rateAhead number
+.forum.current.promise.gapAhead number
+.forum.current.debt.audience number
+.forum.current.debt.inflationAhead number
+.forum.current.debt.rateAhead number
+.forum.current.debt.gapAhead number
+.noise.consumption.level number
+.noise.consumption.luck generator
+.noise.investment.level number
+.noise.investment.luck generator
+.noise.pricing.level number
+.noise.pricing.luck generator
+.noise.currency.level number
+.noise.currency.luck generator
+.incidents.happened*.kind CostlyResources
+.incidents.happened*.kind CheapResources
+.incidents.happened*.kind PoorHarvest
+.incidents.happened*.kind RichHarvest
+.incidents.happened*.kind MarketRally
+.incidents.happened*.kind MarketCrash
+.incidents.happened*.kind Invention
+.incidents.happened*.kind Scandal
+.incidents.happened*.kind Festivity
+.incidents.happened*.kind Epidemic
+.incidents.happened*.kind Disaster
+.incidents.happened*.kind BankRumour
+.incidents.happened*.kind Mania
+.incidents.happened*.kind BubbleBurst
+.incidents.happened*.kind CapitalFlight
+.incidents.happened*.kind CapitalInflow
+.incidents.happened*.kind ForeignRecession
+.incidents.happened*.kind ForeignBoom
+.incidents.happened*.kind ForeignTightening
+.incidents.happened*.begins number
+.incidents.happened*.severity number
+.incidents.arranged*.kind CostlyResources
+.incidents.arranged*.kind CheapResources
+.incidents.arranged*.kind PoorHarvest
+.incidents.arranged*.kind RichHarvest
+.incidents.arranged*.kind MarketRally
+.incidents.arranged*.kind MarketCrash
+.incidents.arranged*.kind Invention
+.incidents.arranged*.kind Scandal
+.incidents.arranged*.kind Festivity
+.incidents.arranged*.kind Epidemic
+.incidents.arranged*.kind Disaster
+.incidents.arranged*.kind BankRumour
+.incidents.arranged*.kind Mania
+.incidents.arranged*.kind BubbleBurst
+.incidents.arranged*.kind CapitalFlight
+.incidents.arranged*.kind CapitalInflow
+.incidents.arranged*.kind ForeignRecession
+.incidents.arranged*.kind ForeignBoom
+.incidents.arranged*.kind ForeignTightening
+.incidents.arranged*.begins number
+.incidents.arranged*.severity number
+.incidents.coming?.kind CostlyResources
+.incidents.coming?.kind CheapResources
+.incidents.coming?.kind PoorHarvest
+.incidents.coming?.kind RichHarvest
+.incidents.coming?.kind MarketRally
+.incidents.coming?.kind MarketCrash
+.incidents.coming?.kind Invention
+.incidents.coming?.kind Scandal
+.incidents.coming?.kind Festivity
+.incidents.coming?.kind Epidemic
+.incidents.coming?.kind Disaster
+.incidents.coming?.kind BankRumour
+.incidents.coming?.kind Mania
+.incidents.coming?.kind BubbleBurst
+.incidents.coming?.kind CapitalFlight
+.incidents.coming?.kind CapitalInflow
+.incidents.coming?.kind ForeignRecession
+.incidents.coming?.kind ForeignBoom
+.incidents.coming?.kind ForeignTightening
+.incidents.coming?.begins number
+.incidents.coming?.severity number
+.incidents.incidentLuck generator
+.markets.records?.profits number
+.markets.records?.interest number
+.markets.records?.confidence number
+.markets.appraisal.shareWorth number
+.markets.appraisal.landWorth number
+.markets.appraisal.shareExcess number
+.markets.appraisal.landExcess number
+.markets.swings.level number
+.markets.swings.luck generator
+.habits.habits.boldness number
+.habits.habits.alertness number
+.habits.habits.flightiness number
+.habits.habits.brittleness number
+.habits.known.boldness number
+.habits.known.alertness number
+.habits.known.flightiness number
+.habits.known.brittleness number
+.survey.bureau.prices.level number
+.survey.bureau.prices.luck generator
+.survey.bureau.jobs.level number
+.survey.bureau.jobs.luck generator
+.survey.bureau.output.level number
+.survey.bureau.output.luck generator
+.survey.recent*.tick whole number
+.survey.recent*.figures.inflation number
+.survey.recent*.figures.unemployment number
+.survey.recent*.figures.outputGap number
+.survey.recent*.figures.publicDebt number
+.survey.recent*.figures.deficit number
+.survey.recent*.figures.publicInterest number
+.survey.recent*.figures.firmDebt number
+.survey.recent*.figures.publicStake number
+.survey.recent*.figures.workerIncomeShare number
+.survey.recent*.figures.workerWealthShare number
+.survey.recent*.figures.currentAccount number
+.survey.recent*.figures.landPrices number
+.survey.recent*.errors.inflationError number
+.survey.recent*.errors.unemploymentError number
+.survey.recent*.errors.outputError number
+.survey.recent*.approval? number
+.council.relations?.favour number
+.council.relations?.independence number
+.council.relations?.demand?.claim LowerRate
+.council.relations?.demand?.claim HigherRate
+.council.relations?.demand?.claim MoreBonds
+.council.relations?.demand?.claim FewerBonds
+.council.relations?.demand?.claim LooserBanks
+.council.relations?.demand?.claim StricterBanks
+.council.relations?.demand?.claim LeanerReserves
+.council.relations?.demand?.before number
+.council.relations?.demand?.level number
+.council.relations?.demand?.weight number
+.council.relations?.demand?.since whole number
+.council.relations?.demand?.due whole number
+.council.relations?.demand?.promised flag
+.council.relations?.demand?.instants whole number
+.council.relations?.demand?.totalSetting number
+.council.relations?.demand?.totalExcess number
+.council.relations?.demand?.rateBefore number
+.council.relations?.demand?.gapBefore number
+.council.relations?.demand?.totalRate number
+.council.relations?.demand?.totalGap number
+.council.relations?.demand?.totalTilt number
+.council.relations?.spurned flag
+.council.relations?.grace number
+.council.relations?.rumour?.obedience number
+.council.relations?.rumour?.defiance number
+.council.relations?.rumour?.hardship.fromPrices number
+.council.relations?.rumour?.hardship.fromJobs number
+.council.relations?.rumour?.doubters number
+.council.relations?.rumour?.stake number
+.council.mood.level number
+.council.mood.luck generator
+.session.situation InMeeting
+.session.situation InMeeting#1 Inaugural
+.session.situation InMeeting#1 Regular
+.session.situation InMeeting#1 Extraordinary
+.session.situation InMeeting#1 Alarmed
+.session.situation InMeeting#1 Alarmed#1 Quiet
+.session.situation InMeeting#1 Alarmed#1 Warning
+.session.situation InMeeting#1 Alarmed#1 Emergency
+.session.situation InMeeting#1 Mistrusted
+.session.situation InMeeting#1 Mistrusted#1 Quiet
+.session.situation InMeeting#1 Mistrusted#1 Warning
+.session.situation InMeeting#1 Mistrusted#1 Emergency
+.session.situation InMeeting#1 Prompted
+.session.situation InMeeting#1 Prompted#1 CostlyResources
+.session.situation InMeeting#1 Prompted#1 CheapResources
+.session.situation InMeeting#1 Prompted#1 PoorHarvest
+.session.situation InMeeting#1 Prompted#1 RichHarvest
+.session.situation InMeeting#1 Prompted#1 MarketRally
+.session.situation InMeeting#1 Prompted#1 MarketCrash
+.session.situation InMeeting#1 Prompted#1 Invention
+.session.situation InMeeting#1 Prompted#1 Scandal
+.session.situation InMeeting#1 Prompted#1 Festivity
+.session.situation InMeeting#1 Prompted#1 Epidemic
+.session.situation InMeeting#1 Prompted#1 Disaster
+.session.situation InMeeting#1 Prompted#1 BankRumour
+.session.situation InMeeting#1 Prompted#1 Mania
+.session.situation InMeeting#1 Prompted#1 BubbleBurst
+.session.situation InMeeting#1 Prompted#1 CapitalFlight
+.session.situation InMeeting#1 Prompted#1 CapitalInflow
+.session.situation InMeeting#1 Prompted#1 ForeignRecession
+.session.situation InMeeting#1 Prompted#1 ForeignBoom
+.session.situation InMeeting#1 Prompted#1 ForeignTightening
+.session.situation InMeeting#1 Gripped
+.session.situation InMeeting#1 Gripped#1 whole number
+.session.situation InMeeting#1 Gripped#2 Trending
+.session.situation InMeeting#1 Gripped#2 Began
+.session.situation InMeeting#1 Gripped#2 Overheated
+.session.situation InMeeting#1 Gripped#2 Overheated#1 whole number
+.session.situation InMeeting#1 Gripped#2 Burst
+.session.situation InMeeting#1 Gripped#2 Settled
+.session.situation InMeeting#1 Pressed
+.session.situation InMeeting#1 Pressed#1 Stirring
+.session.situation InMeeting#1 Pressed#1 Spreading
+.session.situation InMeeting#1 Pressed#1 Raging
+.session.situation InMeeting#1 Pressed#1 Settling
+.session.situation InMeeting#1 Reformed
+.session.situation InMeeting#1 Reformed#1 Centrists
+.session.situation InMeeting#1 Reformed#1 Austerians
+.session.situation InMeeting#1 Reformed#1 Builders
+.session.situation InMeeting#1 Reformed#1 TaxCutters
+.session.situation InMeeting#1 Reformed#1 Levellers
+.session.situation InMeeting#1 Consulted
+.session.situation InMeeting#1 Consulted#1 LowerRate
+.session.situation InMeeting#1 Consulted#1 HigherRate
+.session.situation InMeeting#1 Consulted#1 MoreBonds
+.session.situation InMeeting#1 Consulted#1 FewerBonds
+.session.situation InMeeting#1 Consulted#1 LooserBanks
+.session.situation InMeeting#1 Consulted#1 StricterBanks
+.session.situation InMeeting#1 Consulted#1 LeanerReserves
+.session.situation Underway
+.session.situation Reappointed
+.session.situation Reappointed#1 Inaugural
+.session.situation Reappointed#1 Regular
+.session.situation Reappointed#1 Extraordinary
+.session.situation Reappointed#1 Alarmed
+.session.situation Reappointed#1 Alarmed#1 Quiet
+.session.situation Reappointed#1 Alarmed#1 Warning
+.session.situation Reappointed#1 Alarmed#1 Emergency
+.session.situation Reappointed#1 Mistrusted
+.session.situation Reappointed#1 Mistrusted#1 Quiet
+.session.situation Reappointed#1 Mistrusted#1 Warning
+.session.situation Reappointed#1 Mistrusted#1 Emergency
+.session.situation Reappointed#1 Prompted
+.session.situation Reappointed#1 Prompted#1 CostlyResources
+.session.situation Reappointed#1 Prompted#1 CheapResources
+.session.situation Reappointed#1 Prompted#1 PoorHarvest
+.session.situation Reappointed#1 Prompted#1 RichHarvest
+.session.situation Reappointed#1 Prompted#1 MarketRally
+.session.situation Reappointed#1 Prompted#1 MarketCrash
+.session.situation Reappointed#1 Prompted#1 Invention
+.session.situation Reappointed#1 Prompted#1 Scandal
+.session.situation Reappointed#1 Prompted#1 Festivity
+.session.situation Reappointed#1 Prompted#1 Epidemic
+.session.situation Reappointed#1 Prompted#1 Disaster
+.session.situation Reappointed#1 Prompted#1 BankRumour
+.session.situation Reappointed#1 Prompted#1 Mania
+.session.situation Reappointed#1 Prompted#1 BubbleBurst
+.session.situation Reappointed#1 Prompted#1 CapitalFlight
+.session.situation Reappointed#1 Prompted#1 CapitalInflow
+.session.situation Reappointed#1 Prompted#1 ForeignRecession
+.session.situation Reappointed#1 Prompted#1 ForeignBoom
+.session.situation Reappointed#1 Prompted#1 ForeignTightening
+.session.situation Reappointed#1 Gripped
+.session.situation Reappointed#1 Gripped#1 whole number
+.session.situation Reappointed#1 Gripped#2 Trending
+.session.situation Reappointed#1 Gripped#2 Began
+.session.situation Reappointed#1 Gripped#2 Overheated
+.session.situation Reappointed#1 Gripped#2 Overheated#1 whole number
+.session.situation Reappointed#1 Gripped#2 Burst
+.session.situation Reappointed#1 Gripped#2 Settled
+.session.situation Reappointed#1 Pressed
+.session.situation Reappointed#1 Pressed#1 Stirring
+.session.situation Reappointed#1 Pressed#1 Spreading
+.session.situation Reappointed#1 Pressed#1 Raging
+.session.situation Reappointed#1 Pressed#1 Settling
+.session.situation Reappointed#1 Reformed
+.session.situation Reappointed#1 Reformed#1 Centrists
+.session.situation Reappointed#1 Reformed#1 Austerians
+.session.situation Reappointed#1 Reformed#1 Builders
+.session.situation Reappointed#1 Reformed#1 TaxCutters
+.session.situation Reappointed#1 Reformed#1 Levellers
+.session.situation Reappointed#1 Consulted
+.session.situation Reappointed#1 Consulted#1 LowerRate
+.session.situation Reappointed#1 Consulted#1 HigherRate
+.session.situation Reappointed#1 Consulted#1 MoreBonds
+.session.situation Reappointed#1 Consulted#1 FewerBonds
+.session.situation Reappointed#1 Consulted#1 LooserBanks
+.session.situation Reappointed#1 Consulted#1 StricterBanks
+.session.situation Reappointed#1 Consulted#1 LeanerReserves
+.session.situation Over
+.session.situation Over#1 Defeated
+.session.situation Over#1 Defeated#1 Overthrown
+.session.situation Over#1 Defeated#1 Overthrown#1 Coup
+.session.situation Over#1 Defeated#1 Overthrown#1 Assassination
+.session.situation Over#1 Defeated#1 Overthrown#1 Revolution
+.session.situation Over#1 Defeated#1 BrokenDown
+.session.situation Over#1 Defeated#1 BrokenDown#1 RunawayPrices
+.session.situation Over#1 Defeated#1 BrokenDown#1 BondMarketVanished
+.session.situation Over#1 Defeated#1 BrokenDown#1 DebtRepudiated
+.session.situation Over#1 Defeated#1 BrokenDown#1 Ungovernable
+.session.situation Over#1 Dismissed
+.session.situation Over#1 Retired
+.session.situation Over#1 Resigned
+.session.settings.policy.policyRate number
+.session.settings.policy.bondShareTarget number
+.session.settings.policy.reserveRemuneration number
+.session.settings.policy.capitalRequirement number
+.session.settings.policy.emergencyLending number
+.session.settings.policy.intervention number
+.session.settings.wishes.spendingShare number
+.session.settings.wishes.taxRate number
+.session.settings.wishes.workerRelief number
+.session.settings.wishes.ownerRelief number
+.session.settings.wishes.bankSupport number
+.session.settings.wishes.investmentSupport number
+.session.settings.wishes.jobGuarantee number
+.session.settings.appeal.askedSpending? number
+.session.settings.appeal.askedTaxes? number
+.session.settings.appeal.askedBankSupport? number
+.session.settings.appeal.pledging flag
+.session.awaitingApproval?.level number
+.session.awaitingApproval?.due whole number
+.session.alerted Quiet
+.session.alerted Warning
+.session.alerted Emergency
+.session.mistrusted Quiet
+.session.mistrusted Warning
+.session.mistrusted Emergency
+.session.news*.time number
+.session.news*.event ReliefEnacted
+.session.news*.event ReliefEnacted#1 CashPayment
+.session.news*.event ReliefEnacted#1 TaxCut
+.session.news*.event ReliefEnacted#2 number
+.session.news*.event ReliefExpired
+.session.news*.event ReliefExpired#1 CashPayment
+.session.news*.event ReliefExpired#1 TaxCut
+.session.news*.event ShortageBegan
+.session.news*.event ShortageEnded
+.session.news*.event BailoutBegan
+.session.news*.event BailoutRepaid
+.session.news*.event BanksFailed
+.session.news*.event ReservesRanShort
+.session.news*.event ReservesRestored
+.session.news*.event ForeignReservesRanLow
+.session.news*.event AlarmRaised
+.session.news*.event AlarmRaised#1 Quiet
+.session.news*.event AlarmRaised#1 Warning
+.session.news*.event AlarmRaised#1 Emergency
+.session.news*.event DebtDoubted
+.session.news*.event DebtDoubted#1 Quiet
+.session.news*.event DebtDoubted#1 Warning
+.session.news*.event DebtDoubted#1 Emergency
+.session.news*.event Happened
+.session.news*.event Happened#1 CostlyResources
+.session.news*.event Happened#1 CheapResources
+.session.news*.event Happened#1 PoorHarvest
+.session.news*.event Happened#1 RichHarvest
+.session.news*.event Happened#1 MarketRally
+.session.news*.event Happened#1 MarketCrash
+.session.news*.event Happened#1 Invention
+.session.news*.event Happened#1 Scandal
+.session.news*.event Happened#1 Festivity
+.session.news*.event Happened#1 Epidemic
+.session.news*.event Happened#1 Disaster
+.session.news*.event Happened#1 BankRumour
+.session.news*.event Happened#1 Mania
+.session.news*.event Happened#1 BubbleBurst
+.session.news*.event Happened#1 CapitalFlight
+.session.news*.event Happened#1 CapitalInflow
+.session.news*.event Happened#1 ForeignRecession
+.session.news*.event Happened#1 ForeignBoom
+.session.news*.event Happened#1 ForeignTightening
+.session.news*.event Raving
+.session.news*.event Raving#1 whole number
+.session.news*.event Raving#2 Trending
+.session.news*.event Raving#2 Began
+.session.news*.event Raving#2 Overheated
+.session.news*.event Raving#2 Overheated#1 whole number
+.session.news*.event Raving#2 Burst
+.session.news*.event Raving#2 Settled
+.session.news*.event Rallied
+.session.news*.event Rallied#1 Stirring
+.session.news*.event Rallied#1 Spreading
+.session.news*.event Rallied#1 Raging
+.session.news*.event Rallied#1 Settling
+.session.news*.event GovernmentFormed
+.session.news*.event GovernmentFormed#1 Centrists
+.session.news*.event GovernmentFormed#1 Austerians
+.session.news*.event GovernmentFormed#1 Builders
+.session.news*.event GovernmentFormed#1 TaxCutters
+.session.news*.event GovernmentFormed#1 Levellers
+.session.news*.event Negotiated
+.session.news*.event Negotiated#1 Demanded
+.session.news*.event Negotiated#1 Demanded#1 LowerRate
+.session.news*.event Negotiated#1 Demanded#1 HigherRate
+.session.news*.event Negotiated#1 Demanded#1 MoreBonds
+.session.news*.event Negotiated#1 Demanded#1 FewerBonds
+.session.news*.event Negotiated#1 Demanded#1 LooserBanks
+.session.news*.event Negotiated#1 Demanded#1 StricterBanks
+.session.news*.event Negotiated#1 Demanded#1 LeanerReserves
+.session.news*.event Negotiated#1 Complied
+.session.news*.event Negotiated#1 Complied#1 LowerRate
+.session.news*.event Negotiated#1 Complied#1 HigherRate
+.session.news*.event Negotiated#1 Complied#1 MoreBonds
+.session.news*.event Negotiated#1 Complied#1 FewerBonds
+.session.news*.event Negotiated#1 Complied#1 LooserBanks
+.session.news*.event Negotiated#1 Complied#1 StricterBanks
+.session.news*.event Negotiated#1 Complied#1 LeanerReserves
+.session.news*.event Negotiated#1 Defied
+.session.news*.event Negotiated#1 Defied#1 LowerRate
+.session.news*.event Negotiated#1 Defied#1 HigherRate
+.session.news*.event Negotiated#1 Defied#1 MoreBonds
+.session.news*.event Negotiated#1 Defied#1 FewerBonds
+.session.news*.event Negotiated#1 Defied#1 LooserBanks
+.session.news*.event Negotiated#1 Defied#1 StricterBanks
+.session.news*.event Negotiated#1 Defied#1 LeanerReserves
+.session.news*.event Negotiated#1 PromiseBroken
+.session.news*.event Negotiated#1 Obeyed
+.session.news*.event Changed
+.session.news*.event Changed#1 Boldness
+.session.news*.event Changed#1 Alertness
+.session.news*.event Changed#1 Flightiness
+.session.news*.event Changed#1 Brittleness
+.session.news*.event Changed#2 flag
+.session.stirs*#1 number
+.session.stirs*#2.fad whole number
+.session.stirs*#2.turn Passing
+.session.stirs*#2.turn Sprouting
+.session.stirs*#2.turn Withering
+.session.stirs*#2.turn Swelling
+.session.stirs*#2.turn Heating
+.session.stirs*#2.turn Heating#1 whole number
+.session.stirs*#2.turn Bursting
+.session.stirs*#2.turn Settling

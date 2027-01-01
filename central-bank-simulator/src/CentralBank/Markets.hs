@@ -8,6 +8,7 @@ module CentralBank.Markets
   ( Trading (..)
   , Appraisal (..)
   , Conditions (..)
+  , conditions
   , opening
   , appraise
   )

@@ -48,11 +48,17 @@ class Keep a where
   -- result is never 'Nothing'.
   recall :: Maybe a -> Maybe Value -> Maybe a
 
+  -- | The names of all fields and constructors, each with its place. They are in the
+  -- players' browsers, so a test compares them with a list.
+  outline :: Proxy a -> [String]
+
   default keep :: (Generic a, KeepRep (Rep a)) => a -> Value
   keep = keepRep . from
   default recall
     :: (Generic a, KeepRep (Rep a)) => Maybe a -> Maybe Value -> Maybe a
   recall fallback = fmap to . recallRep (from <$> fallback)
+  default outline :: KeepRep (Rep a) => Proxy a -> [String]
+  outline _ = outlineRep (Proxy :: Proxy (Rep a))
 
 -- | Read something of which nothing may be missing.
 recallAll :: Keep a => Value -> Maybe a
@@ -66,6 +72,7 @@ field name = \case
 -- * Simple values
 
 instance Keep Double where
+  outline _ = [" number"]
   keep x
     | isNaN x || isInfinite x = Nil
     | otherwise = Number x
@@ -74,6 +81,7 @@ instance Keep Double where
     _ -> fallback
 
 instance Keep Int where
+  outline _ = [" whole number"]
   keep = Number . fromIntegral
   recall fallback = \case
     Just (Number x) | abs x < 1e15, x == fromIntegral n -> Just n
@@ -82,6 +90,7 @@ instance Keep Int where
     _ -> fallback
 
 instance Keep Bool where
+  outline _ = [" flag"]
   keep = Flag
   recall fallback = \case
     Just (Flag x) -> Just x
@@ -89,6 +98,7 @@ instance Keep Bool where
 
 -- | The algorithm is part of it, because other ones cannot go on with its numbers.
 instance Keep SMGen where
+  outline _ = [" generator"]
   keep gen = Text ("splitmix:" <> hex a <> ":" <> hex b)
     where
       (a, b) = unseedSMGen gen
@@ -116,6 +126,7 @@ instance Keep SMGen where
 
 -- | 'Nothing' is kept, too: that something is not there differs from not knowing it.
 instance Keep a => Keep (Maybe a) where
+  outline _ = map ("?" <>) (outline (Proxy :: Proxy a))
   keep = maybe Nil keep
   recall fallback = \case
     Just Nil -> Just Nothing
@@ -124,16 +135,21 @@ instance Keep a => Keep (Maybe a) where
 
 -- | Elements that cannot be read are left out.
 instance Keep a => Keep [a] where
+  outline _ = map ("*" <>) (outline (Proxy :: Proxy a))
   keep = List . map keep
   recall fallback = \case
     Just (List xs) -> Just (mapMaybe recallAll xs)
     _ -> fallback
 
 instance Keep a => Keep (NonEmpty a) where
+  outline _ = outline (Proxy :: Proxy [a])
   keep = keep . NonEmpty.toList
   recall fallback x = (recall Nothing x >>= NonEmpty.nonEmpty) <|> fallback
 
 instance (Keep a, Keep b) => Keep (a, b) where
+  outline _ =
+    map ("#1" <>) (outline (Proxy :: Proxy a))
+      <> map ("#2" <>) (outline (Proxy :: Proxy b))
   keep (a, b) = List [keep a, keep b]
   recall fallback = \case
     Just (List [a, b]) | Just x <- (,) <$> recallAll a <*> recallAll b -> Just x
@@ -144,16 +160,19 @@ instance (Keep a, Keep b) => Keep (a, b) where
 class KeepRep f where
   keepRep :: f p -> Value
   recallRep :: Maybe (f p) -> Maybe Value -> Maybe (f p)
+  outlineRep :: Proxy f -> [String]
 
 instance KeepRep f => KeepRep (D1 c f) where
   keepRep (M1 x) = keepRep x
   recallRep fallback = fmap M1 . recallRep (unM1 <$> fallback)
+  outlineRep _ = outlineRep (Proxy :: Proxy f)
 
 -- | A record. Every field has a fallback of its own.
 instance Fields f => KeepRep (C1 c f) where
   keepRep (M1 x) = Record (fields x)
   recallRep fallback kept =
     M1 <$> recallFields (unM1 <$> fallback) (\name -> kept >>= field name)
+  outlineRep _ = outlineFields (Proxy :: Proxy f)
 
 -- | A choice with its details. It is known completely, or not at all.
 instance (Choices f, Choices g) => KeepRep (f :+: g) where
@@ -166,10 +185,13 @@ instance (Choices f, Choices g) => KeepRep (f :+: g) where
         Text name -> choose name []
         List (Text name : details) -> choose name details
         _ -> Nothing
+  outlineRep _ =
+    outlineChoices (Proxy :: Proxy f) <> outlineChoices (Proxy :: Proxy g)
 
 class Fields f where
   fields :: f p -> [(String, Value)]
   recallFields :: Maybe (f p) -> (String -> Maybe Value) -> Maybe (f p)
+  outlineFields :: Proxy f -> [String]
 
 instance (Fields f, Fields g) => Fields (f :*: g) where
   fields (x :*: y) = fields x <> fields y
@@ -177,6 +199,8 @@ instance (Fields f, Fields g) => Fields (f :*: g) where
     (:*:)
       <$> recallFields ((\(x :*: _) -> x) <$> fallback) look
       <*> recallFields ((\(_ :*: y) -> y) <$> fallback) look
+  outlineFields _ =
+    outlineFields (Proxy :: Proxy f) <> outlineFields (Proxy :: Proxy g)
 
 instance (Selector s, Keep a) => Fields (S1 s (K1 i a)) where
   fields x@(M1 (K1 y)) = [(selName x, keep y)]
@@ -185,10 +209,15 @@ instance (Selector s, Keep a) => Fields (S1 s (K1 i a)) where
       <$> recall
         ((\(M1 (K1 x)) -> x) <$> fallback)
         (look (selName (M1 Proxy :: S1 s Proxy ())))
+  outlineFields _ =
+    map
+      (("." <> selName (M1 Proxy :: S1 s Proxy ())) <>)
+      (outline (Proxy :: Proxy a))
 
 class Choices f where
   choice :: f p -> (String, [Value])
   choose :: String -> [Value] -> Maybe (f p)
+  outlineChoices :: Proxy f -> [String]
 
 instance (Choices f, Choices g) => Choices (f :+: g) where
   choice = \case
@@ -196,6 +225,8 @@ instance (Choices f, Choices g) => Choices (f :+: g) where
     R1 x -> choice x
   choose name details =
     (L1 <$> choose name details) <|> (R1 <$> choose name details)
+  outlineChoices _ =
+    outlineChoices (Proxy :: Proxy f) <> outlineChoices (Proxy :: Proxy g)
 
 instance (Constructor c, Details f) => Choices (C1 c f) where
   choice x@(M1 y) = (conName x, details' y)
@@ -204,14 +235,25 @@ instance (Constructor c, Details f) => Choices (C1 c f) where
     , Just (x, []) <- recallDetails given =
         Just (M1 x)
     | otherwise = Nothing
+  outlineChoices _ =
+    (" " <> name) : map ((" " <> name) <>) (outlineDetails (Proxy :: Proxy f) 1)
+    where
+      name = conName (M1 Proxy :: C1 c Proxy ())
 
 class Details f where
   details' :: f p -> [Value]
   recallDetails :: [Value] -> Maybe (f p, [Value])
 
+  -- | Details have no names, so the order of them matters.
+  outlineDetails :: Proxy f -> Int -> [String]
+
+  countDetails :: Proxy f -> Int
+
 instance Details U1 where
   details' U1 = []
   recallDetails rest = Just (U1, rest)
+  outlineDetails _ _ = []
+  countDetails _ = 0
 
 instance (Details f, Details g) => Details (f :*: g) where
   details' (x :*: y) = details' x <> details' y
@@ -219,9 +261,19 @@ instance (Details f, Details g) => Details (f :*: g) where
     (x, rest) <- recallDetails given
     (y, rest') <- recallDetails rest
     pure (x :*: y, rest')
+  outlineDetails _ n =
+    outlineDetails (Proxy :: Proxy f) n
+      <> outlineDetails
+        (Proxy :: Proxy g)
+        (n + countDetails (Proxy :: Proxy f))
+  countDetails _ =
+    countDetails (Proxy :: Proxy f) + countDetails (Proxy :: Proxy g)
 
 instance Keep a => Details (S1 s (K1 i a)) where
   details' (M1 (K1 x)) = [keep x]
   recallDetails = \case
     x : rest -> (\y -> (M1 (K1 y), rest)) <$> recallAll x
     [] -> Nothing
+  outlineDetails _ n =
+    map (("#" <> show n) <>) (outline (Proxy :: Proxy a))
+  countDetails _ = 1

@@ -1,7 +1,7 @@
 {- | Reproduces the experiments of docs/DESIGN.md §6.
 
-Usage: @central-bank-simulator [assignments|difficulty|council|situations|incidents|levers|parties|governance|survival|waves|powers|doctrine]@.
-Without an argument, everything is printed. After @assignments@, @difficulty@, @council@, @waves@, @powers@ and @doctrine@, names of countries may follow.
+Usage: @central-bank-simulator [assignments|difficulty|council|situations|incidents|levers|parties|governance|survival|waves|powers|doctrine|revival]@.
+Without an argument, everything is printed. After @assignments@, @difficulty@, @council@, @waves@, @powers@, @doctrine@ and @revival@, names of countries may follow.
 -}
 module Main (main) where
 
@@ -20,10 +20,14 @@ import CentralBank.Economy
 import CentralBank.Economy.Dynamics hiding (Demand)
 import CentralBank.Economy.Params
 import CentralBank.Economy.State (State (..))
+import CentralBank.Estimate (undisturbed)
 import CentralBank.Fiscal hiding (govern)
-import CentralBank.Game
+import CentralBank.Game hiding (snapshots)
+import CentralBank.Game qualified as Game
 import CentralBank.Random (Seed (..))
+import CentralBank.Replay (courseOf)
 import CentralBank.Report (Event (..), Report (..), happenings)
+import CentralBank.Revival
 import CentralBank.Scenarios
 import CentralBank.Simulation
 import CentralBank.Survey (Precision (..))
@@ -45,12 +49,14 @@ main =
         >> waves Nothing CentralBankOnly []
         >> waves Nothing WholeGovernment []
         >> doctrines []
+        >> revivals []
     "assignments" : names -> assignments names
     "difficulty" : names -> difficulty names
     "council" : names -> council names
     "waves" : names -> waves Nothing CentralBankOnly names
     "powers" : names -> waves Nothing WholeGovernment names
     "doctrine" : names -> doctrines names
+    "revival" : names -> revivals names
     ["situations"] -> situations
     ["incidents"] -> incidents
     ["levers"] -> levers
@@ -59,7 +65,7 @@ main =
     ["survival"] -> survival
     _ ->
       putStrLn
-        "usage: central-bank-simulator [assignments|difficulty|council|situations|incidents|levers|parties|governance|survival|waves|powers|doctrine]"
+        "usage: central-bank-simulator [assignments|difficulty|council|situations|incidents|levers|parties|governance|survival|waves|powers|doctrine|revival]"
 
 -- | A run, reduced to its snapshots and how it ended.
 data Run = Run{snapshots :: [Snapshot], ending :: Maybe (Double, Collapse)}
@@ -386,6 +392,120 @@ government (§5.19) differently: the chance of two full terms, how they stand af
 years, and how often their independence was ever in doubt, without and with waves of
 wage demands (§5.21).
 -}
+revivals :: [String] -> IO ()
+revivals names =
+  sequence_
+    [ do
+        printf
+          "%-17s %-12s revived %2d of %2d |"
+          name
+          (show mandate)
+          (length pairs)
+          (length games)
+        sequence_
+          [ printf
+              " %s %5.1f"
+              label
+              (100 * median [abs (f x - f y) | (_, x, y) <- pairs])
+          | (label, f) <- figures
+          ]
+        putStr " | a year later"
+        sequence_
+          [ printf
+              " %s %5.1f"
+              label
+              ( 100
+                  * median
+                    [abs (f (ahead g x) - f (ahead g y)) | (g, x, y) <- pairs]
+              )
+          | (label, f) <- take 4 figures
+          ]
+        putStrLn ""
+    | (name, world) <- worlds
+    , null names || name `elem` names
+    , mandate <- [CentralBankOnly, WholeGovernment]
+    , let games =
+            [ g
+            | n <- [1 .. 16]
+            , Just g <- [reign (setupFor world mandate (Seed n))]
+            ]
+          pairs =
+            [ (g, present g, present h)
+            | g <- games
+            , Just (_, h) <- [revive (setup g) (factsOf g) Nothing]
+            ]
+    ]
+  where
+    worlds =
+      [ ( show x
+        , \m _ ->
+            trading
+              (following (leaning 0.7) (sandbox x m ordinary Overthrowable))
+        )
+      | x <- [minBound .. maxBound]
+      ]
+        <> [(show x, assign x) | x <- [minBound .. maxBound]]
+    setupFor world mandate seed =
+      Setup
+        ( learning
+            (welcoming (debating (gossipy (organising (world mandate seed)))))
+        )
+        seed
+        Endless
+        Surveyed
+    figures =
+      [ ("inflation", (.flow.inflation))
+      , ("unemployment", unemployment)
+      , ("debt", publicDebtRatio)
+      , ("trust", (.flow.trust))
+      , ("expected", (.state.expectedInflation))
+      , ("capital", \x -> x.state.capital / x.state.labourForce / x.state.productivity)
+      ]
+        :: [(String, Snapshot -> Double)]
+    -- Five years in office. 'Nothing' if it ended before.
+    reign chosen = either (const Nothing) go (begin chosen)
+      where
+        go g = case phase g of
+          Over _ -> Nothing
+          InMeeting _ ->
+            let now = present g
+             in go
+                  (decide (ruleOfThumb (calibrationOf g) now.time (Just now)) g)
+          _ | elapsed g >= 5 * stepsPerYear -> Just g
+          _ -> go (advance g)
+    present = NonEmpty.head . Game.snapshots
+    -- Without any chance, and under the inputs of the first one.
+    ahead g x = iterate next x !! stepsPerYear
+      where
+        q = (setup g).scenario.params
+        cal = calibrationOf g
+        inputs = undisturbed (inForce g).policy (present g).inputs.fiscal
+        next y = case snd (carryOn Unshakeable q cal inputs (founded 0 y.state)) of
+          Alive _ _ s _ -> snapshotAt q cal 0 False inputs s
+          Dead _ z -> z
+    calibrationOf g =
+      either (error . show) id (calibrate (setup g).scenario.params)
+    factsOf g =
+      Facts
+        { course = courseOf g
+        , published =
+            case history g of
+              latest NonEmpty.:| earlier ->
+                latest
+                  NonEmpty.:| [ x
+                              | x <- earlier
+                              , ( round (x.time * fromIntegral stepsPerYear)
+                                    :: Int
+                                )
+                                  `mod` 4
+                                  == 0
+                              ]
+        , past = []
+        }
+    median xs = case sort xs of
+      [] -> 0
+      ys -> ys !! (length ys `div` 2)
+
 council :: [String] -> IO ()
 council names =
   sequence_
@@ -486,7 +606,7 @@ council names =
       Nothing -> id
     spread games =
       or [momentumOf (truth g).inputs.disturbance > 0.2 | g <- games]
-    truth g = NonEmpty.head (snapshots g)
+    truth g = NonEmpty.head (Game.snapshots g)
     doubted games =
       or [r.independence < 0.8 | g <- games, Just r <- [relations g]]
     calibrationOf g =

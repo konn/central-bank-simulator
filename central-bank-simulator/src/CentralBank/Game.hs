@@ -770,7 +770,12 @@ memorise g =
     -- The first estimates depend on every instant of the last months. After two years,
     -- the revisions have left nothing of the errors.
     unrevised =
-      [ Glimpse{tick, figures = figuresOf x.truth, errors = x.errors}
+      [ Glimpse
+          { tick
+          , figures = figuresOf x.truth
+          , errors = x.errors
+          , approval = x.truth.approval
+          }
       | (age, x) <-
           zip [0 .. 2 * stepsPerYear] (NonEmpty.toList g.observations)
       , let tick = g.tick - age
@@ -787,9 +792,11 @@ relive
   -- ^ The present tick.
   -> [(Int, Action)]
   -> NonEmpty Observation
+  -> [Snapshot]
+  -- ^ What happened before the present, newest first, as far as anybody knows.
   -> Memory
   -> Game
-relive chosen cal tick past seen memory =
+relive chosen cal tick past seen earlier memory =
   Game
     { setup = chosen
     , calibration = cal
@@ -821,7 +828,7 @@ relive chosen cal tick past seen memory =
         _ -> Just memory.cabinet.office.party
     , relations = memory.council.relations
     , observations = seen
-    , snapshots = current :| []
+    , snapshots = current :| earlier
     , news = memory.session.news
     , stirs = memory.session.stirs
     , decisions = past

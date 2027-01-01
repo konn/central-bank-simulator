@@ -22,6 +22,8 @@ data Glimpse = Glimpse
   { tick :: !Int
   , figures :: !Figures
   , errors :: !Errors
+  , approval :: !(Maybe Double)
+    -- ^ What the polls say about the government, if there are any.
   }
   deriving (Show, Generic)
   deriving anyclass (Keep)

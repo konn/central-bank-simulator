@@ -65,6 +65,7 @@ library
     CentralBank.Economy.Dynamics
     CentralBank.Economy.Params
     CentralBank.Economy.State
+    CentralBank.Estimate
     CentralBank.Fiscal
     CentralBank.Foresight
     CentralBank.Game
@@ -76,6 +77,7 @@ library
     CentralBank.Random
     CentralBank.Replay
     CentralBank.Report
+    CentralBank.Revival
     CentralBank.Scenarios
     CentralBank.Simulation
     CentralBank.Survey
@@ -117,6 +119,7 @@ test-suite central-bank-simulator-test
     CentralBank.AssignmentsSpec
     CentralBank.BubbleSpec
     CentralBank.CouncilSpec
+    CentralBank.Courses
     CentralBank.DoctrineSpec
     CentralBank.Economy.DynamicsSpec
     CentralBank.Economy.ParamsSpec
@@ -129,6 +132,7 @@ test-suite central-bank-simulator-test
     CentralBank.MarketsSpec
     CentralBank.RandomSpec
     CentralBank.ReplaySpec
+    CentralBank.RevivalSpec
     CentralBank.ScenariosSpec
     CentralBank.SimulationSpec
     CentralBank.SurveySpec
