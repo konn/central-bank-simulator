@@ -9,8 +9,12 @@ and opinion polls are exact.
 module CentralBank.Survey
   ( Precision (..)
   , Errors (..)
+  , Bureau (..)
+  , staffed
+  , measure
   , measurement
   , Observation (..)
+  , observe
   , known
 
     -- * Calendar
@@ -23,12 +27,12 @@ import Control.DeepSeq (NFData)
 import Data.Functor.Identity (Identity)
 import Data.List.NonEmpty (NonEmpty (..))
 import Data.List.NonEmpty qualified as NonEmpty
-import Data.MonadicStreamFunction (MSF, returnA, (&&&), (>>>))
-import Data.MonadicStreamFunction qualified as MSF
+import Data.MonadicStreamFunction (MSF, mealy)
 import GHC.Generics (Generic)
 
 import CentralBank.Economy (Snapshot, stepsPerYear, timeStep)
-import CentralBank.Random (Streams (..), ornsteinUhlenbeck)
+import CentralBank.Keep (Keep)
+import CentralBank.Random (Streams (..), Wobble, atRest, wobble)
 import CentralBank.Report (Report (..), publish)
 
 data Precision
@@ -46,26 +50,49 @@ data Errors = Errors
     -- ^ Relative to GDP. It distorts everything that is measured against GDP.
   }
   deriving (Show, Eq, Generic)
-  deriving anyclass (NFData)
+  deriving anyclass (NFData, Keep)
 
 -- | Errors that change slowly, so that a wrong picture can last for some months.
 measurement :: Streams -> MSF Identity () Errors
-measurement gens =
-  (signal 0.004 gens.priceSurveyStream &&& signal 0.003 gens.jobSurveyStream)
-    &&& signal 0.01 gens.outputSurveyStream
-    >>> MSF.arr (\((p, u), y) -> Errors p u y)
-    >>> returnA
+measurement = mealy (const measure) . staffed
+
+-- | How wrong the statistics office happens to be, for each of its surveys.
+data Bureau = Bureau{prices, jobs, output :: !Wobble}
+  deriving (Show, Generic)
+  deriving anyclass (Keep)
+
+staffed :: Streams -> Bureau
+staffed gens =
+  Bureau
+    { prices = atRest gens.priceSurveyStream
+    , jobs = atRest gens.jobSurveyStream
+    , output = atRest gens.outputSurveyStream
+    }
+
+-- | One step of a 'measurement'.
+measure :: Bureau -> (Errors, Bureau)
+measure before =
+  ( Errors{inflationError, unemploymentError, outputError}
+  , Bureau{prices, jobs, output}
+  )
   where
-    signal = ornsteinUhlenbeck timeStep 0.25
+    (inflationError, prices) = signal 0.004 before.prices
+    (unemploymentError, jobs) = signal 0.003 before.jobs
+    (outputError, output) = signal 0.01 before.output
+    signal = wobble timeStep 0.25
 
 data Observation = Observation
-  { snapshot :: !Snapshot
+  { truth :: !Report
+    -- ^ The figures as they really are.
   , errors :: !Errors
-  , polls :: !(Maybe Double)
-    -- ^ The approval of the government, if there are any.
   }
   deriving (Show, Eq, Generic)
   deriving anyclass (NFData)
+
+-- | Given the approval of the government, if there are any polls.
+observe :: Snapshot -> Errors -> Maybe Double -> Observation
+observe x errors polls =
+  Observation{truth = (publish x){approval = polls}, errors}
 
 -- | Steps until the first estimate of prices and jobs is published.
 monthly :: Int
@@ -81,11 +108,11 @@ Where the figures for an instant are not published yet, the latest published one
 take their place.
 -}
 known :: Precision -> NonEmpty Observation -> NonEmpty Report
-known Exact observations = fmap exactly observations
+known Exact observations = fmap (.truth) observations
 known Surveyed observations =
   NonEmpty.zipWith
     merge
-    (fmap exactly observations)
+    (fmap (.truth) observations)
     (NonEmpty.zip (late monthly) (late quarterly))
   where
     aged = NonEmpty.zip (0 :| [1 ..]) observations
@@ -106,9 +133,6 @@ known Surveyed observations =
         , landPrices = quarter.landPrices
         }
 
-exactly :: Observation -> Report
-exactly x = (publish x.snapshot){approval = x.polls}
-
 -- | The figures for an instant of the given age, as revised by now.
 estimate :: Int -> (Int, Observation) -> Report
 estimate lag (age, x) =
@@ -125,7 +149,7 @@ estimate lag (age, x) =
     , currentAccount = exact.currentAccount / output
     }
   where
-    exact = exactly x
+    exact = x.truth
     output = exp (remaining x.errors.outputError)
     revisions = max 0 (age - lag) `div` quarterly
     -- Each revision removes half of the error.

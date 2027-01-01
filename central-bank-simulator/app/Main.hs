@@ -20,13 +20,13 @@ import CentralBank.Economy
 import CentralBank.Economy.Dynamics hiding (Demand)
 import CentralBank.Economy.Params
 import CentralBank.Economy.State (State (..))
-import CentralBank.Fiscal
+import CentralBank.Fiscal hiding (govern)
 import CentralBank.Game
 import CentralBank.Random (Seed (..))
 import CentralBank.Report (Event (..), Report (..), happenings)
 import CentralBank.Scenarios
 import CentralBank.Simulation
-import CentralBank.Survey (Observation (..), Precision (..))
+import CentralBank.Survey (Precision (..))
 import CentralBank.Wages (momentumOf)
 
 main :: IO ()
@@ -486,7 +486,7 @@ council names =
       Nothing -> id
     spread games =
       or [momentumOf (truth g).inputs.disturbance > 0.2 | g <- games]
-    truth g = (NonEmpty.head (observations g)).snapshot
+    truth g = NonEmpty.head (snapshots g)
     doubted games =
       or [r.independence < 0.8 | g <- games, Just r <- [relations g]]
     calibrationOf g =

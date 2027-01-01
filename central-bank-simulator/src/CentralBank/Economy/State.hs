@@ -13,6 +13,8 @@ import Control.DeepSeq (NFData)
 import GHC.Generics (Generic, Generic1, Generically1 (..))
 import Linear.Vector (Additive, (*^), (^+^))
 
+import CentralBank.Keep (Keep)
+
 {- | The state variables, or their time derivatives. Money amounts are nominal.
 
 @owner@ is the asset-owning class; @worker@ is the wage-earning class.
@@ -63,7 +65,7 @@ data State a = State
   }
   deriving (Show, Eq, Functor, Foldable, Traversable, Generic, Generic1)
   deriving (Applicative) via Generically1 State
-  deriving anyclass (NFData, Additive)
+  deriving anyclass (NFData, Additive, Keep)
 
 -- | One step of the classical fourth-order Runge–Kutta method. Kept games are replayed, so that even
 -- the order of the additions matters to them.

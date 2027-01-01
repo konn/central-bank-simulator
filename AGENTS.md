@@ -46,7 +46,6 @@ Package `central-bank-simulator`, the pure core, under `src/CentralBank`:
 - `Replay`: a game as the list of its decisions, and back. The names of the settings are in the players' browsers: keep the old ones
 - `Hindsight`: the true course of a game and its replays under other policies. The UI may use it only in spoiler mode
 - `Game`: meetings, approvals, terms of office and the passage of time, including the years before the player takes office
-- `Stepping`: the only module that may import dunai's `InternalCore`
 
 Package `central-bank-web`, the browser UI, under `src/CentralBank/Web`:
 

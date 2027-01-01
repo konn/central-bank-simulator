@@ -1,4 +1,3 @@
-{-# LANGUAGE Arrows #-}
 {-# LANGUAGE DeriveAnyClass #-}
 
 {- | Who decides fiscal policy, and how (docs/DESIGN.md §5.6, §5.10).
@@ -10,6 +9,13 @@ module CentralBank.Fiscal
   , Temperament (..)
   , moderate
   , fiscal
+
+    -- * Its hidden state
+  , Cabinet (..)
+  , Office (..)
+  , Shift (..)
+  , installed
+  , govern
 
     -- * Requests to the government
   , Appeal (..)
@@ -37,7 +43,7 @@ where
 
 import Control.DeepSeq (NFData)
 import Data.Functor.Identity (Identity)
-import Data.MonadicStreamFunction (MSF, arr, mealy, returnA)
+import Data.MonadicStreamFunction (MSF, mealy)
 import GHC.Generics (Generic)
 import System.Random.SplitMix (SMGen, nextDouble)
 
@@ -45,6 +51,7 @@ import CentralBank.Economy
 import CentralBank.Economy.Dynamics
 import CentralBank.Economy.Params
 import CentralBank.Economy.State (State (..))
+import CentralBank.Keep (Keep)
 import CentralBank.Random (Streams (..))
 
 data Authority
@@ -57,7 +64,7 @@ data Authority
   | -- | The player runs the central bank and the government as one.
     ConsolidatedGovernment
   deriving (Show, Eq, Generic)
-  deriving anyclass (NFData)
+  deriving anyclass (NFData, Keep)
 
 data Temperament = Temperament
   { austerity :: !Double
@@ -76,7 +83,7 @@ data Temperament = Temperament
     -- ^ \(g_{\mathrm{goal}}\): where spending is headed, if anywhere.
   }
   deriving (Show, Eq, Generic)
-  deriving anyclass (NFData)
+  deriving anyclass (NFData, Keep)
 
 moderate :: Temperament
 moderate =
@@ -103,7 +110,7 @@ data Party
   | -- | Tax incomes and investment, and pay benefits.
     Levellers
   deriving (Show, Eq, Ord, Enum, Bounded, Generic)
-  deriving anyclass (NFData)
+  deriving anyclass (NFData, Keep)
 
 -- | What a party does once it is in power.
 data Platform = Platform
@@ -114,7 +121,7 @@ data Platform = Platform
     -- ^ See 'investmentSupport'.
   }
   deriving (Show, Eq, Generic)
-  deriving anyclass (NFData)
+  deriving anyclass (NFData, Keep)
 
 platformOf :: Party -> Platform
 platformOf = \case
@@ -197,7 +204,7 @@ dearness x = max 0 (x.flow.inflation - 0.04)
 
 data ReliefKind = CashPayment | TaxCut
   deriving (Show, Eq, Ord, Enum, Bounded, Generic)
-  deriving anyclass (NFData)
+  deriving anyclass (NFData, Keep)
 
 data Relief = Relief
   { kind :: !ReliefKind
@@ -206,7 +213,7 @@ data Relief = Relief
   , expires :: !Double
   }
   deriving (Show, Eq, Generic)
-  deriving anyclass (NFData)
+  deriving anyclass (NFData, Keep)
 
 {- | Probability that a government enacts relief in this year's budget.
 
@@ -240,93 +247,128 @@ fiscal
        Identity
        (Maybe Snapshot, FiscalInput, Appeal, Rapport)
        (FiscalInput, Maybe Party, Double)
-fiscal ConsolidatedGovernment _ _ _ _ =
-  arr (\(_, wishes, _, _) -> (wishes, Nothing, 0))
-fiscal (BargainingGovernment mind) turnover discipline cal gens =
-  fiscal (PersuadableGovernment mind) turnover discipline cal gens
-fiscal (PersuadableGovernment mind) turnover discipline cal gens = proc
-  (seen, wishes, appeal, rapport) -> do
-  (alone, party, _) <-
-    fiscal (IndependentGovernment mind) turnover discipline cal gens
-      -<
-        (seen, wishes, appeal, rapport)
-  let own = alone{bankSupport = rescue rapport alone.bankSupport}
-  shift <- lobby -< (seen, own, appeal, rapport)
-  returnA
-    -<
-      ( own
-          { spendingShare = own.spendingShare + shift.onSpending
-          , taxRate = max 0 (own.taxRate + shift.onTaxes)
-          , bankSupport = max 0 (own.bankSupport + shift.onBankSupport)
+fiscal authority turnover discipline cal =
+  mealy (govern authority turnover discipline cal) . installed authority
+
+-- | What a government remembers.
+data Cabinet = Cabinet
+  { office :: !Office
+  , concessions :: !Shift
+  }
+  deriving (Show, Generic)
+  deriving anyclass (Keep)
+
+installed :: Authority -> Streams -> Cabinet
+installed authority gens =
+  Cabinet
+    { office =
+        Office
+          { party = if mind.austerity > 0 then Austerians else Centrists
+          , platform =
+              Platform{temperament = mind, taxShift = 0, investmentPolicy = 0}
+          , spending = normalSpendingShare
+          , measures = []
+          , debtTax = 0
+          , budgetLuck = gens.budgetStream
+          , votingLuck = gens.politicsStream
+          , tick = 0
           }
-      , party
-      , conceded shift
-      )
-fiscal (IndependentGovernment mind) turnover discipline cal gens =
-  mealy
-    step
-    ( Office
-        { party = if mind.austerity > 0 then Austerians else Centrists
-        , platform =
-            Platform{temperament = mind, taxShift = 0, investmentPolicy = 0}
-        , spending = normalSpendingShare
-        , measures = []
-        , debtTax = 0
-        , budgetLuck = gens.budgetStream
-        , votingLuck = gens.politicsStream
-        , tick = 0
-        }
-    )
+    , concessions = Shift 0 0 0
+    }
   where
-    step (Nothing, _, _, _) office =
-      (enact office, office{tick = office.tick + 1})
-    step (Just seen, _, _, _) office = (enact updated, updated)
-      where
-        updated = budgeted (elected (settled office))
-        settled x =
-          x
-            { spending =
-                x.spending
-                  + timeStep
-                    * spendingDrift x.platform.temperament x.spending seen
-            , measures = [m | m <- x.measures, m.expires > seen.time]
-            , debtTax =
-                x.debtTax
-                  + timeStep * (discipline * neededTax cal seen - x.debtTax)
-            , tick = x.tick + 1
+    mind = case authority of
+      IndependentGovernment x -> x
+      PersuadableGovernment x -> x
+      BargainingGovernment x -> x
+      ConsolidatedGovernment -> moderate
+
+-- | One step of 'fiscal'.
+govern
+  :: Authority
+  -> Double
+  -> Double
+  -> Calibration
+  -> (Maybe Snapshot, FiscalInput, Appeal, Rapport)
+  -> Cabinet
+  -> ((FiscalInput, Maybe Party, Double), Cabinet)
+govern authority turnover discipline cal (seen, wishes, appeal, rapport) before =
+  case authority of
+    ConsolidatedGovernment -> ((wishes, Nothing, 0), before)
+    IndependentGovernment _ -> ((alone, Just office.party, 0), before{office})
+    PersuadableGovernment _ -> listening
+    BargainingGovernment _ -> listening
+  where
+    (alone, office) = budgeting turnover discipline cal seen before.office
+    own = alone{bankSupport = rescue rapport alone.bankSupport}
+    shift = lobby (seen, own, appeal, rapport) before.concessions
+    listening =
+      ( ( own
+            { spendingShare = own.spendingShare + shift.onSpending
+            , taxRate = max 0 (own.taxRate + shift.onTaxes)
+            , bankSupport = max 0 (own.bankSupport + shift.onBankSupport)
             }
-        budgeted = if dayOfYear == 0 then budget seen else id
-        elected = if isElectionDay then vote turnover seen else id
-        -- Whoever governs when the player takes office was there before.
-        isElectionDay =
-          sinceFirstElection >= 0
-            && sinceFirstElection `mod` (yearsBetweenElections * stepsPerYear)
-              == 0
-        sinceFirstElection =
-          round ((seen.time + timeStep - firstElection) / timeStep) :: Int
-        dayOfYear = office.tick `mod` stepsPerYear
-    enact office =
-      ( FiscalInput
-          { spendingShare = office.spending
-          , taxRate =
-              max
-                0
-                ( cal.normalTaxRate
-                    + office.platform.taxShift
-                    + office.debtTax
-                    - total TaxCut
-                )
-          , workerRelief = 0.8 * total CashPayment
-          , ownerRelief = 0.2 * total CashPayment
-          , bankSupport = office.platform.temperament.rescueZeal
-          , investmentSupport = office.platform.investmentPolicy
-          , jobGuarantee = 0
-          }
-      , Just office.party
-      , 0
+        , Just office.party
+        , conceded shift
+        )
+      , Cabinet{office, concessions = shift}
       )
+
+-- | What a government does when nobody asks it for anything.
+budgeting
+  :: Double
+  -> Double
+  -> Calibration
+  -> Maybe Snapshot
+  -> Office
+  -> (FiscalInput, Office)
+budgeting turnover discipline cal latest office = case latest of
+  Nothing ->
+    (enact office, office{tick = office.tick + 1})
+  Just seen -> (enact updated, updated)
+    where
+      updated = budgeted (elected (settled office))
+      settled x =
+        x
+          { spending =
+              x.spending
+                + timeStep
+                  * spendingDrift x.platform.temperament x.spending seen
+          , measures = [m | m <- x.measures, m.expires > seen.time]
+          , debtTax =
+              x.debtTax
+                + timeStep * (discipline * neededTax cal seen - x.debtTax)
+          , tick = x.tick + 1
+          }
+      budgeted = if dayOfYear == 0 then budget seen else id
+      elected = if isElectionDay then vote turnover seen else id
+      -- Whoever governs when the player takes office was there before.
+      isElectionDay =
+        sinceFirstElection >= 0
+          && sinceFirstElection `mod` (yearsBetweenElections * stepsPerYear)
+            == 0
+      sinceFirstElection =
+        round ((seen.time + timeStep - firstElection) / timeStep) :: Int
+      dayOfYear = office.tick `mod` stepsPerYear
+  where
+    enact now =
+      FiscalInput
+        { spendingShare = now.spending
+        , taxRate =
+            max
+              0
+              ( cal.normalTaxRate
+                  + now.platform.taxShift
+                  + now.debtTax
+                  - total TaxCut
+              )
+        , workerRelief = 0.8 * total CashPayment
+        , ownerRelief = 0.2 * total CashPayment
+        , bankSupport = now.platform.temperament.rescueZeal
+        , investmentSupport = now.platform.investmentPolicy
+        , jobGuarantee = 0
+        }
       where
-        total k = sum [m.size | m <- office.measures, m.kind == k]
+        total k = sum [m.size | m <- now.measures, m.kind == k]
 
 {- | The levels that the governor asks the government for. 'Nothing' leaves a matter to
 the government.
@@ -338,7 +380,7 @@ data Appeal = Appeal
     -- ^ Promise to meet the demand of the government (§5.19), in return for its help.
   }
   deriving (Show, Eq, Generic)
-  deriving anyclass (NFData)
+  deriving anyclass (NFData, Keep)
 
 -- | Ask for nothing.
 silent :: Appeal
@@ -364,6 +406,8 @@ unattached = Rapport{credit = 0, pledged = False, repute = 1, regard = 1}
 
 -- | How far the government has moved from its own plans towards what is asked for.
 data Shift = Shift{onSpending, onTaxes, onBankSupport :: !Double}
+  deriving (Show, Generic)
+  deriving anyclass (Keep)
 
 {- | How much of a request the government grants in the end, given the overall trust in
 the governor (§5.6) and their relations (§5.19).
@@ -397,32 +441,31 @@ conceded x =
 {- | The government gives way by a part of the gap between its own plans and the level asked
 for, in about half a year. An appeal that stands does not add up over time.
 -}
-lobby :: MSF Identity (Maybe Snapshot, FiscalInput, Appeal, Rapport) Shift
-lobby = mealy step (Shift 0 0 0)
+lobby
+  :: (Maybe Snapshot, FiscalInput, Appeal, Rapport) -> Shift -> Shift
+lobby (seen, own, appeal, rapport) old = new
   where
-    step (seen, own, appeal, rapport) old = (new, new)
+    granted = maybe 0 (persuasion rapport . (.flow.trust)) seen
+    towards limit before asked plan =
+      before + 2 * timeStep * (granted * gap - before)
       where
-        granted = maybe 0 (persuasion rapport . (.flow.trust)) seen
-        towards limit before asked plan =
-          before + 2 * timeStep * (granted * gap - before)
-          where
-            gap = maybe 0 (max (-limit) . min limit . subtract plan) asked
-        new =
-          Shift
-            { onSpending =
-                towards
-                  0.05
-                  old.onSpending
-                  appeal.askedSpending
-                  own.spendingShare
-            , onTaxes = towards 0.05 old.onTaxes appeal.askedTaxes own.taxRate
-            , onBankSupport =
-                towards
-                  4
-                  old.onBankSupport
-                  appeal.askedBankSupport
-                  own.bankSupport
-            }
+        gap = maybe 0 (max (-limit) . min limit . subtract plan) asked
+    new =
+      Shift
+        { onSpending =
+            towards
+              0.05
+              old.onSpending
+              appeal.askedSpending
+              own.spendingShare
+        , onTaxes = towards 0.05 old.onTaxes appeal.askedTaxes own.taxRate
+        , onBankSupport =
+            towards
+              4
+              old.onBankSupport
+              appeal.askedBankSupport
+              own.bankSupport
+        }
 
 data Office = Office
   { party :: !Party
@@ -434,6 +477,8 @@ data Office = Office
   , budgetLuck, votingLuck :: !SMGen
   , tick :: !Int
   }
+  deriving (Show, Generic)
+  deriving anyclass (Keep)
 
 -- | How much higher the tax rate has to be to bring public debt back to its usual level,
 -- within political limits (§5.15).

@@ -1,17 +1,31 @@
+{-# LANGUAGE DeriveAnyClass #-}
+
 {- | How the experience of a country changes its nature (docs/DESIGN.md §5.20).
 
 Crises leave marks quickly, and quiet years undo them slowly. In between, nothing changes,
 so that two countries in the same state can differ because of their past.
 -}
-module CentralBank.Habits (accustom, severity, comfort) where
+module CentralBank.Habits
+  ( accustom
+  , severity
+  , comfort
+
+    -- * The hidden state
+  , Experience (..)
+  , inexperienced
+  , live
+  )
+where
 
 import Data.Functor.Identity (Identity)
 import Data.MonadicStreamFunction (MSF, mealy)
+import GHC.Generics (Generic)
 
 import CentralBank.Economy
 import CentralBank.Economy.Dynamics
 import CentralBank.Economy.Params
 import CentralBank.Economy.State (State (..))
+import CentralBank.Keep (Keep)
 
 {- | The habits at every instant, given the time and the state just before.
 
@@ -19,22 +33,41 @@ What a country is like when the player takes office comes from the years before 
 the crisis that a predecessor leaves behind makes no further marks, unless it gets worse.
 -}
 accustom :: Params -> MSF Identity (Double, Maybe Snapshot) Habits
-accustom q = mealy step (unshaped, const 0)
+accustom q = mealy (live q) inexperienced
+
+data Experience = Experience
+  { habits :: !Habits
+  , known :: !Habits
+    -- ^ How bad a crisis people are used to, by the habit that it would shape.
+  }
+  deriving (Show, Generic)
+  deriving anyclass (Keep)
+
+inexperienced :: Experience
+inexperienced = Experience{habits = unshaped, known = unshaped}
+
+-- | One step of 'accustom'.
+live :: Params -> (Double, Maybe Snapshot) -> Experience -> (Habits, Experience)
+live q (now, seen) before = case seen of
+  Nothing -> (old, before)
+  Just x
+    | now <= 0 -> (old, before{known = habitsOf (severity q x)})
+    | otherwise ->
+        let known =
+              habitsOf
+                ( \habit ->
+                    min (degreeOf habit before.known) (severity q x habit)
+                )
+            new =
+              habitsOf
+                ( \habit ->
+                    move
+                      (pace (`degreeOf` known) x habit)
+                      (degreeOf habit old)
+                )
+         in (new, Experience{habits = new, known})
   where
-    step (now, seen) (old, known) = case seen of
-      Nothing -> (old, (old, known))
-      Just x
-        | now <= 0 -> (old, (old, remember (severity q x)))
-        | otherwise ->
-            let known' =
-                  remember (\habit -> min (known habit) (severity q x habit))
-                new =
-                  habitsOf
-                    (\habit -> move (pace known' x habit) (degreeOf habit old))
-             in (new, (new, known'))
-    -- Evaluated at once, so that no history piles up in the closure.
-    remember f =
-      let kept = habitsOf f in kept `seq` (`degreeOf` kept)
+    old = before.habits
     -- Per year, and positive towards the upper limit.
     pace known x habit
       | hurt > 0 = scarred habit * max 0 (hurt - known habit)

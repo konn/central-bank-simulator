@@ -51,6 +51,7 @@ import GHC.Generics (Generic)
 
 import CentralBank.Economy.Params
 import CentralBank.Economy.State (State (..))
+import CentralBank.Keep (Keep)
 
 -- | What the central bank decides.
 data PolicyInput = PolicyInput
@@ -68,7 +69,7 @@ data PolicyInput = PolicyInput
     -- annual rate relative to GDP. Negative if it is sold.
   }
   deriving (Show, Eq, Generic)
-  deriving anyclass (NFData)
+  deriving anyclass (NFData, Keep)
 
 -- | Without help, banks stop lending when they are short of reserves by this share of
 -- deposits.
@@ -103,7 +104,7 @@ data FiscalInput = FiscalInput
     -- ^ \(\theta_{\mathrm{jg}}\): the share of the unemployed who are offered public work.
   }
   deriving (Show, Eq, Generic)
-  deriving anyclass (NFData)
+  deriving anyclass (NFData, Keep)
 
 -- | Fiscal settings that keep the initial state on its balanced-growth path.
 neutralFiscal :: Calibration -> FiscalInput
@@ -142,7 +143,7 @@ data Disturbance = Disturbance
     -- ^ By how much a wave of wage demands (§5.21) speeds up wages, per year.
   }
   deriving (Show, Eq, Generic)
-  deriving anyclass (NFData)
+  deriving anyclass (NFData, Keep)
 
 calm :: Disturbance
 calm = Disturbance 0 0 0 0 0 0 0 0 0 0 0 0
@@ -177,12 +178,12 @@ data Opinion = Opinion
     -- ^ The output gap, on average over two years.
   }
   deriving (Show, Eq, Generic)
-  deriving anyclass (NFData)
+  deriving anyclass (NFData, Keep)
 
 -- | The forecasters, by what they go by (§5.16). Their audiences add up to one.
 data Outlook = Outlook{record, promise, debt :: !Opinion}
   deriving (Show, Eq, Generic)
-  deriving anyclass (NFData)
+  deriving anyclass (NFData, Keep)
 
 -- | Everything stays as it always was.
 usualOutlook :: Outlook
@@ -214,11 +215,11 @@ data Habits = Habits
     -- ^ How little it takes to unsettle society.
   }
   deriving (Show, Eq, Generic)
-  deriving anyclass (NFData)
+  deriving anyclass (NFData, Keep)
 
 data Habit = Boldness | Alertness | Flightiness | Brittleness
   deriving (Show, Eq, Ord, Enum, Bounded, Generic)
-  deriving anyclass (NFData)
+  deriving anyclass (NFData, Keep)
 
 unshaped :: Habits
 unshaped = Habits 0 0 0 0
@@ -261,7 +262,7 @@ shaped h q =
 -- | A price, and what it would be if nobody speculated. One is the usual level.
 data Quote = Quote{price, worth :: !Double}
   deriving (Show, Eq, Generic)
-  deriving anyclass (NFData)
+  deriving anyclass (NFData, Keep)
 
 {- | The prices of assets, which grow with the economy in normal times. They only show what
 is going on: the economy does not react to them.
@@ -272,7 +273,7 @@ data Markets = Markets
     -- ^ For how many years a bubble has been growing.
   }
   deriving (Show, Eq, Generic)
-  deriving anyclass (NFData)
+  deriving anyclass (NFData, Keep)
 
 usualMarkets :: Markets
 usualMarkets = Markets{shares = Quote 1 1, land = Quote 1 1, frenzy = Nothing}
@@ -289,7 +290,7 @@ data Inputs = Inputs
   , habits :: !Habits
   }
   deriving (Show, Eq, Generic)
-  deriving anyclass (NFData)
+  deriving anyclass (NFData, Keep)
 
 {- | Everything that follows from the state and the inputs at one instant.
 Amounts are nominal annual rates unless noted otherwise.

@@ -68,15 +68,16 @@ library
     CentralBank.Fiscal
     CentralBank.Foresight
     CentralBank.Game
+    CentralBank.Glimpse
     CentralBank.Habits
     CentralBank.Hindsight
+    CentralBank.Keep
     CentralBank.Markets
     CentralBank.Random
     CentralBank.Replay
     CentralBank.Report
     CentralBank.Scenarios
     CentralBank.Simulation
-    CentralBank.Stepping
     CentralBank.Survey
     CentralBank.Wages
 

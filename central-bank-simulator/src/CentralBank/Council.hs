@@ -54,6 +54,7 @@ import CentralBank.Economy.Params
   , normalEmployment
   )
 import CentralBank.Fiscal
+import CentralBank.Keep (Keep)
 
 data Claim
   = LowerRate
@@ -65,7 +66,7 @@ data Claim
   | -- | Pay the banks less interest on their reserves.
     LeanerReserves
   deriving (Show, Eq, Ord, Enum, Bounded, Generic)
-  deriving anyclass (NFData)
+  deriving anyclass (NFData, Keep)
 
 -- | The setting that a claim is about.
 settingOf :: Claim -> PolicyInput -> Double
@@ -217,7 +218,7 @@ data Demand = Demand
     -- ^ Sums of the same, and of the 'tiltOf' the policy rate.
   }
   deriving (Show, Eq, Generic)
-  deriving anyclass (NFData)
+  deriving anyclass (NFData, Keep)
 
 -- | How far a setting meets a demand, from 0 to 1.
 compliance :: Demand -> Double -> Double
@@ -275,12 +276,12 @@ data Rumour = Rumour
     -- ^ How much there is to talk about, from 0 to 1.
   }
   deriving (Show, Eq, Generic)
-  deriving anyclass (NFData)
+  deriving anyclass (NFData, Keep)
 
 -- | How much people suffer from high prices and from the lack of jobs, from 0 to 1.
 data Hardship = Hardship{fromPrices, fromJobs :: !Double}
   deriving (Show, Eq, Generic)
-  deriving anyclass (NFData)
+  deriving anyclass (NFData, Keep)
 
 -- | Nobody has a reason to talk about the governor.
 unsuspected :: Rumour
@@ -309,7 +310,7 @@ data Relations = Relations
     -- ^ 'Nothing' if people only mind policies that no economist would defend.
   }
   deriving (Show, Eq, Generic)
-  deriving anyclass (NFData)
+  deriving anyclass (NFData, Keep)
 
 -- | Nobody owes anybody anything.
 strangers :: Relations
@@ -382,7 +383,7 @@ data Turn
   | -- | The governor obeyed against all reason.
     Obeyed
   deriving (Show, Eq, Generic)
-  deriving anyclass (NFData)
+  deriving anyclass (NFData, Keep)
 
 -- | Let one time step pass.
 proceed :: Moment -> Relations -> (Relations, [Turn])

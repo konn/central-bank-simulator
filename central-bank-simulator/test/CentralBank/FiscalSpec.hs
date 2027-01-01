@@ -16,7 +16,7 @@ import CentralBank.Economy
 import CentralBank.Economy.Dynamics
 import CentralBank.Economy.Params
 import CentralBank.Economy.State (State (..))
-import CentralBank.Fiscal
+import CentralBank.Fiscal hiding (govern)
 import CentralBank.Random
 import CentralBank.Scenarios (conventional)
 import CentralBank.Simulation

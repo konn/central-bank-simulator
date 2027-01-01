@@ -39,6 +39,7 @@ import Control.DeepSeq (NFData)
 import GHC.Generics (Generic)
 
 import CentralBank.Economy.State (State (..))
+import CentralBank.Keep (Keep)
 
 {- | How far the country follows standard economics, item by item (docs/DESIGN.md §5.15).
 Everything is between 0, the MMT-like model of this game, and 1. The accounts are the
@@ -61,7 +62,7 @@ data Doctrine = Doctrine
     -- experience.
   }
   deriving (Show, Eq, Generic)
-  deriving anyclass (NFData)
+  deriving anyclass (NFData, Keep)
 
 -- | The same degree for every item.
 leaning :: Double -> Doctrine
@@ -113,7 +114,7 @@ data Params = Params
   , doctrine :: !Doctrine
   }
   deriving (Show, Eq, Generic)
-  deriving anyclass (NFData)
+  deriving anyclass (NFData, Keep)
 
 baseline :: Params
 baseline =

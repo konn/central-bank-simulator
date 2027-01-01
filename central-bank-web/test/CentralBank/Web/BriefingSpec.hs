@@ -10,7 +10,7 @@ import CentralBank.Disturbance (Incident (..), IncidentKind (..), still)
 import CentralBank.Economy (Outcome (..), Regime (..))
 import CentralBank.Economy.Dynamics (FiscalInput (..), neutralPolicy)
 import CentralBank.Economy.Dynamics qualified as Dynamics
-import CentralBank.Game
+import CentralBank.Game hiding (Memory (..))
 import CentralBank.Random (Seed (..))
 import CentralBank.Report (Alarm (..), Report (..), publish)
 import CentralBank.Scenarios (conventional)

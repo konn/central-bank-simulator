@@ -30,6 +30,7 @@ import CentralBank.Economy
 import CentralBank.Economy.Dynamics
 import CentralBank.Economy.State (State (..))
 import CentralBank.Fiscal (Authority (..), Party, ReliefKind (..))
+import CentralBank.Keep (Keep)
 import CentralBank.Wages (Stage)
 
 -- | All ratios are fractions, not percentages. Amounts are relative to GDP.
@@ -137,7 +138,7 @@ publish x =
 -- fast it grows in this country stays hidden.
 data Alarm = Quiet | Warning | Emergency
   deriving (Show, Eq, Ord, Enum, Bounded, Generic)
-  deriving anyclass (NFData)
+  deriving anyclass (NFData, Keep)
 
 alarmOf :: Double -> Alarm
 alarmOf level
@@ -174,7 +175,7 @@ data Event
     -- habit has become stronger than it was at first, or weaker.
     Changed !Habit !Bool
   deriving (Show, Eq, Generic)
-  deriving anyclass (NFData)
+  deriving anyclass (NFData, Keep)
 
 -- | Foreign reserves, relative to GDP, below which the newspapers worry.
 scarceReserves :: Double

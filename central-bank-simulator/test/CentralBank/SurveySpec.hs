@@ -24,11 +24,10 @@ test_survey =
     "CentralBank.Survey"
     [ testProperty "exact statistics are the published state itself, and the polls" $ do
         xs <- observations
-        let polled x = (publish x.snapshot){approval = x.polls}
-        check "same" (known Exact xs == fmap polled xs)
+        check "same" (known Exact xs == fmap (.truth) xs)
     , testProperty "the polls are never late or wrong" $ do
         xs <- observations
-        check "same" (fmap (.approval) (known Surveyed xs) == fmap (.polls) xs)
+        check "same" (fmap (.approval) (known Surveyed xs) == fmap (.truth.approval) xs)
     , testProperty "figures that need no survey are always exact" $ do
         xs <- observations
         let prompt x =
@@ -47,7 +46,7 @@ test_survey =
           Just past -> do
             let first = NonEmpty.head past
             check "prices" $
-              close (.inflation) seen (publish first.snapshot){inflation = (publish first.snapshot).inflation + first.errors.inflationError}
+              close (.inflation) seen first.truth{inflation = first.truth.inflation + first.errors.inflationError}
     , testProperty "every revision halves the error" $ do
         xs <- observations
         let gap = zip (toList (known Surveyed xs)) (toList (known Exact xs))
@@ -77,4 +76,4 @@ observations = do
     Left _ -> discard
     Right outcomes ->
       maybe discard pure . NonEmpty.nonEmpty . reverse $
-        zipWith3 Observation [x | Running x <- outcomes] errors polls
+        zipWith3 observe [x | Running x <- outcomes] errors polls

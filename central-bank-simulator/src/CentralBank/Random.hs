@@ -1,9 +1,16 @@
+{-# LANGUAGE DeriveAnyClass #-}
+
 -- | Reproducible random signals. All randomness in a run comes from one seed.
 module CentralBank.Random
   ( Seed (..)
   , Streams (..)
   , streams
   , standardNormal
+
+    -- * Mean-reverting signals
+  , Wobble (..)
+  , atRest
+  , wobble
   , ornsteinUhlenbeck
   )
 where
@@ -12,7 +19,10 @@ import Data.Bits (complement, xor)
 import Data.Functor.Identity (Identity)
 import Data.MonadicStreamFunction (MSF, mealy)
 import Data.Word (Word64)
+import GHC.Generics (Generic)
 import System.Random.SplitMix (SMGen, mkSMGen, nextDouble, splitSMGen)
+
+import CentralBank.Keep (Keep)
 
 newtype Seed = Seed Word64
   deriving (Show, Eq, Ord)
@@ -70,6 +80,23 @@ standardNormal g0 = (sqrt (-2 * log (1 - u)) * cos (2 * pi * v), g2)
     (u, g1) = nextDouble g0
     (v, g2) = nextDouble g1
 
+-- | Where a random signal is, and what will move it.
+data Wobble = Wobble{level :: !Double, luck :: !SMGen}
+  deriving (Show, Generic)
+  deriving anyclass (Keep)
+
+atRest :: SMGen -> Wobble
+atRest = Wobble 0
+
+-- | The next value of an 'ornsteinUhlenbeck' signal, with the same parameters.
+wobble :: Double -> Double -> Double -> Wobble -> (Double, Wobble)
+wobble dt persistence deviation now =
+  (now.level, Wobble{level = decay * now.level + kick * z, luck})
+  where
+    decay = exp (-(dt / persistence))
+    kick = deviation * sqrt (1 - decay * decay)
+    (z, luck) = standardNormal now.luck
+
 {- | A mean-reverting random signal, sampled exactly. It starts at zero and tends
 to the given standard deviation.
 -}
@@ -82,10 +109,5 @@ ornsteinUhlenbeck
   -- ^ Long-run standard deviation.
   -> SMGen
   -> MSF Identity () Double
-ornsteinUhlenbeck dt persistence deviation = mealy step . (,) 0
-  where
-    decay = exp (-(dt / persistence))
-    kick = deviation * sqrt (1 - decay * decay)
-    step () (x, g) = (x, (decay * x + kick * z, g'))
-      where
-        (z, g') = standardNormal g
+ornsteinUhlenbeck dt persistence deviation =
+  mealy (const (wobble dt persistence deviation)) . atRest

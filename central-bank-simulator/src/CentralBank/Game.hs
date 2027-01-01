@@ -39,7 +39,19 @@ module CentralBank.Game
 
     -- * What the player cannot see
   , observations
+  , snapshots
   , stirs
+
+    -- * What outlives the program
+  , Memory (..)
+  , Position (..)
+  , Desk (..)
+  , Gossip (..)
+  , Agenda (..)
+  , memorise
+  , relive
+  , bargainers
+  , customaryFor
 
     -- * Calendar
   , ticksPerMeeting
@@ -60,28 +72,36 @@ where
 
 import Control.DeepSeq (NFData)
 import Data.Foldable (toList)
-import Data.Functor.Identity (Identity)
 import Data.List.NonEmpty (NonEmpty (..))
 import Data.List.NonEmpty qualified as NonEmpty
 import Data.Maybe (isJust)
-import Data.MonadicStreamFunction (MSF)
 import GHC.Generics (Generic)
 import System.Random.SplitMix (nextDouble)
 
-import CentralBank.Bubble (Craze (..), Fad, Stir (..), visible)
+import CentralBank.Bubble (Craze (..), Fad, Fever, Stir (..), visible)
 import CentralBank.Council
-import CentralBank.Disturbance (Incident (..), IncidentKind, Volatility (..))
+import CentralBank.Disturbance
+  ( Chronicle
+  , Incident (..)
+  , IncidentKind
+  , Noise
+  , Volatility (..)
+  )
 import CentralBank.Economy
-import CentralBank.Economy.Dynamics
+import CentralBank.Economy.Dynamics hiding (Habits)
 import CentralBank.Economy.Params
 import CentralBank.Economy.State (State (..))
 import CentralBank.Fiscal
-import CentralBank.Random (Seed, Streams (..), ornsteinUhlenbeck, streams)
+import CentralBank.Foresight (Forum)
+import CentralBank.Glimpse
+import CentralBank.Habits (Experience)
+import CentralBank.Keep (Keep)
+import CentralBank.Markets (Trading)
+import CentralBank.Random
 import CentralBank.Report
 import CentralBank.Simulation
-import CentralBank.Stepping (step)
 import CentralBank.Survey
-import CentralBank.Wages (Stage (..))
+import CentralBank.Wages (Movement, Stage (..))
 
 data Setup = Setup
   { scenario :: !Scenario
@@ -109,7 +129,7 @@ data Phase
     Reappointed !Occasion
   | Over !Ending
   deriving (Show, Eq, Generic)
-  deriving anyclass (NFData)
+  deriving anyclass (NFData, Keep)
 
 data Ending
   = Defeated !Collapse
@@ -120,7 +140,7 @@ data Ending
   | -- | The player gave up before the end of a term.
     Resigned
   deriving (Show, Eq, Generic)
-  deriving anyclass (NFData)
+  deriving anyclass (NFData, Keep)
 
 -- | Why a meeting is held.
 data Occasion
@@ -143,7 +163,7 @@ data Occasion
   | -- | The government demands something in the council before the budget (§5.19).
     Consulted !Claim
   deriving (Show, Eq, Generic)
-  deriving anyclass (NFData)
+  deriving anyclass (NFData, Keep)
 
 -- | More support for the banks, which takes effect only once it is approved.
 data Approval = Approval
@@ -153,21 +173,22 @@ data Approval = Approval
     -- ^ In ticks since the player took office.
   }
   deriving (Show, Eq, Generic)
-  deriving anyclass (NFData)
+  deriving anyclass (NFData, Keep)
 
 data News = News
   { time :: !Double
   , event :: !Event
   }
   deriving (Show, Eq, Generic)
-  deriving anyclass (NFData)
+  deriving anyclass (NFData, Keep)
 
 data Game = Game
   { setup :: !Setup
-  , machine :: !(MSF Identity (Action, Rapport) World)
-  , office :: !(MSF Identity () Errors)
+  , calibration :: !Calibration
+  , nation :: !Nation
+  , bureau :: !Bureau
     -- ^ The statistics office.
-  , moods :: !(MSF Identity () Double)
+  , mood :: !Wobble
     -- ^ How suspicious people happen to be.
   , tick :: !Int
     -- ^ Time in steps since the player took office. Negative before that.
@@ -179,24 +200,21 @@ data Game = Game
     -- ^ The level of unrest that has already caused a meeting.
   , mistrusted :: !Alarm
     -- ^ The same for doubt about public debt.
-  , ahead :: [Incident]
-    -- ^ What is going to happen. Lazy, because it may be endless.
   , current :: !Snapshot
   , rulers :: !(Maybe Party)
   , relations :: !(Maybe Relations)
     -- ^ 'Nothing' unless governor and government bargain.
   , observations :: !(NonEmpty Observation)
     -- ^ Newest first.
+  , snapshots :: !(NonEmpty Snapshot)
+    -- ^ The same instants, but only those since the program runs. Newest first.
   , news :: ![News]
   , stirs :: ![(Double, Stir)]
     -- ^ Newest first.
   , decisions :: ![(Int, Action)]
   }
 
-{- | Games are equal if they have the same setup and the player did the same.
-
-The hidden signal function cannot be compared, but it is determined by these.
--}
+-- | Games are equal if they have the same setup and the player did the same.
 instance Eq Game where
   a == b = key a == key b
     where
@@ -255,6 +273,11 @@ history g = known g.setup.precision g.observations
 -- | The true course of events, newest first. Only for "CentralBank.Hindsight".
 observations :: Game -> NonEmpty Observation
 observations g = g.observations
+
+-- | Everything about the instants since the game was opened, newest first. Only for
+-- "CentralBank.Hindsight".
+snapshots :: Game -> NonEmpty Snapshot
+snapshots g = g.snapshots
 
 -- | What really became of every fad, newest first. Only for "CentralBank.Hindsight".
 stirs :: Game -> [(Double, Stir)]
@@ -324,21 +347,17 @@ predecessor, who may have ruined the country.
 begin :: Setup -> Either CalibrationError Game
 begin chosen = do
   cal <- calibrate chosen.scenario.params
-  start <- negotiate chosen.scenario chosen.seed
-  let neutral =
-        Action
-          { policy = neutralPolicy
-          , wishes = neutralFiscal cal
-          , appeal = silent
-          }
-      inherit t = predecessor chosen.scenario cal t Nothing
+  let inherit t = predecessor chosen.scenario cal t Nothing
       timeOf n = fromIntegral n * timeStep
       founding = inherit (timeOf (-lead))
-      (World{outcome, rulers = governing}, machine) =
-        step start (founding, unattached)
+      (World{outcome, rulers = governing}, nation) =
+        evolve
+          chosen.scenario
+          cal
+          (founding, unattached)
+          (settle chosen.scenario chosen.seed cal)
       current = snapshotOf outcome
-      (errors, office) = step (measurement (streams chosen.seed)) ()
-      moods = ornsteinUhlenbeck timeStep 0.5 1 (streams chosen.seed).moodStream
+      (errors, bureau) = measure (staffed (streams chosen.seed))
       -- The predecessor passes every meeting without changes.
       idle g = case g.phase of
         InMeeting _ -> g{phase = Underway}
@@ -351,32 +370,29 @@ begin chosen = do
       opening =
         Game
           { setup = chosen
-          , machine
-          , office
-          , moods
+          , calibration = cal
+          , nation
+          , bureau
+          , mood = atRest (streams chosen.seed).moodStream
           , tick = -lead
           , phase = case outcome of
               Running _ -> Underway
               Collapsed why _ -> Over (Defeated why)
           , inForce = founding
-          , customary = neutral
+          , customary = customaryFor cal
           , awaitingApproval = Nothing
           , alerted = Quiet
           , mistrusted = Quiet
-          , ahead =
-              dropWhile
-                ((<= current.time) . (.begins))
-                (incidentsOf chosen.scenario chosen.seed)
           , current
           , rulers = governing
-          , relations = bargainers
+          , relations = bargainers chosen.scenario
           , observations =
-              Observation
-                { snapshot = current
-                , errors
-                , polls = polled current bargainers
-                }
+              observe
+                current
+                errors
+                (polled current (bargainers chosen.scenario))
                 :| []
+          , snapshots = current :| []
           , news = []
           , stirs = []
           , decisions = []
@@ -388,17 +404,19 @@ begin chosen = do
     )
   where
     lead = chosen.scenario.priorYears * stepsPerYear
-    bargainers = case chosen.scenario.authority of
-      BargainingGovernment _ ->
-        Just
-          strangers
-            { rumour =
-                if chosen.scenario.gossiping then Just unsuspected else Nothing
-            }
-      _ -> Nothing
     isOver g = case g.phase of
       Over _ -> True
       _ -> False
+
+-- | How governor and government get on at first, if they bargain at all.
+bargainers :: Scenario -> Maybe Relations
+bargainers scenario = case scenario.authority of
+  BargainingGovernment _ ->
+    Just
+      strangers
+        { rumour = if scenario.gossiping then Just unsuspected else Nothing
+        }
+  _ -> Nothing
 
 {- | What would happen until the given tick if a strategy governed instead of the player, and
 decided at every instant. The government reacts to it as it would in a game.
@@ -426,7 +444,7 @@ autopilot chosen strategy final = do
         Over (Defeated _) -> later x
         _ -> Running x.current : later x
   pure
-    ( reverse [Running x.snapshot | x <- NonEmpty.toList g.observations]
+    ( reverse (map Running (NonEmpty.toList g.snapshots))
         <> later g
     )
 
@@ -452,12 +470,13 @@ advance g = case g.phase of
               | otherwise -> Over Dismissed
         , alerted = standingAlarm g.alerted (unrest now)
         , mistrusted = standingAlarm g.mistrusted now.state.doubt
-        , office
-        , moods
+        , bureau
+        , mood = mood'
         , observations = observed (polled now between)
+        , snapshots = NonEmpty.cons now g.snapshots
         }
     -- The last sound snapshot is already on record.
-    Collapsed why _ -> g{machine, tick, phase = Over (Defeated why)}
+    Collapsed why _ -> g{nation, tick, phase = Over (Defeated why)}
   _ -> g
   where
     tick = g.tick + 1
@@ -466,15 +485,15 @@ advance g = case g.phase of
       _ -> Nothing
     applied =
       maybe g.inForce (\request -> withSupport request.level g.inForce) approved
-    (World{outcome, rulers = governing, stirs = stirring, rallies, favours}, machine) =
-      step g.machine (applied, rapport g)
-    (errors, office) = step g.office ()
-    (mood, moods) = step g.moods ()
+    ( World{outcome, rulers = governing, stirs = stirring, rallies, favours, struck}
+      , nation
+      ) =
+      evolve g.setup.scenario g.calibration (applied, rapport g) g.nation
+    (errors, bureau) = measure g.bureau
+    (mood, mood') = wobble timeStep 0.5 1 g.mood
     now = snapshotOf outcome
     observed support =
-      NonEmpty.cons
-        Observation{snapshot = now, errors, polls = support}
-        g.observations
+      NonEmpty.cons (observe now errors support) g.observations
     reform = if governing == g.rulers then Nothing else governing
     (between, turns) = case (g.relations, governing) of
       (Just old, Just party)
@@ -516,12 +535,11 @@ advance g = case g.phase of
         < renewalChance (maybe unattached rapportOf between) (publish now)
     seen =
       g
-        { machine
+        { nation
         , tick
         , inForce = applied
         , awaitingApproval =
             maybe g.awaitingApproval (const Nothing) approved
-        , ahead = later
         , current = now
         , rulers = governing
         , relations = between
@@ -548,7 +566,6 @@ advance g = case g.phase of
         , stirs = map (now.time,) (reverse stirring) <> g.stirs
         }
     crazes = [(x.fad, craze) | x <- stirring, Just craze <- [visible x.turn]]
-    (struck, later) = span ((<= now.time) . (.begins)) g.ahead
     alarm = alarmOf (unrest now)
     doubt = alarmOf now.state.doubt
     occasion
@@ -657,3 +674,168 @@ withSupport level action =
   where
     wishes :: FiscalInput
     wishes = action.wishes
+
+-- * What outlives the program
+
+{- | Everything that matters for the future of a game, apart from its setup and the
+decisions so far (docs/DESIGN.md §8.9). The names of the fields are in the players'
+browsers.
+
+The sections are lazy, so that a fallback costs nothing where nothing is missing.
+-}
+data Memory = Memory
+  { economy :: Position
+  , cabinet :: Cabinet
+  , bubble :: Fever
+  , wages :: Movement
+  , forum :: Forum
+  , noise :: Noise
+  , incidents :: Chronicle
+  , markets :: Trading
+  , habits :: Experience
+  , survey :: Desk
+  , council :: Gossip
+  , session :: Agenda
+  }
+  deriving (Show, Generic)
+  deriving anyclass (Keep)
+
+-- | The latest 'Snapshot', without what follows from the rest.
+data Position = Position
+  { inputs :: Inputs
+  , state :: State Double
+  , banksResolved :: Bool
+  }
+  deriving (Show, Generic)
+  deriving anyclass (Keep)
+
+-- | What the statistics office still has to revise.
+data Desk = Desk
+  { bureau :: Bureau
+  , recent :: [Glimpse]
+    -- ^ Newest first.
+  }
+  deriving (Show, Generic)
+  deriving anyclass (Keep)
+
+data Gossip = Gossip
+  { relations :: Maybe Relations
+  , mood :: Wobble
+  }
+  deriving (Show, Generic)
+  deriving anyclass (Keep)
+
+data Agenda = Agenda
+  { situation :: Phase
+  , settings :: Action
+  , awaitingApproval :: Maybe Approval
+  , alerted, mistrusted :: Alarm
+  , news :: [News]
+  , stirs :: [(Double, Stir)]
+  }
+  deriving (Show, Generic)
+  deriving anyclass (Keep)
+
+memorise :: Game -> Memory
+memorise g =
+  Memory
+    { economy =
+        Position
+          { inputs = g.current.inputs
+          , state = g.current.state
+          , banksResolved = g.current.banksResolved
+          }
+    , cabinet = g.nation.cabinet
+    , bubble = g.nation.fever
+    , wages = g.nation.movement
+    , forum = g.nation.forum
+    , noise = g.nation.noise
+    , incidents = g.nation.chronicle
+    , markets = g.nation.trading
+    , habits = g.nation.experience
+    , survey = Desk{bureau = g.bureau, recent = unrevised}
+    , council = Gossip{relations = g.relations, mood = g.mood}
+    , session =
+        Agenda
+          { situation = g.phase
+          , settings = g.inForce
+          , awaitingApproval = g.awaitingApproval
+          , alerted = g.alerted
+          , mistrusted = g.mistrusted
+          , news = take 60 g.news
+          , stirs = g.stirs
+          }
+    }
+  where
+    -- The first estimates depend on every instant of the last months. After two years,
+    -- the revisions have left nothing of the errors.
+    unrevised =
+      [ Glimpse{tick, figures = figuresOf x.truth, errors = x.errors}
+      | (age, x) <-
+          zip [0 .. 2 * stepsPerYear] (NonEmpty.toList g.observations)
+      , let tick = g.tick - age
+      , age <= quarterly || tick `mod` monthly == 0
+      ]
+
+{- | Go on with a game. The observations end with the present one, and the decisions are
+those of 'decisions'.
+-}
+relive
+  :: Setup
+  -> Calibration
+  -> Int
+  -- ^ The present tick.
+  -> [(Int, Action)]
+  -> NonEmpty Observation
+  -> Memory
+  -> Game
+relive chosen cal tick past seen memory =
+  Game
+    { setup = chosen
+    , calibration = cal
+    , nation =
+        Nation
+          { clock = tick + 1
+          , cabinet = memory.cabinet
+          , fever = memory.bubble
+          , movement = memory.wages
+          , forum = memory.forum
+          , noise = memory.noise
+          , chronicle = memory.incidents
+          , trading = memory.markets
+          , experience = memory.habits
+          , progress = resumeFrom chosen.scenario.params cal tick current
+          }
+    , bureau = memory.survey.bureau
+    , mood = memory.council.mood
+    , tick
+    , phase = memory.session.situation
+    , inForce = memory.session.settings
+    , customary = customaryFor cal
+    , awaitingApproval = memory.session.awaitingApproval
+    , alerted = memory.session.alerted
+    , mistrusted = memory.session.mistrusted
+    , current
+    , rulers = case chosen.scenario.authority of
+        ConsolidatedGovernment -> Nothing
+        _ -> Just memory.cabinet.office.party
+    , relations = memory.council.relations
+    , observations = seen
+    , snapshots = current :| []
+    , news = memory.session.news
+    , stirs = memory.session.stirs
+    , decisions = past
+    }
+  where
+    current =
+      snapshotAt
+        chosen.scenario.params
+        cal
+        tick
+        memory.economy.banksResolved
+        memory.economy.inputs
+        memory.economy.state
+
+customaryFor :: Calibration -> Action
+customaryFor cal =
+  Action{policy = neutralPolicy, wishes = neutralFiscal cal, appeal = silent}

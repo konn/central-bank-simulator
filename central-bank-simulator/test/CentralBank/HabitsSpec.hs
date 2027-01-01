@@ -16,7 +16,7 @@ import CentralBank.Economy
 import CentralBank.Economy.Dynamics
 import CentralBank.Economy.Params
 import CentralBank.Economy.State (State (..))
-import CentralBank.Habits
+import CentralBank.Habits hiding (Experience (..))
 import CentralBank.Random (Seed (..))
 import CentralBank.Report (Event (..), happenings)
 import CentralBank.Scenarios (conventional)

@@ -4,6 +4,15 @@
 module CentralBank.Economy
   ( -- * Signal function
     economy
+
+    -- * Its hidden state
+  , Progress (..)
+  , founded
+  , carryOn
+  , snapshotAt
+  , resumeFrom
+
+    -- * Time
   , timeStep
   , stepsPerYear
 
@@ -15,6 +24,7 @@ module CentralBank.Economy
   , firmDebtRatio
   , capitalAdequacy
   , unrest
+  , sound
   , balanceSheetError
   , sectoralBalanceError
 
@@ -36,6 +46,7 @@ import GHC.Generics (Generic)
 import CentralBank.Economy.Dynamics
 import CentralBank.Economy.Params
 import CentralBank.Economy.State
+import CentralBank.Keep (Keep)
 
 stepsPerYear :: Int
 stepsPerYear = 48
@@ -126,12 +137,12 @@ data Collapse
   | -- | The economy left the range in which the model means anything.
     BrokenDown !Breakdown
   deriving (Show, Eq, Generic)
-  deriving anyclass (NFData)
+  deriving anyclass (NFData, Keep)
 
 -- | How the regime falls, by the dominant source of unrest.
 data Upheaval = Coup | Assassination | Revolution
   deriving (Show, Eq, Ord, Enum, Bounded, Generic)
-  deriving anyclass (NFData)
+  deriving anyclass (NFData, Keep)
 
 data Breakdown
   = -- | Prices more than double, or more than halve, within a year.
@@ -143,7 +154,7 @@ data Breakdown
   | -- | Some quantity is no longer a finite number.
     Ungovernable
   deriving (Show, Eq, Ord, Enum, Bounded, Generic)
-  deriving anyclass (NFData)
+  deriving anyclass (NFData, Keep)
 
 {- | Simulate the economy from its calibrated initial state.
 
@@ -159,35 +170,60 @@ economy
   -> State Double
   -- ^ Initial state.
   -> MSF Identity Inputs Outcome
-economy regime q cal start initial =
-  mealy step (Alive start False initial Nothing)
+economy regime q cal start =
+  mealy (carryOn regime q cal) . founded start
+
+-- | Before the first step.
+founded :: Int -> State Double -> Progress
+founded start initial = Alive start False initial Nothing
+
+-- | One step of an 'economy'.
+carryOn
+  :: Regime
+  -> Params
+  -> Calibration
+  -> Inputs
+  -> Progress
+  -> (Outcome, Progress)
+carryOn regime q cal inputs = \case
+  Dead collapse lastSeen ->
+    (Collapsed collapse lastSeen, Dead collapse lastSeen)
+  Alive tick banksResolved s previous -> case collapseOf regime now of
+    Just collapse ->
+      let lastSeen = if sound now then now else fromMaybe now previous
+       in (Collapsed collapse lastSeen, Dead collapse lastSeen)
+    Nothing -> (Running now, resumeFrom q cal tick now)
+    where
+      now = snapshotAt q cal tick banksResolved inputs s
+
+-- | Everything there is to know at the given tick.
+snapshotAt
+  :: Params -> Calibration -> Int -> Bool -> Inputs -> State Double -> Snapshot
+snapshotAt q cal tick banksResolved inputs s =
+  Snapshot
+    { time = fromIntegral tick * timeStep
+    , inputs
+    , state = s
+    , flow = flows q cal inputs s
+    , banksResolved
+    }
+
+-- | How things go on after what was seen at the given tick.
+resumeFrom :: Params -> Calibration -> Int -> Snapshot -> Progress
+resumeFrom q cal tick now =
+  Alive (tick + 1) (isJust resolved) (fromMaybe integrated resolved) (Just now)
   where
-    step _ (Dead collapse lastSeen) =
-      (Collapsed collapse lastSeen, Dead collapse lastSeen)
-    step inputs (Alive tick banksResolved s previous) =
-      case collapseOf regime now of
-        Just collapse ->
-          let lastSeen = if sound now then now else fromMaybe now previous
-           in (Collapsed collapse lastSeen, Dead collapse lastSeen)
-        Nothing ->
-          (Running now, Alive (tick + 1) (isJust resolved) next (Just now))
-      where
-        now =
-          Snapshot
-            { time = fromIntegral tick * timeStep
-            , inputs
-            , state = s
-            , flow = flows q cal inputs s
-            , banksResolved
-            }
-        integrated = rungeKutta4 timeStep (derivative q cal inputs) s
-        resolved = resolveBanks integrated
-        next = fromMaybe integrated resolved
+    integrated = rungeKutta4 timeStep (derivative q cal now.inputs) now.state
+    resolved = resolveBanks integrated
 
 data Progress
-  = Alive !Int !Bool !(State Double) !(Maybe Snapshot)
+  = -- | The next tick, whether the banks have just been resolved, the state at that tick,
+    -- and what was seen before.
+    Alive !Int !Bool !(State Double) !(Maybe Snapshot)
   | Dead !Collapse !Snapshot
+  deriving (Show)
 
+-- | Whether the numbers mean anything.
 sound :: Snapshot -> Bool
 sound x =
   all isFinite x.state

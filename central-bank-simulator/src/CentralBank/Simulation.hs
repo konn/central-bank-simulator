@@ -1,4 +1,3 @@
-{-# LANGUAGE Arrows #-}
 {-# LANGUAGE DeriveAnyClass #-}
 
 -- | A whole game: the economy, the government, the world, and the player's decisions.
@@ -17,16 +16,23 @@ module CentralBank.Simulation
   , World (..)
   , simulate
   , negotiate
+
+    -- * The hidden state
+  , Nation (..)
+  , settle
+  , evolve
+
+    -- * Experiments
   , incidentsOf
   , play
   )
 where
 
-import Control.Arrow (arr, returnA, (>>>))
+import Control.Arrow (arr, (>>>))
 import Control.DeepSeq (NFData)
-import Data.Functor.Identity (Identity (..))
+import Data.Functor.Identity (Identity)
 import Data.Maybe (isJust)
-import Data.MonadicStreamFunction (MSF, embed, feedback, mealy)
+import Data.MonadicStreamFunction (MSF, mealy)
 import GHC.Generics (Generic)
 
 import CentralBank.Bubble
@@ -36,12 +42,13 @@ import CentralBank.Economy.Dynamics
 import CentralBank.Economy.Params
 import CentralBank.Economy.State (State (..))
 import CentralBank.Fiscal
-import CentralBank.Foresight (foresee)
-import CentralBank.Habits (accustom)
-import CentralBank.Markets (appraise)
+import CentralBank.Foresight (Forum, consult, convened)
+import CentralBank.Habits (Experience, inexperienced, live)
+import CentralBank.Keep (Keep)
+import CentralBank.Markets (Trading, appraise, opening)
 import CentralBank.Random
-import CentralBank.Wages (Stage, wave)
-import CentralBank.Wages qualified as Wages
+import CentralBank.Wages (Movement, Stage, content, rally)
+import CentralBank.Wages qualified as Wages (Wave (..))
 
 data Scenario = Scenario
   { params :: !Params
@@ -82,7 +89,7 @@ data Blunder = Blunder
   , intervention :: !Double
   }
   deriving (Show, Eq, Generic)
-  deriving anyclass (NFData)
+  deriving anyclass (NFData, Keep)
 
 baselineScenario :: Scenario
 baselineScenario =
@@ -112,7 +119,7 @@ data Action = Action
     -- ^ Only a 'PersuadableGovernment' listens to this.
   }
   deriving (Show, Eq, Generic)
-  deriving anyclass (NFData)
+  deriving anyclass (NFData, Keep)
 
 -- | What there is to know at one instant.
 data World = World
@@ -125,6 +132,8 @@ data World = World
     -- ^ How far a wave of wage demands has come at this instant.
   , favours :: !Double
     -- ^ How much the government does because the governor asked for it.
+  , struck :: ![Incident]
+    -- ^ What has happened since the instant before.
   }
   deriving (Show, Eq, Generic)
   deriving anyclass (NFData)
@@ -142,7 +151,53 @@ negotiate
   :: Scenario
   -> Seed
   -> Either CalibrationError (MSF Identity (Action, Rapport) World)
-negotiate scenario seed = game scenario seed <$> calibrate scenario.params
+negotiate scenario seed = run <$> calibrate scenario.params
+  where
+    run cal = mealy (evolve scenario cal) (settle scenario seed cal)
+
+{- | Everything that matters for the future of a country, apart from what its 'Scenario'
+says. Each part is the hidden state of one of the modules.
+-}
+data Nation = Nation
+  { clock :: !Int
+    -- ^ The tick that comes next. Zero is when the player takes office.
+  , cabinet :: !Cabinet
+  , fever :: !Fever
+  , movement :: !Movement
+  , forum :: !Forum
+  , noise :: !Noise
+  , chronicle :: !Chronicle
+  , trading :: !Trading
+  , experience :: !Experience
+  , progress :: !Progress
+  }
+  deriving (Show)
+
+-- | The country before the first instant.
+settle :: Scenario -> Seed -> Calibration -> Nation
+settle scenario seed cal =
+  Nation
+    { clock = first
+    , cabinet = installed scenario.authority gens
+    , fever = sober gens
+    , movement = content gens.wageStream
+    , forum = convened gens.beliefStream
+    , noise = hushed gens
+    , chronicle =
+        unwritten
+          (scenario.params.openness > 0)
+          scenario.volatility
+          scenario.incidents
+          (fromIntegral (-scenario.priorYears))
+          gens.incidentStream
+    , trading = opening gens.tradingStream
+    , experience = inexperienced
+    , progress =
+        founded first cal.initialState{confidence = scenario.initialConfidence}
+    }
+  where
+    first = -scenario.priorYears * stepsPerYear
+    gens = streams seed
 
 {- | Everything that will happen in a run, in chronological order. May be endless.
 Bubbles and waves of wage demands are not among it, because they depend on the player.
@@ -165,85 +220,100 @@ incidentsOf scenario seed = merge scenario.incidents surprises
       | otherwise = y : merge (x : xs) ys
     merge xs ys = xs <> ys
 
-game
+-- | Let one time step pass.
+evolve
   :: Scenario
-  -> Seed
   -> Calibration
-  -> MSF Identity (Action, Rapport) World
-game scenario seed cal = feedback Nothing $ proc ((action, rapport), seen) -> do
-  now <- clock first -< ()
-  (decided, rulers, favours) <-
-    fiscal
-      scenario.authority
-      scenario.volatility.politicalTurnover
-      scenario.params.doctrine.budgetRule
-      cal
-      gens
-      -<
+  -> (Action, Rapport)
+  -> Nation
+  -> (World, Nation)
+evolve scenario cal (action, rapport) before =
+  ( World
+      { outcome
+      , rulers
+      , stirs = bubbly.stirs
+      , rallies = wave.stages
+      , favours
+      , struck
+      }
+  , Nation
+      { clock = before.clock + 1
+      , cabinet
+      , fever
+      , movement
+      , forum
+      , noise
+      , chronicle
+      , trading
+      , experience
+      , progress
+      }
+  )
+  where
+    now = fromIntegral before.clock * timeStep
+    q = scenario.params
+    -- Everybody reacts to what there was just before.
+    seen = case before.progress of
+      Alive _ _ _ previous -> previous
+      Dead _ x -> Just x
+    ((decided, rulers, favours), cabinet) =
+      govern
+        scenario.authority
+        scenario.volatility.politicalTurnover
+        q.doctrine.budgetRule
+        cal
         (seen, action.wishes, action.appeal, rapport)
-  bubbly <- bubble timeStep scenario.volatility gens -< (now, seen)
-  rally <-
-    wave
-      timeStep
-      ( if scenario.organised
-          then scenario.volatility
-          else scenario.volatility{wavesPerYear = 0}
-      )
-      gens.wageStream
-      -<
+        before.cabinet
+    (bubbly, fever) =
+      swell timeStep scenario.volatility (now, seen) before.fever
+    (wave, movement) =
+      rally
+        timeStep
+        ( if scenario.organised
+            then scenario.volatility
+            else scenario.volatility{wavesPerYear = 0}
+        )
         (now, seen, isJust bubbly.frenzy)
-  outlook <- foresee scenario.params gens.beliefStream -< seen
-  usual <-
-    disturbances
-      timeStep
-      scenario.volatility
-      scenario.shocks
-      (incidentsOf scenario seed)
-      gens
-      -<
+        before.movement
+    (outlook, forum) = consult q seen before.forum
+    (struck, chronicle) =
+      turnPage (q.openness > 0) scenario.volatility now before.chronicle
+    (usual, noise) =
+      disturb
+        timeStep
+        scenario.volatility
+        scenario.shocks
+        chronicle.happened
         now
-  markets <-
-    appraise timeStep scenario.volatility.shareTrading gens.tradingStream
-      -<
+        before.noise
+    (markets, trading) =
+      appraise
+        timeStep
+        scenario.volatility.shareTrading
         (seen, usual.marketMood, bubbly.frenzy, bubbly.waning)
-  habits <- remembered -< (now, seen)
-  outcome <-
-    economy scenario.regime scenario.params cal first start
-      -<
+        before.trading
+    (habits, experience)
+      | scenario.learning = live q (now, seen) before.experience
+      | otherwise = (unshaped, before.experience)
+    (outcome, progress) =
+      carryOn
+        scenario.regime
+        q
+        cal
         Inputs
           { policy = action.policy
           , fiscal = decided
-          , disturbance = together (together usual bubbly.effect) rally.effect
+          , disturbance = together (together usual bubbly.effect) wave.effect
           , outlook
           , markets
           , independence = rapport.repute
           , habits
           }
-  returnA
-    -<
-      ( World
-          { outcome
-          , rulers
-          , stirs = bubbly.stirs
-          , rallies = rally.stages
-          , favours
-          }
-      , Just (latest outcome)
-      )
-  where
-    first = -scenario.priorYears * stepsPerYear
-    remembered
-      | scenario.learning = accustom scenario.params
-      | otherwise = pure unshaped
-    gens = streams seed
-    start = cal.initialState{confidence = scenario.initialConfidence}
+        before.progress
 
 latest :: Outcome -> Snapshot
 latest (Running x) = x
 latest (Collapsed _ x) = x
-
-clock :: Int -> MSF Identity () Double
-clock = mealy (\() n -> (fromIntegral n * timeStep, n + 1))
 
 {- | How a simulated player decides, given the time and the latest snapshot.
 
@@ -284,12 +354,14 @@ play
   :: Scenario -> Seed -> Strategy -> Double -> Either CalibrationError [Outcome]
 play scenario seed strategy years = do
   cal <- calibrate scenario.params
-  let loop = feedback Nothing $ proc ((), seen) -> do
-        now <- clock (-scenario.priorYears * stepsPerYear) -< ()
-        world <- game scenario seed cal -< (strategy cal now seen, unattached)
-        returnA -< (world.outcome, Just (latest world.outcome))
+  let go :: Maybe Snapshot -> Nation -> [Outcome]
+      go seen nation = world.outcome : go (Just (latest world.outcome)) after
+        where
+          now = fromIntegral nation.clock * timeStep
+          (world, after) =
+            evolve scenario cal (strategy cal now seen, unattached) nation
       ticks = round (years * fromIntegral stepsPerYear) + 1
-  pure (untilCollapse (runIdentity (embed loop (replicate ticks ()))))
+  pure (untilCollapse (take ticks (go Nothing (settle scenario seed cal))))
 
 untilCollapse :: [Outcome] -> [Outcome]
 untilCollapse =

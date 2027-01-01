@@ -1,4 +1,3 @@
-{-# LANGUAGE Arrows #-}
 {-# LANGUAGE DeriveAnyClass #-}
 
 -- | What happens to the economy without anyone deciding it (docs/DESIGN.md §5.8).
@@ -20,20 +19,25 @@ module CentralBank.Disturbance
   , fromAbroad
   , randomIncidents
   , aftermath
-  , disturbances
+
+    -- * Its hidden state
+  , Noise (..)
+  , hushed
+  , disturb
+  , Chronicle (..)
+  , unwritten
+  , turnPage
   )
 where
 
-import Control.Arrow (returnA)
 import Control.DeepSeq (NFData)
-import Data.Functor.Identity (Identity)
 import Data.List (unfoldr)
-import Data.MonadicStreamFunction (MSF)
 import GHC.Generics (Generic)
 import System.Random.SplitMix (SMGen, nextDouble)
 
 import CentralBank.Economy.Dynamics (Disturbance (..), calm)
 import CentralBank.Economy.Dynamics qualified as Dynamics
+import CentralBank.Keep (Keep)
 import CentralBank.Random
 
 -- | A small, persistent deviation of a sector from its behavioural equation.
@@ -106,7 +110,7 @@ data SupplyShock = SupplyShock
   , costPush :: !Double
   }
   deriving (Show, Eq, Generic)
-  deriving anyclass (NFData)
+  deriving anyclass (NFData, Keep)
 
 -- | Whether a scheduled shortage is in effect at the given time.
 shortageAt :: [SupplyShock] -> Double -> Bool
@@ -125,7 +129,7 @@ data Incident = Incident
     -- ^ One is typical.
   }
   deriving (Show, Eq, Generic)
-  deriving anyclass (NFData)
+  deriving anyclass (NFData, Keep)
 
 data IncidentKind
   = CostlyResources
@@ -149,7 +153,7 @@ data IncidentKind
   | ForeignBoom
   | ForeignTightening
   deriving (Show, Eq, Ord, Enum, Bounded, Generic)
-  deriving anyclass (NFData)
+  deriving anyclass (NFData, Keep)
 
 data Impact = Impact
   { peak :: !Disturbance
@@ -237,24 +241,30 @@ randomIncidents
   -> [Incident]
 randomIncidents trades volatility start
   | volatility.incidentsPerYear <= 0 = const []
-  | otherwise = unfoldr (Just . next) . (,) start
+  | otherwise = unfoldr next . (,) start
   where
-    next (before, g0) = (Incident{..}, (begins, g3))
-      where
-        (wait, g1) = nextDouble g0
-        (pick, g2) = nextDouble g1
-        (strength, g3) = nextDouble g2
-        -- Never two at almost the same time.
-        begins =
-          before
-            + (0.25 - 0.75 * log (1 - wait))
-              / ( volatility.incidentsPerYear
-                    * (1 + 0.5 * escalationAt volatility before)
-                )
-        heat = escalationAt volatility begins
-        kind =
-          choose [(x, if dramatic x then 1 + heat else 1) | x <- kinds] pick
-        severity = (0.6 + 0.8 * strength) * (1 + 0.3 * heat)
+    next (before, g) =
+      let (x, g') = nextIncident trades volatility before g
+       in Just (x, (x.begins, g'))
+
+-- | What happens next, given when the last thing did.
+nextIncident :: Bool -> Volatility -> Double -> SMGen -> (Incident, SMGen)
+nextIncident trades volatility before g0 = (Incident{..}, g3)
+  where
+    (wait, g1) = nextDouble g0
+    (pick, g2) = nextDouble g1
+    (strength, g3) = nextDouble g2
+    -- Never two at almost the same time.
+    begins =
+      before
+        + (0.25 - 0.75 * log (1 - wait))
+          / ( volatility.incidentsPerYear
+                * (1 + 0.5 * escalationAt volatility before)
+            )
+    heat = escalationAt volatility begins
+    kind =
+      choose [(x, if dramatic x then 1 + heat else 1) | x <- kinds] pick
+    severity = (0.6 + 0.8 * strength) * (1 + 0.3 * heat)
     kinds =
       [ x
       | x <- [minBound .. maxBound]
@@ -298,39 +308,115 @@ aftermath incidents now =
         sumOf :: (Disturbance -> Double) -> Double
         sumOf f = f total + weight * f impact.peak
 
--- | Fluctuations, scheduled shocks and incidents, given the current time.
-disturbances
+{- | What has happened, and what will happen next. The player must not learn the latter.
+
+Bubbles and waves of wage demands are not among it, because they depend on the player.
+-}
+data Chronicle = Chronicle
+  { happened :: ![Incident]
+    -- ^ In chronological order.
+  , arranged :: ![Incident]
+    -- ^ Certain to happen, in chronological order.
+  , coming :: !(Maybe Incident)
+    -- ^ The next one that happens by chance.
+  , incidentLuck :: !SMGen
+  }
+  deriving (Show, Generic)
+  deriving anyclass (Keep)
+
+-- | Nothing has happened by the given time.
+unwritten :: Bool -> Volatility -> [Incident] -> Double -> SMGen -> Chronicle
+unwritten trades volatility arranged start gen
+  | volatility.incidentsPerYear <= 0 =
+      Chronicle{happened = [], arranged, coming = Nothing, incidentLuck = gen}
+  | otherwise =
+      Chronicle
+        { happened = []
+        , arranged
+        , coming = Just first
+        , incidentLuck
+        }
+  where
+    (first, incidentLuck) = nextIncident trades volatility start gen
+
+{- | What happens until the given time, and the chronicle with it.
+
+The predecessor would do nothing about a run on the banks, and could leave a ruined
+country behind. So there are no rumours about banks before the player takes office.
+-}
+turnPage
+  :: Bool -> Volatility -> Double -> Chronicle -> ([Incident], Chronicle)
+turnPage trades volatility now = go []
+  where
+    go news c = case (c.arranged, c.coming) of
+      (x : rest, next)
+        | x.begins <= now
+        , maybe True ((x.begins <=) . (.begins)) next ->
+            tell x c{arranged = rest}
+      (_, Just x)
+        | x.begins <= now ->
+            let (next, incidentLuck) =
+                  nextIncident trades volatility x.begins c.incidentLuck
+                c' = c{coming = Just next, incidentLuck}
+             in if x.kind == BankRumour && x.begins < 0
+                  then go news c'
+                  else tell x c'
+      _ -> (reverse news, c)
+      where
+        tell x c' = go (x : news) c'{happened = c'.happened <> [x]}
+
+-- | The fluctuations of the sectors.
+data Noise = Noise
+  { consumption, investment, pricing, currency :: !Wobble
+  }
+  deriving (Show, Generic)
+  deriving anyclass (Keep)
+
+hushed :: Streams -> Noise
+hushed gens =
+  Noise
+    { consumption = atRest gens.consumptionStream
+    , investment = atRest gens.investmentStream
+    , pricing = atRest gens.pricingStream
+    , currency = atRest gens.currencyStream
+    }
+
+-- | Fluctuations, scheduled shocks and what is left of incidents, at the given time.
+disturb
   :: Double
   -- ^ Time step, in years.
   -> Volatility
   -> [SupplyShock]
   -> [Incident]
-  -- ^ In chronological order. May be endless.
-  -> Streams
-  -> MSF Identity Double Disturbance
-disturbances dt volatility shocks incidents gens = proc now -> do
-  consumptionNoise <- signal volatility.consumption gens.consumptionStream -< ()
-  investmentNoise <- signal volatility.investment gens.investmentStream -< ()
-  pricingNoise <- signal volatility.pricing gens.pricingStream -< ()
-  outflow <- signal volatility.currency gens.currencyStream -< ()
-  let active = filter (inEffect now) shocks
-      after = aftermath incidents now
-  returnA
-    -<
-      Disturbance
-        { capacityLoss =
-            min 0.9 (after.capacityLoss + sum [x.capacityLoss | x <- active])
-        , costPush = after.costPush + sum [x.costPush | x <- active]
-        , consumptionNoise = consumptionNoise + after.consumptionNoise
-        , investmentNoise = investmentNoise + after.investmentNoise
-        , pricingNoise = pricingNoise + after.pricingNoise
-        , flight = after.flight
-        , outflow = outflow + after.outflow
-        , worldDemand = after.worldDemand
-        , foreignRate = after.foreignRate
-        , exuberance = after.exuberance
-        , marketMood = after.marketMood
-        , wagePush = after.wagePush
-        }
+  -- ^ In chronological order.
+  -> Double
+  -> Noise
+  -> (Disturbance, Noise)
+disturb dt volatility shocks incidents now noise =
+  ( Disturbance
+      { capacityLoss =
+          min 0.9 (after.capacityLoss + sum [x.capacityLoss | x <- active])
+      , costPush = after.costPush + sum [x.costPush | x <- active]
+      , consumptionNoise = consumptionNoise + after.consumptionNoise
+      , investmentNoise = investmentNoise + after.investmentNoise
+      , pricingNoise = pricingNoise + after.pricingNoise
+      , flight = after.flight
+      , outflow = outflow + after.outflow
+      , worldDemand = after.worldDemand
+      , foreignRate = after.foreignRate
+      , exuberance = after.exuberance
+      , marketMood = after.marketMood
+      , wagePush = after.wagePush
+      }
+  , Noise{consumption, investment, pricing, currency}
+  )
   where
-    signal x = ornsteinUhlenbeck dt x.persistence x.deviation
+    (consumptionNoise, consumption) =
+      signal volatility.consumption noise.consumption
+    (investmentNoise, investment) =
+      signal volatility.investment noise.investment
+    (pricingNoise, pricing) = signal volatility.pricing noise.pricing
+    (outflow, currency) = signal volatility.currency noise.currency
+    signal x = wobble dt x.persistence x.deviation
+    active = filter (inEffect now) shocks
+    after = aftermath incidents now

@@ -40,13 +40,14 @@ import CentralBank.Game
   , autopilot
   , observations
   , setup
+  , snapshots
   , stirs
   )
 import CentralBank.Game qualified as Game (elapsed)
 import CentralBank.Report (Report)
 import CentralBank.Scenarios (ruleOfThumb)
 import CentralBank.Simulation
-import CentralBank.Survey (Observation (..), known)
+import CentralBank.Survey (known)
 import CentralBank.Wages (momentumOf)
 
 -- | Everything about the course of a game so far. Lists start with the newest.
@@ -79,7 +80,7 @@ lookBack :: Game -> Hindsight
 lookBack g =
   Hindsight
     { game = g
-    , truth = fmap (.snapshot) seen
+    , truth = snapshots g
     , atFirstSight =
         fmap
           (NonEmpty.head . known (setup g).precision)

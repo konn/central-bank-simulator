@@ -11,6 +11,14 @@ module CentralBank.Wages
   ( Wave (..)
   , Stage (..)
   , wave
+
+    -- * Its hidden state
+  , Movement (..)
+  , Phase (..)
+  , content
+  , rally
+
+    -- * How strong it is
   , pressure
   , wagePushOf
   , momentumOf
@@ -28,6 +36,7 @@ import CentralBank.Economy
 import CentralBank.Economy.Dynamics
 import CentralBank.Economy.Params (inflationTarget, normalEmployment)
 import CentralBank.Economy.State (State (..))
+import CentralBank.Keep (Keep)
 
 -- | What the newspapers can write about a wave. Nobody notices one that dies down before
 -- it has spread.
@@ -38,7 +47,7 @@ data Stage
   | Raging
   | Settling
   deriving (Show, Eq, Ord, Enum, Bounded, Generic)
-  deriving anyclass (NFData)
+  deriving anyclass (NFData, Keep)
 
 data Wave = Wave
   { effect :: !Disturbance
@@ -52,6 +61,16 @@ data Phase
     Restful !Double
   | -- | Carries since when, the momentum, and the latest stage that was noticed.
     Rallying !Double !Double !Stage
+  deriving (Show, Generic)
+  deriving anyclass (Keep)
+
+-- | Everything that matters for the future.
+data Movement = Movement{phase :: !Phase, luck :: !SMGen}
+  deriving (Show, Generic)
+  deriving anyclass (Keep)
+
+content :: SMGen -> Movement
+content = Movement (Restful 0)
 
 {- | How strongly the state of the economy drives a wave. Rising prices and scarce workers
 do, but trust in stable prices and unemployment hold it back. Public work (§5.6) does not
@@ -84,34 +103,42 @@ wave
   -> Volatility
   -> SMGen
   -> MSF Identity (Double, Maybe Snapshot, Bool) Wave
-wave dt volatility gen
-  | volatility.wavesPerYear <= 0 = pure (Wave calm [])
-  | otherwise = mealy step (Restful 0, gen)
-  where
-    step (now, seen, bubbling) (phase, g) =
+wave dt volatility = mealy (rally dt volatility) . content
+
+-- | One step of a 'wave'.
+rally
+  :: Double
+  -> Volatility
+  -> (Double, Maybe Snapshot, Bool)
+  -> Movement
+  -> (Wave, Movement)
+rally dt volatility (now, seen, bubbling) movement
+  | volatility.wavesPerYear <= 0 = (Wave calm [], movement)
+  | otherwise =
       ( Wave
           { effect = calm{wagePush = wagePushOf (momentum next)}
           , stages
           }
-      , (next, g')
+      , Movement{phase = next, luck = luck'}
       )
-      where
-        (luck, g') = nextDouble g
-        (next, stages) = case (phase, seen) of
-          (Restful wary, Just x)
-            | now > 0
-            , now >= wary
-            , not bubbling
-            , x.flow.inflation < 0.06
-            , luck < 1 - exp (-(volatility.wavesPerYear * dt)) ->
-                (Rallying now 0.05 Stirring, [Stirring])
-          (Rallying since m heard, Just x)
-            | m < 0.02 -> (Restful (now + restingYears), [])
-            | otherwise ->
-                let m' = max 0 (min 1 (m + dt * growth (now - since) m x))
-                    (heard', told) = notice heard m'
-                 in (Rallying since m' heard', told)
-          _ -> (phase, [])
+  where
+    phase = movement.phase
+    (luck, luck') = nextDouble movement.luck
+    (next, stages) = case (phase, seen) of
+      (Restful wary, Just x)
+        | now > 0
+        , now >= wary
+        , not bubbling
+        , x.flow.inflation < 0.06
+        , luck < 1 - exp (-(volatility.wavesPerYear * dt)) ->
+            (Rallying now 0.05 Stirring, [Stirring])
+      (Rallying since m heard, Just x)
+        | m < 0.02 -> (Restful (now + restingYears), [])
+        | otherwise ->
+            let m' = max 0 (min 1 (m + dt * growth (now - since) m x))
+                (heard', told) = notice heard m'
+             in (Rallying since m' heard', told)
+      _ -> (phase, [])
     momentum = \case
       Restful _ -> 0
       Rallying _ m _ -> m
