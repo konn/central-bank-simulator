@@ -1,9 +1,12 @@
 module CentralBank.Web.ArchiveSpec (test_archive) where
 
+import Data.Foldable (for_)
 import Data.List.NonEmpty (NonEmpty (..))
 import Data.List.NonEmpty qualified as NonEmpty
+import Data.Map.Strict qualified as Map
 import Data.Maybe (isJust, isNothing)
 import Data.Text qualified as T
+import Data.Text.IO qualified as T
 import Miso.JSON (Value, encodePure, object, (.=))
 import Miso.String (MisoString, fromMisoString, ms)
 import Test.Falsify (Property, assert, gen)
@@ -12,16 +15,18 @@ import Test.Falsify.Predicate qualified as P
 import Test.Falsify.Range qualified as Range
 import Test.Tasty (TestTree, testGroup)
 import Test.Tasty.Falsify (testProperty)
-import Test.Tasty.HUnit (assertBool, assertFailure, testCase, (@?=))
+import Test.Tasty.HUnit (assertBool, assertFailure, testCase, (@?), (@?=))
 
 import CentralBank.Assignments (assignmentsFor)
 import CentralBank.Countries (countriesFor)
 import CentralBank.Economy (Regime (..))
 import CentralBank.Economy.Params (Doctrine (..), leaning)
 import CentralBank.Fiscal (Authority (..), moderate)
-import CentralBank.Game
+import CentralBank.Game hiding (Position (..))
+import CentralBank.Keep qualified as Keep
 import CentralBank.Replay (Course (..))
 import CentralBank.Report (Report (..))
+import CentralBank.Revival (Revival (..))
 import CentralBank.Simulation (Scenario (..))
 import CentralBank.Web.Archive
 import CentralBank.Web.Choice
@@ -34,9 +39,19 @@ test_archive =
     [ testProperty "a game comes back from its JSON, and is the same" $ do
         choice <- anyChoice
         g <- anyGame choice
-        let kept = decodeDetails (encodeDetails (detailsOf g))
-        equal "details" kept (Just (detailsOf g))
-        equal "game" (kept >>= reopen choice) (Just g)
+        let kept = decodeDetails (encodeDetails (detailsOf choice g))
+        equal "details" kept (Just (detailsOf choice g))
+        equal "game" (snd <$> (kept >>= reopen choice)) (Just g)
+    , testProperty "a game that comes back from its JSON goes on as if nothing had happened" $ do
+        choice <- anyChoice
+        g <- anyGame choice
+        let onwards = detailsOf choice . play 100
+        case decodeDetails (encodeDetails (detailsOf choice g)) >>= reopen choice of
+          Just (_, h) -> do
+            equal "state" (onwards h).state (onwards g).state
+            equal "statistics" (NonEmpty.head (onwards h).reports) (NonEmpty.head (onwards g).reports)
+            equal "the truth is still known" (NonEmpty.toList (snapshots h)) (NonEmpty.toList (snapshots g))
+          Nothing -> equal "reopened" False True
     , testProperty "decodeSummary (encodeSummary s) == Just s" $ do
         choice <- anyChoice
         g <- anyGame choice
@@ -54,21 +69,55 @@ test_archive =
             d.course @?= details.course
         case decodeDetails (renamed "policyRate" "formerSetting" (encodeDetails details)) of
           Nothing -> assertFailure "the details cannot be read"
-          Just d -> assertBool "another game" (isNothing (reopen usual d))
+          Just d -> fmap fst (reopen usual d) @?= Just Completed
     , testCase "a game from before the polls were kept goes on, and then has them" $ do
         case decodeDetails (renamed "approval" "formerFigure" (encodeDetails details)) of
           Nothing -> assertFailure "the details cannot be read"
           Just d -> do
             fmap (.approval) d.reports @?= (Nothing <$ d.reports)
-            fmap (all (isJust . (.approval)) . history) (reopen usual d) @?= Just True
+            fmap (isJust . (.approval) . latestReport . snd) (reopen usual d{state = Nothing}) @?= Just True
         assertBool "kept" (all (isJust . (.approval)) details.reports)
-    , testCase "a game from another model can be read, but not continued" $ do
-        assertBool "continued" (isJust (reopen usual details))
-        let changed = details{reports = fmap warmer details.reports}
+    , testCase "a game from another model goes on, too" $ do
+        let how d = fst <$> reopen usual d
+            stateless = details{state = Nothing}
+            changed d = d{reports = fmap warmer d.reports}
             warmer x = x{inflation = x.inflation + 0.001}
-        assertBool "refused" (isNothing (reopen usual changed))
-        let skipped = details{course = details.course{decisions = []}}
-        assertBool "refused" (isNothing (reopen usual skipped))
+            skipped d = d{course = d.course{decisions = []}}
+        map how [details, changed details, skipped details] @?= replicate 3 (Just Intact)
+        how stateless @?= Just Retraced
+        map how [changed stateless, skipped stateless] @?= replicate 2 (Just Estimated)
+        -- Nobody knows any more how a game went on that had already ended.
+        let over = detailsOf usual (resign sample)
+        how over @?= Just Retraced
+        how (changed over) @?= Nothing
+    , testCase "a state is added only if the old game is still the same" $ do
+        let stateless = details{state = Nothing}
+        strengthened usual stateless @?= Just details
+        strengthened usual details @?= Nothing
+        strengthened usual stateless{reports = fmap (\x -> x{inflation = x.inflation + 0.001}) details.reports}
+          @?= Nothing
+    , testGroup
+        "games of every released version go on"
+        [ testCase (version <> "/" <> name) $ do
+            contents <- T.lines <$> T.readFile ("test/saves/" <> version <> "/" <> name <> ".json")
+            case contents of
+              [s, d]
+                | Just old <- decodeSummary (ms s)
+                , Just former <- decodeDetails (ms d) ->
+                    case reopen old.conditions former of
+                      Nothing -> assertFailure "cannot be reopened"
+                      Just (_, g) -> do
+                        elapsed g @?= former.course.tick
+                        abs ((latestReport g).trust - (NonEmpty.head former.reports).trust) < 1e-4
+                          @? "trust"
+                        -- It can also do without whatever a later version may not know.
+                        for_ [Nothing, Just (Keep.Record (Map.singleton "version" (Keep.Number 1)))] \state ->
+                          isJust (reopen old.conditions former{state, reports = fmap (\x -> x{inflation = x.inflation + 0.001}) former.reports})
+                            @? "estimated"
+              _ -> assertFailure "cannot be read"
+        | version <- ["2026-12"]
+        , name <- ["independent", "council", "government", "scenario"]
+        ]
     , testCase "a game from before the council goes on without demands, and with a country that never changes" $ do
         let calm = usual{pressing = False, learning = False, honeymoon = False, debatable = False, gossiping = False, organised = False}
             former = summarise "旧作" calm sample
@@ -110,7 +159,7 @@ test_archive =
     , testProperty "a copied game is short, and comes back whole" $ do
         choice <- anyChoice
         g <- anyGame choice
-        let whole = detailsOf g
+        let whole = detailsOf choice g
             entry = Entry{key = "12", updated = "きょう", summary = summarise "旧作" choice g}
             brief = encodeBrief entry whole
             pasted text =
@@ -123,9 +172,13 @@ test_archive =
           "parcel"
           (pasted brief)
           (Just (0, [Parcel{key = "12", updated = 1, summary = encodeSummary entry.summary, details = encodeDetails whole}]))
-        -- A model with other figures would not find the same game.
-        let other = encodeBrief entry whole{reports = fmap (\r -> r{inflation = r.inflation + 0.001}) whole.reports}
-        equal "another model" (fmap fst (pasted other)) (Just 1)
+        -- A model with other figures does not find the same game, but what there is remains.
+        let warmer = fmap (\r -> r{inflation = r.inflation + 0.001}) whole.reports
+            rest = whole{reports = NonEmpty.head warmer :| []}
+        equal
+          "another model"
+          (map (.details) . snd <$> pasted (encodeBrief entry whole{reports = warmer}))
+          (Just [encodeDetails rest])
     , testCase "a file gives back its games, and counts those that cannot be read" $ do
         let good = encodeSummary summary
             whole = encodeDetails details
@@ -147,12 +200,12 @@ test_archive =
         map unpack ["", "[]", "{}", "not JSON"] @?= replicate 4 Nothing
     , testCase "forty years fit into a hundred kilobytes" $ do
         g <- playedFor (40 * 48) usual{surveying = minBound, tenured = Endless, fluctuating = False}
-        let size = T.length (fromMisoString (encodeDetails (detailsOf g)))
+        let size = T.length (fromMisoString (encodeDetails (detailsOf usual g)))
         assertBool (show size) (size < 100000)
     ]
   where
     summary = summarise "旧作" usual sample
-    details = detailsOf sample
+    details = detailsOf usual sample
     sample = either (error . show) (play 60) (begin (setupOf usual))
     playedFor n choice =
       either (assertFailure . show) (pure . play n) (begin (setupOf choice))

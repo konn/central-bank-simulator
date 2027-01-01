@@ -9,6 +9,8 @@ const SUMMARY = `${ROOT}summary/`;
 const DETAILS = `${ROOT}details/`;
 const CURRENT = `${ROOT}current`; // The game to go on with when the page is opened.
 const PACE = `${ROOT}pace`; // The same for all games, and never removed to make room for them.
+const TRIED = `${ROOT}tried`; // The games to which the game has tried to add their state.
+const BACKUP = `${ROOT}backup`; // The last one whose state was only estimated, as it was before.
 const LIMIT = 40;
 
 const attempt = (action, otherwise) => {
@@ -45,6 +47,8 @@ function remove(key) {
     if (localStorage.getItem(CURRENT) === key) localStorage.removeItem(CURRENT);
   });
 }
+
+const tried = () => attempt(() => JSON.parse(localStorage.getItem(TRIED)), null) ?? [];
 
 // Games that have a name go last.
 function removeOldest(except) {
@@ -173,6 +177,28 @@ globalThis.centralBankArchive = {
   },
 
   remove,
+
+  // The details, unless they were given out before.
+  untried: (key) =>
+    attempt(() => (tried().includes(key) ? null : localStorage.getItem(DETAILS + key)), null) ?? "",
+
+  // Better details for the same game, or empty ones if there are none. They replace the old ones
+  // only if nobody has played on in the meantime, and never push out other games.
+  improve(key, before, after) {
+    attempt(() => {
+      if (after && localStorage.getItem(DETAILS + key) === before) localStorage.setItem(DETAILS + key, after);
+    });
+    attempt(() => {
+      const keys = tried().filter((other) => localStorage.getItem(DETAILS + other) !== null);
+      localStorage.setItem(TRIED, JSON.stringify([...keys, key]));
+    });
+  },
+
+  backUp: (key) =>
+    attempt(() => {
+      const [summary, details] = [SUMMARY, DETAILS].map((prefix) => localStorage.getItem(prefix + key));
+      if (summary && details) localStorage.setItem(BACKUP, JSON.stringify({ key, summary, details }));
+    }),
 
   export: () =>
     attempt(() => {

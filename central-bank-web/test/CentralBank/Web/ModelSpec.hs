@@ -16,11 +16,16 @@ import CentralBank.Random (Seed (..))
 import CentralBank.Report (Report (..))
 import CentralBank.Simulation (Scenario (..))
 import CentralBank.Survey (Precision (..))
-import CentralBank.Web.Archive (Entry (..), Summary (..))
+import CentralBank.Web.Archive
+  ( Details (..)
+  , Entry (..)
+  , Summary (..)
+  , detailsOf
+  )
 import CentralBank.Web.Choice qualified as Choice
 import CentralBank.Web.Dial
 import CentralBank.Web.Model
-import CentralBank.Web.Tab
+import CentralBank.Web.Tab hiding (Details)
 
 test_model :: TestTree
 test_model =
@@ -86,13 +91,31 @@ test_model =
             withSession back \s -> do
               (s.file, s.label) @?= (Just "7", "長期政権")
               phase s.game @?= InMeeting Extraordinary
-              withSession running \r -> history s.game @?= history r.game
+              withSession running \r ->
+                (detailsOf back.choice s.game).reports @?= (detailsOf back.choice r.game).reports
               reading PolicyRate s.draft @?= 4
             let reviewed = after [Opened entry details] initial{archive = [entry]}
             withSession (after [Resume] reviewed) \s ->
               s.file @?= Just "7"
             withSession (after [Start] reviewed) \s -> s.file @?= Nothing
             assertBool "erased" (null (after [Erase] reviewed).archive)
+          _ -> assertFailure "the game should be kept"
+    , testCase "the player learns once that the state of the country is a guess" $ do
+        let running = after [quiet, Start, Filed "7", Turn PolicyRate 4, Conclude, CallMeeting] initial
+            rebuiltIn m = case m.screen of
+              Playing s -> Just s.rebuilt
+              _ -> Nothing
+        case filing CallMeeting running of
+          Just Filing{key, summary, details = Just Details{..}} -> do
+            let back d = after [Recalled [] (Just (Entry{key, updated = "", summary}, d))] initial
+                guessed = back Details{state = Nothing, reports = fmap (\x -> x{inflation = x.inflation + 0.01}) reports, ..}
+            rebuiltIn (back Details{..}) @?= Just False
+            rebuiltIn guessed @?= Just True
+            rebuiltIn (after [Conclude] guessed) @?= Just False
+            -- From then on, it is like any other game.
+            case filing Conclude (after [Conclude] guessed) of
+              Just Filing{details = Just later} -> rebuiltIn (back later) @?= Just False
+              _ -> assertFailure "the game should be kept"
           _ -> assertFailure "the game should be kept"
     , testCase "a name given before the game belongs to this game only" $ do
         let labelled m = case m.screen of

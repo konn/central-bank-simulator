@@ -57,6 +57,15 @@ backstage texts c pointedAt h =
           , H.button_ [HP.class_ "primary", HE.onClick (Peek False)] [text "閉じて戻る"]
           ]
       , H.p_ [] [text "ここには、総裁には知らされない数字も載っています。見ている間、時間は止まります。"]
+      , H.p_
+          [HP.class_ "hint"]
+          [ text
+              ( "この回は、前の版で始めたものです。本当の値は"
+                  <> date earliest
+                  <> "から後の分しか残っていません。「別の政策をとっていたら」は、今の版の仕組みで最初からやり直した結果なので、参考までに見てください。"
+              )
+          | continued
+          ]
       , nature habits world
       ]
       <> [ section
@@ -250,6 +259,11 @@ backstage texts c pointedAt h =
         , atLeast
         }
 
+    -- A game from an earlier version has lost its first instants.
+    missing =
+      round
+        ((earliest + fromIntegral world.priorYears) * fromIntegral stepsPerYear)
+    continued = missing > 0
     -- All runs start at the same time and take the same steps.
     courses =
       [(what, [x | Running x <- outcomes]) | (what, outcomes) <- replays h]
@@ -257,7 +271,11 @@ backstage texts c pointedAt h =
       NonEmpty.reverse $
         NonEmpty.zipWith
           ( \n x ->
-              Compared{at = x.time, own = x, others = map (nth n . snd) courses}
+              Compared
+                { at = x.time
+                , own = x
+                , others = map (nth (missing + n) . snd) courses
+                }
           )
           (0 :| [1 ..])
           (NonEmpty.reverse actual)
@@ -322,7 +340,10 @@ backstage texts c pointedAt h =
                 )
             ]
         , H.tbody_ [] $
-            result "あなた" (fmap publish actual) (ownFate (Game.phase (game h)))
+            result
+              "あなた"
+              (if continued then Game.history (game h) else fmap publish actual)
+              (ownFate (Game.phase (game h)))
               : [ result (alternativeName what) reports (fate outcomes)
                 | (what, outcomes) <- replays h
                 , Just reports <- [NonEmpty.nonEmpty (reverse [publish x | Running x <- outcomes])]

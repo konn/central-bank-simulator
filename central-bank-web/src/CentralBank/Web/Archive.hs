@@ -2,8 +2,8 @@
 game is brought back from it.
 
 There are two parts per game. The list of all games needs only the 'Summary'. The
-'Details' are the decisions, from which 'reopen' reproduces the game, and the published
-statistics, which can be looked at even if the model has changed since.
+'Details' are the decisions, the published statistics, and the state of the country, with
+which 'reopen' goes on even if the model has changed since (docs/DESIGN.md §8.9).
 
 The names in the JSON are in the players' browsers. New things may be added if the reader
 has a default for them. Whatever cannot be read is dropped without a word.
@@ -15,6 +15,7 @@ module CentralBank.Web.Archive
   , summarise
   , detailsOf
   , reopen
+  , strengthened
   , recordOf
 
     -- * JSON
@@ -34,11 +35,14 @@ module CentralBank.Web.Archive
   )
 where
 
+import Control.Applicative ((<|>))
+import Control.Monad (guard)
 import Data.Either (partitionEithers)
 import Data.List (find, transpose)
 import Data.List.NonEmpty (NonEmpty (..))
 import Data.List.NonEmpty qualified as NonEmpty
-import Data.Maybe (catMaybes, fromMaybe)
+import Data.Map.Strict qualified as Map
+import Data.Maybe (catMaybes, fromMaybe, isJust)
 import Miso.JSON
 import Miso.String (MisoString, fromMisoString, ms)
 import Miso.String qualified as MS
@@ -54,9 +58,12 @@ import CentralBank.Game
   , history
   , latestReport
   , phase
+  , snapshots
   )
+import CentralBank.Keep qualified as Keep
 import CentralBank.Replay
 import CentralBank.Report (Alarm (..), Report (..))
+import CentralBank.Revival
 import CentralBank.Web.Briefing (Record (..), recordSince, since)
 import CentralBank.Web.Choice
 
@@ -86,6 +93,9 @@ data Details = Details
     -- ^ Newest first. Not all of them, and rounded.
   , averages :: !(Maybe Averages)
   , marks :: ![Mark]
+  , state :: !(Maybe Keep.Value)
+    -- ^ What the future of the country depends on. 'Nothing' if the game is over, or from
+    -- before the state was kept.
   }
   deriving (Show, Eq)
 
@@ -105,8 +115,8 @@ summarise title conditions g =
         _ -> Nothing
     }
 
-detailsOf :: Game -> Details
-detailsOf g =
+detailsOf :: Choice -> Game -> Details
+detailsOf choice g =
   Details
     { course = courseOf g
     , reports = excerpt (history g)
@@ -120,6 +130,7 @@ detailsOf g =
     , marks =
         [ m{evidence = rounded m.evidence} | m <- assess (since 0 (history g))
         ]
+    , state = stateOf choice g
     }
   where
     record = recordSince 0 (history g)
@@ -137,13 +148,48 @@ recordOf d = case d.averages of
   where
     rough = recordSince 0 d.reports
 
-{- | Bring a game back. 'Nothing' if the same decisions do not lead to the same statistics
-any more, because the model has changed.
+-- | Only the countries of the scenarios are drawn from the seed.
+stateOf :: Choice -> Game -> Maybe Keep.Value
+stateOf choice = preserve (choice.venture == Assigned)
+
+{- | Bring a game back: from its state if possible, and else from the decisions, if they
+still lead to the same statistics. Otherwise the statistics tell what the country must be
+like. 'Nothing' if all of this is impossible: if the game is over and the model has changed
+since, or if the game is from a later version.
 -}
-reopen :: Choice -> Details -> Maybe Game
-reopen choice d = do
+reopen :: Choice -> Details -> Maybe (Revival, Game)
+reopen choice d =
+  (d.state >>= revive setup facts . Just)
+    <|> ((Retraced,) <$> retraced choice d)
+    <|> if maybe True legible d.state
+      then revive setup facts Nothing
+      else Nothing
+  where
+    setup = setupOf choice
+    facts =
+      Facts
+        { course = d.course
+        , published = d.reports
+          -- It takes a while to find out, and only spoiler mode needs it.
+        , past = maybe [] (NonEmpty.tail . snapshots) (retraced choice d)
+        }
+
+-- | The same game, worked out from its decisions alone.
+retraced :: Choice -> Details -> Maybe Game
+retraced choice d = do
   g <- retrace (setupOf choice) d.course
-  if alike (excerpt (history g)) d.reports then Just g else Nothing
+  guard (alike (excerpt (history g)) d.reports)
+  pure g
+
+{- | Adds the state to a game that was kept without it, as long as its decisions still
+reproduce it exactly. A later version could only estimate it.
+-}
+strengthened :: Choice -> Details -> Maybe Details
+strengthened choice d = do
+  guard (not (isJust d.state) && d.course.stand `notElem` [Ended, Abandoned])
+  g <- retraced choice d
+  x <- stateOf choice g
+  pure d{state = Just x}
 
 -- | Up to the rounding in the archive.
 alike :: NonEmpty Report -> NonEmpty Report -> Bool
@@ -331,6 +377,7 @@ encodeDetails d =
       <> [ "averages" .= [x.meanInflation, x.meanUnemployment, x.tension]
          | Just x <- [d.averages]
          ]
+      <> ["state" .= written x | Just x <- [d.state]]
   where
     instants = NonEmpty.toList d.reports
     decision (t, change) =
@@ -338,6 +385,16 @@ encodeDetails d =
         : [ toJSON (toJSON (ms x.setting) : maybe [] (\y -> [toJSON y]) x.level)
           | x <- change
           ]
+
+written :: Keep.Value -> Value
+written = \case
+  Keep.Nil -> Null
+  Keep.Flag x -> Bool x
+  Keep.Number x -> Number x
+  Keep.Text x -> String (ms x)
+  Keep.List xs -> toJSON (map written xs)
+  Keep.Record fields ->
+    object [ms name .= written x | (name, x) <- Map.toList fields]
 
 choiceValue :: Choice -> Value
 choiceValue c =
@@ -414,8 +471,15 @@ decodeDetails = reading $ withObject "details" \o -> do
         pure (Just Averages{meanInflation, meanUnemployment, tension})
       _ -> pure Nothing
   marks <- o .:? "marks" .!= [] >>= traverse mark
+  state <- fmap kept <$> o .:? "state"
   pure
-    Details{course = Course{decisions, tick, stand}, reports, averages, marks}
+    Details
+      { course = Course{decisions, tick, stand}
+      , reports
+      , averages
+      , marks
+      , state
+      }
   where
     decision = \case
       t : change ->
@@ -445,6 +509,19 @@ decodeDetails = reading $ withObject "details" \o -> do
           <*> parseJSON evidence
       _ -> fail' "not a mark"
 
+kept :: Value -> Keep.Value
+kept = \case
+  Null -> Keep.Nil
+  Bool x -> Keep.Flag x
+  Number x -> Keep.Number x
+  String x -> Keep.Text (fromMisoString x)
+  Array xs -> Keep.List (map kept xs)
+  Object fields ->
+    Keep.Record
+      ( Map.fromList
+          [(fromMisoString name, kept x) | (name, x) <- Map.toList fields]
+      )
+
 {- | The list of all games, as static/archive.mjs gives it, and the keys of those that this
 version cannot read.
 -}
@@ -472,7 +549,7 @@ data Parcel = Parcel
   deriving (Show, Eq)
 
 {- | One game as a text that is short enough to be pasted into a message. Of the statistics
-it has only the latest, which tells whether 'unpack' has found the same game again.
+it has only the latest. 'unpack' works out the others, if it can.
 -}
 encodeBrief :: Entry -> Details -> MisoString
 encodeBrief x d =
@@ -483,13 +560,16 @@ encodeBrief x d =
     , "details" .= encodeDetails d{reports = NonEmpty.head d.reports :| []}
     ]
 
--- | Works out the statistics that 'encodeBrief' has left out.
-completed :: Choice -> Details -> Maybe Details
-completed choice d
-  | d.course.tick > 200 * stepsPerYear = Nothing -- It would take forever.
-  | otherwise = do
-      whole <- detailsOf <$> retrace (setupOf choice) d.course
-      if alike (newest whole) (newest d) then Just whole else Nothing
+{- | Works out the statistics that 'encodeBrief' has left out. If the model has changed since,
+they remain unknown.
+-}
+completed :: Choice -> Details -> Details
+completed choice d = fromMaybe d do
+  -- More would take forever.
+  guard (d.course.tick <= 200 * stepsPerYear)
+  whole <- detailsOf choice <$> retrace (setupOf choice) d.course
+  guard (alike (newest whole) (newest d))
+  pure whole{state = d.state <|> whole.state}
   where
     newest x = NonEmpty.head x.reports :| []
 
@@ -510,11 +590,10 @@ unpack input = do
       (brief, p) <- either (const Nothing) Just (parseEither parcel x)
       s <- decodeSummary p.summary
       d <- decodeDetails p.details
-      if brief
-        then do
-          whole <- completed s.conditions d
-          pure p{details = encodeDetails whole}
-        else pure p
+      pure
+        if brief
+          then p{details = encodeDetails (completed s.conditions d)}
+          else p
     parcel = withObject "a game" \o -> do
       key <- o .: "key"
       updated <- o .: "updated"

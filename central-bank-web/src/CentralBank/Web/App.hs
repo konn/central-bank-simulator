@@ -4,6 +4,7 @@ module CentralBank.Web.App (app) where
 import Control.Concurrent (threadDelay)
 import Data.Foldable (for_, traverse_)
 import Data.List (find)
+import Data.Maybe (isNothing)
 import Data.Traversable (for)
 import Miso
   ( App
@@ -54,13 +55,22 @@ update message = do
       io (SetTheme . themeFrom <$> asking theThemes "current" [])
       io (Paced . decodePace <$> asking theArchive "pace" [])
       io recall
+    Recalled games _ -> do
+      secure new
+      io_ (strengthen games)
+    Resume -> secure new
     SetTheme theme -> io_ (telling theThemes "choose" [themeKey theme])
     SetSpeed _ -> remember new
     SetCadence _ -> remember new
     HeedIncidents _ -> remember new
     Start -> io (Filed <$> asking theArchive "newKey" [])
     Open key ->
-      io (maybe (discard key) (pure . uncurry Opened) =<< fetch old.archive key)
+      -- What cannot be read is not offered again, but a later version may read it.
+      io do
+        found <- fetch old.archive key
+        pure case found of
+          Nothing -> Listed (filter ((/= key) . (.key)) old.archive)
+          Just (entry, details) -> Opened entry details
     Leave -> io do
       traverse_ keep (filing message old)
       telling theArchive "leave" []
@@ -70,6 +80,13 @@ update message = do
     Erase | Reviewing r <- old.screen -> io (discard r.entry.key)
     _ -> for_ (filing message new) (io_ . keep)
   where
+    -- A guess must not replace the only copy of what the player has done.
+    secure new = case new.screen of
+      Playing s
+        | s.rebuilt
+        , Just key <- s.file ->
+            io_ (telling theArchive "backUp" [key])
+      _ -> pure ()
     remember new = io_ (telling theArchive "setPace" [encodePace new.pace])
     fromFraction x = 1 + truncate (x * 999999)
 
@@ -83,10 +100,25 @@ recall = do
   Recalled games <$> fetch games key
 
 shelf :: IO [Entry]
-shelf = do
-  (unreadable, games) <- decodeShelf <$> asking theArchive "list" []
-  for_ unreadable \key -> telling theArchive "remove" [key]
-  pure games
+shelf = snd . decodeShelf <$> asking theArchive "list" []
+
+{- | Add the state to the games that were kept without it, while this version can still work
+it out (docs/DESIGN.md §8.9). Each game is tried only once.
+-}
+strengthen :: [Entry] -> IO ()
+strengthen games =
+  for_ [x | x <- games, isNothing x.summary.ending] \x -> do
+    before <- asking theArchive "untried" [x.key]
+    for_ (decodeDetails before) \d -> do
+      -- The player must not notice.
+      threadDelay 500000
+      telling
+        theArchive
+        "improve"
+        [ x.key
+        , before
+        , foldMap encodeDetails (strengthened x.summary.conditions d)
+        ]
 
 fetch :: [Entry] -> MisoString -> IO (Maybe (Entry, Details))
 fetch games key = case find ((== key) . (.key)) games of

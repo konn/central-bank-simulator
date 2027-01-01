@@ -6,6 +6,7 @@ import Data.Foldable (for_)
 import Data.List (sort)
 import Data.List.NonEmpty (NonEmpty (..))
 import Data.List.NonEmpty qualified as NonEmpty
+import Data.Map.Strict qualified as Map
 import Test.Falsify (Gen, Property, discard, gen)
 import Test.Falsify.Generator qualified as Gen
 import Test.Falsify.Range qualified as Range
@@ -94,7 +95,7 @@ test_revival =
           _ -> discard
     , testProperty "the state of a later version is not touched" $ do
         g <- unfinished
-        let kept = Record [("version", keep (version + 1))]
+        let kept = Record (Map.singleton "version" (keep (version + 1)))
         check "refused" (null (fst <$> revive (setup g) (factsOf g) (Just kept)))
       -- New names may be added to the list. If one is gone, the revival needs a conversion.
     , testCase "the names in the players' browsers are still the same" $ do
@@ -136,8 +137,8 @@ test_revival =
     differences place a b = case (a, b) of
       (Just (Record xs), Just (Record ys)) ->
         concat
-          [ differences (place <> "." <> name) (Just x) (lookup name ys)
-          | (name, x) <- xs
+          [ differences (place <> "." <> name) (Just x) (Map.lookup name ys)
+          | (name, x) <- Map.toList xs
           ]
       (Just (List xs), Just (List ys))
         | length xs == length ys ->
@@ -171,7 +172,8 @@ factsOf g =
 -- | Some fields are missing, at any depth, and some make no sense.
 damaged :: Value -> Gen Value
 damaged = \case
-  Record entries -> Record . concat <$> traverse spoiled entries
+  Record entries ->
+    Record . Map.fromList . concat <$> traverse spoiled (Map.toList entries)
   x -> pure x
   where
     spoiled (name, x)

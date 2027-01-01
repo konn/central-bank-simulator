@@ -51,6 +51,7 @@ import CentralBank.Fiscal (Appeal (..))
 import CentralBank.Game
 import CentralBank.Hindsight (Hindsight, lookBack)
 import CentralBank.Report (Alarm (..), Report (..))
+import CentralBank.Revival (Revival (..))
 import CentralBank.Simulation (Action (..))
 import CentralBank.Survey (Precision (..))
 import CentralBank.Web.Archive
@@ -94,7 +95,7 @@ data Review = Review
   , inspected :: !(Maybe Double)
     -- ^ The time that the pointer is showing in them.
   , lost :: !Bool
-    -- ^ This version of the model could not bring the game back.
+    -- ^ This version could not bring the game back.
   , copied :: !(Maybe Bool)
     -- ^ Whether the player's attempt to copy it to the clipboard went well.
   , doomed :: !Bool
@@ -129,6 +130,9 @@ data Session = Session
     -- field away.
   , backstage :: !(Maybe Hindsight)
     -- ^ While the player looks behind the scenes, time stands still.
+  , rebuilt :: !Bool
+    -- ^ The state of the country is only a guess from the statistics of an older version.
+    -- The player learns about it in the first meeting.
   }
   deriving (Eq)
 
@@ -284,6 +288,7 @@ respond message model = case message of
                 (if bargainOffered s then s.draft else pledge False s.draft)
                 s.game
           , lastDecision = Just (latestReport s.game)
+          , rebuilt = False
           , writing = False
           }
   CallMeeting -> playing \s -> settled s{game = callMeeting s.game}
@@ -442,11 +447,13 @@ respond message model = case message of
         , doubting = False
         , writing = False
         , backstage = Nothing
+        , rebuilt = False
         }
     -- Time stands still at first, because the player may have forgotten everything.
     resumed entry details m = do
       let choice = entry.summary.conditions
-      game <- callMeeting <$> reopen choice details
+      (revival, reopened) <- reopen choice details
+      let game = callMeeting reopened
       pure . restarted $
         m
           { choice
@@ -455,6 +462,7 @@ respond message model = case message of
                 (opening choice game)
                   { file = Just entry.key
                   , label = entry.summary.title
+                  , rebuilt = revival == Estimated
                   , lastDecision = do
                       (t, _) <- listToMaybe (decisions game)
                       find ((<= t) . ticksOf) (history game)
@@ -599,7 +607,9 @@ filing message model = case model.screen of
                 { key
                 , summary
                 , details =
-                    if complete then Just (detailsOf s.game) else Nothing
+                    if complete
+                      then Just (detailsOf model.choice s.game)
+                      else Nothing
                 , unfinished = isNothing summary.ending
                 }
   Reviewing Review{entry = Entry{key, summary}}

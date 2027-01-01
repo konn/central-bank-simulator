@@ -24,6 +24,8 @@ import Data.Bits (shiftL, (.|.))
 import Data.Char (digitToInt, intToDigit, isHexDigit)
 import Data.List.NonEmpty (NonEmpty)
 import Data.List.NonEmpty qualified as NonEmpty
+import Data.Map.Strict (Map)
+import Data.Map.Strict qualified as Map
 import Data.Maybe (mapMaybe)
 import Data.Proxy (Proxy (..))
 import Data.Word (Word64)
@@ -38,7 +40,7 @@ data Value
   | Number !Double
   | Text !String
   | List ![Value]
-  | Record ![(String, Value)]
+  | Record !(Map String Value)
   deriving (Show, Eq)
 
 class Keep a where
@@ -66,7 +68,7 @@ recallAll = recall Nothing . Just
 
 field :: String -> Value -> Maybe Value
 field name = \case
-  Record entries -> lookup name entries
+  Record entries -> Map.lookup name entries
   _ -> Nothing
 
 -- * Simple values
@@ -169,7 +171,7 @@ instance KeepRep f => KeepRep (D1 c f) where
 
 -- | A record. Every field has a fallback of its own.
 instance Fields f => KeepRep (C1 c f) where
-  keepRep (M1 x) = Record (fields x)
+  keepRep (M1 x) = Record (Map.fromList (fields x))
   recallRep fallback kept =
     M1 <$> recallFields (unM1 <$> fallback) (\name -> kept >>= field name)
   outlineRep _ = outlineFields (Proxy :: Proxy f)

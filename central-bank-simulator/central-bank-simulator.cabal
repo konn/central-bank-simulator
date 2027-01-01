@@ -87,6 +87,7 @@ library
   other-modules:
   ghc-options: -O2
   build-depends:
+    containers >=0.6 && <0.9,
     deepseq >=1.4 && <1.6,
     dunai >=0.14 && <0.15,
     linear >=1.23 && <1.24,
@@ -146,6 +147,7 @@ test-suite central-bank-simulator-test
 
   build-depends:
     central-bank-simulator,
+    containers,
     dunai,
     falsify >=0.4 && <0.5,
     tasty >=1.5 && <1.6,

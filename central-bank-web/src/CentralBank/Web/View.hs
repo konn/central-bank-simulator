@@ -379,14 +379,14 @@ reviewing texts r =
             )
         , H.p_
             [HP.role_ "status"]
-            [ text "この回のあとでゲームの経済の仕組みが変わったため、続きからは遊べません。記録は見られます。"
+            [ text "ゲームの版が違うため、この回は開き直せません。記録は見られます。"
             | r.lost
             ]
         , H.p_
             [HP.role_ "status"]
             [ text
                 if fine
-                  then "コピーしました。ほかのブラウザの最初の画面にある「コピーした記録」の欄に貼り付けると、続けられます。ゲームが更新されると読めなくなることがあるので、長く残すならファイルに書き出してください。"
+                  then "コピーしました。ほかのブラウザの最初の画面にある「コピーした記録」の欄に貼り付けると、続けられます。"
                   else "コピーできませんでした。最初の画面で、ファイルに書き出してください。"
             | Just fine <- [r.copied]
             ]
@@ -845,6 +845,11 @@ panel texts pace c s = case phase s.game of
               occasion
        in [H.h2_ [] [text title], H.p_ [] [text story]]
     )
+      <> [ H.p_
+             [HP.role_ "status"]
+             [text "前の版の記録なので、公表統計から国の状態を組み直しました。これまでの記録と少し食い違うことがあります。"]
+         | s.rebuilt
+         ]
       <> demanded
       <> dials True
       <> [ act $

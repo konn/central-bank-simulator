@@ -146,6 +146,7 @@ test-suite central-bank-web-test
     aeson,
     central-bank-simulator,
     central-bank-web,
+    containers,
     directory,
     falsify >=0.4 && <0.5,
     miso,

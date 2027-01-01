@@ -14,6 +14,7 @@ module CentralBank.Revival
   , Facts (..)
   , Revival (..)
   , revive
+  , legible
 
     -- * The format
   , version
@@ -25,6 +26,7 @@ import Control.Monad (guard)
 import Data.Bits (xor)
 import Data.List.NonEmpty (NonEmpty (..))
 import Data.List.NonEmpty qualified as NonEmpty
+import Data.Map.Strict qualified as Map
 import Data.Maybe (fromMaybe, isJust)
 import Data.Proxy (Proxy (..))
 import GHC.Generics
@@ -130,6 +132,10 @@ upgraded kept = case field "version" kept >>= recallAll of
     | n >= 1 -> Just (foldl' (\x f -> f x) kept (drop (n - 1) migrations))
   _ -> Just Nil
 
+-- | Whether this version can read what was kept. It cannot if it is from a later one.
+legible :: Value -> Bool
+legible = isJust . upgraded
+
 {- | Everything that matters for the future of a game, unless it is over. The flag tells
 whether the country is one that the seed has drawn.
 -}
@@ -137,11 +143,11 @@ preserve :: Bool -> Game -> Maybe Value
 preserve drawn g = case phase g of
   Over _ -> Nothing
   _ ->
-    Just . Record $
+    Just . Record . Map.fromList $
       ("version", keep version)
         : [("nature", keep (natureOf (setup g).scenario)) | drawn]
           <> case keep (memorise g) of
-            Record sections -> sections
+            Record sections -> Map.toList sections
             _ -> []
 
 -- * Bringing back
@@ -182,8 +188,7 @@ revive chosen facts kept = do
   let guess = guessed setting cal facts
       extent
         | isJust (recallAll value :: Maybe Memory) = Intact
-        | isJust (field "economy" value >>= recallAll :: Maybe Position) =
-            Completed
+        | isJust (field "economy" value >>= field "state") = Completed
         | otherwise = Estimated
   found <- recall (Just guess) (Just value)
   let place = found.economy
