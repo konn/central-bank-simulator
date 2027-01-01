@@ -19,7 +19,8 @@ import Test.Tasty.HUnit (assertBool, assertFailure, testCase, (@?), (@?=))
 
 import CentralBank.Assignments (assignmentsFor)
 import CentralBank.Countries (countriesFor)
-import CentralBank.Economy (Regime (..))
+import CentralBank.Economy (Regime (..), Snapshot (flow))
+import CentralBank.Economy.Dynamics qualified as Dynamics (Flows (..))
 import CentralBank.Economy.Params (Doctrine (..), leaning)
 import CentralBank.Fiscal (Authority (..), moderate)
 import CentralBank.Game hiding (Position (..))
@@ -174,11 +175,19 @@ test_archive =
           (Just (0, [Parcel{key = "12", updated = 1, summary = encodeSummary entry.summary, details = encodeDetails whole}]))
         -- A model with other figures does not find the same game, but what there is remains.
         let warmer = fmap (\r -> r{inflation = r.inflation + 0.001}) whole.reports
-            rest = whole{reports = NonEmpty.head warmer :| []}
-        equal
-          "another model"
-          (map (.details) . snd <$> pasted (encodeBrief entry whole{reports = warmer}))
-          (Just [encodeDetails rest])
+            arrived = case pasted (encodeBrief entry whole{reports = warmer}) of
+              Just (_, [p]) -> decodeDetails p.details
+              _ -> Nothing
+        equal "statistics" ((.reports) <$> arrived) (Just (NonEmpty.head warmer :| []))
+        equal "decisions" ((.course) <$> arrived) (Just whole.course)
+        case (phase g, arrived >>= reopen choice) of
+          (Over _, _) -> pure ()
+          (_, Just (Intact, h)) ->
+            equal
+              "nearly the same truth"
+              (abs ((NonEmpty.head (snapshots h)).flow.inflation - (NonEmpty.head (snapshots g)).flow.inflation) < 1e-3)
+              True
+          (_, other) -> equal "revival" (fst <$> other) (Just Intact)
     , testCase "a file gives back its games, and counts those that cannot be read" $ do
         let good = encodeSummary summary
             whole = encodeDetails details

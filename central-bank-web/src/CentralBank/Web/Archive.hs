@@ -549,7 +549,8 @@ data Parcel = Parcel
   deriving (Show, Eq)
 
 {- | One game as a text that is short enough to be pasted into a message. Of the statistics
-it has only the latest. 'unpack' works out the others, if it can.
+it has only the latest, and the state is less precise. 'unpack' works out the whole game, if it
+can.
 -}
 encodeBrief :: Entry -> Details -> MisoString
 encodeBrief x d =
@@ -557,11 +558,20 @@ encodeBrief x d =
     [ "key" .= x.key
     , "brief" .= True
     , "summary" .= encodeSummary x.summary
-    , "details" .= encodeDetails d{reports = NonEmpty.head d.reports :| []}
+    , "details"
+        .= encodeDetails
+          d{reports = NonEmpty.head d.reports :| [], state = roughly . concise <$> d.state}
     ]
 
-{- | Works out the statistics that 'encodeBrief' has left out. If the model has changed since,
-they remain unknown.
+roughly :: Keep.Value -> Keep.Value
+roughly = \case
+  Keep.Number x -> Keep.Number (rounded x)
+  Keep.List xs -> Keep.List (map roughly xs)
+  Keep.Record fields -> Keep.Record (fmap roughly fields)
+  x -> x
+
+{- | Works out what 'encodeBrief' has left out. If the model has changed since, the earlier
+statistics remain unknown, and the state less precise.
 -}
 completed :: Choice -> Details -> Details
 completed choice d = fromMaybe d do
@@ -569,7 +579,7 @@ completed choice d = fromMaybe d do
   guard (d.course.tick <= 200 * stepsPerYear)
   whole <- detailsOf choice <$> retrace (setupOf choice) d.course
   guard (alike (newest whole) (newest d))
-  pure whole{state = d.state <|> whole.state}
+  pure whole
   where
     newest x = NonEmpty.head x.reports :| []
 

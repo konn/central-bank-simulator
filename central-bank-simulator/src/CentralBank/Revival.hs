@@ -9,6 +9,7 @@ from the facts that outlive every version: the decisions and the published stati
 module CentralBank.Revival
   ( -- * Keeping
     preserve
+  , concise
 
     -- * Bringing back
   , Facts (..)
@@ -131,6 +132,24 @@ upgraded kept = case field "version" kept >>= recallAll of
     | n > version -> Nothing
     | n >= 1 -> Just (foldl' (\x f -> f x) kept (drop (n - 1) migrations))
   _ -> Just Nil
+
+{- | The same state with fewer of the statistics that are still to be revised: one for each
+month. 'revive' interpolates the others.
+-}
+concise :: Value -> Value
+concise = within "survey" . within "recent" $ \case
+  List xs ->
+    List
+      [ x
+      | (n, x) <- zip [0 :: Int ..] xs
+      , n `mod` month == 0 || n == length xs - 1
+      ]
+  x -> x
+  where
+    within name f = \case
+      Record fields -> Record (Map.adjust f name fields)
+      x -> x
+    month = stepsPerYear `div` 12
 
 -- | Whether this version can read what was kept. It cannot if it is from a later one.
 legible :: Value -> Bool

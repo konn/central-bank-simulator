@@ -44,6 +44,10 @@ Package `central-bank-simulator`, the pure core, under `src/CentralBank`:
 - `Survey`: how late and how wrongly the statistics are published, and their revisions
 - `Assessment`: separate grades for prices, jobs, finance and fairness
 - `Replay`: a game as the list of its decisions, and back. The names of the settings are in the players' browsers: keep the old ones
+- `Keep`: values that can be kept as data, with the fields by name, and read back even if some are missing
+- `Revival`: what is kept of a country, and how to go on with it in a later version (`docs/DESIGN.md` §8.9). The names of the kept fields are in the players' browsers, and `test/golden/kept-names.txt` lists them. A new field of `Game.Memory` needs its value for older games in `guessed`, and a new line in that list. After renaming a field or changing its meaning, add a step to `migrations`, which also raises the version. Never refuse a game because the model has changed
+- `Estimate`: the likely state of a country according to its published statistics only, for games without a state
+- `Glimpse`: the true values behind statistics that are still to be revised
 - `Hindsight`: the true course of a game and its replays under other policies. The UI may use it only in spoiler mode
 - `Game`: meetings, approvals, terms of office and the passage of time, including the years before the player takes office
 
@@ -52,7 +56,7 @@ Package `central-bank-web`, the browser UI, under `src/CentralBank/Web`:
 - `Model`: the UI state and its pure reaction to messages. Put logic here and test it on native GHC
 - `Choice`: what the player picks before a game. A new field needs a default in `usual`, and a line in `Archive`
 - `Pace`: how fast the time runs and which meetings the player attends. The browser remembers it for all games, apart from the archive
-- `Archive`: the JSON of kept games (`docs/DESIGN.md` §8.8). Add things with a default for games that lack them; a new figure of `Report` belongs into `blank` and `columns`, as a `Maybe` that is `Nothing` in `blank`, or games that lack it cannot be resumed. Raise `format` only if old games cannot be read at all
+- `Archive`: the JSON of kept games (`docs/DESIGN.md` §8.8). `reopen` chooses between the state, the decisions and the statistics. Before publishing a version with other rules, add some of its unfinished games to `test/saves/`, which every later version must be able to resume. Add things with a default for games that lack them; a new figure of `Report` belongs into `blank` and `columns`, as a `Maybe` that is `Nothing` in `blank`, or games that lack it do not count as the same game. Raise `format` only if old games cannot be read at all
 - `Dial`, `Statistic`: the instruments and the published figures that the UI talks about
 - `Briefing`: the staff's textbook judgement, from published statistics only
 - `Press`: what is on the front page: fresh news, a crisis that goes on, or a light story
@@ -68,7 +72,7 @@ Package `central-bank-web`, the browser UI, under `src/CentralBank/Web`:
 - `static/`: page, styles, the Wasm loader, `theme.js`, which runs before the first paint, `sound.mjs`, which turns the `data-*` attributes of `<main>` into sounds, `scroll.mjs`, which shows new screens and panes from their beginning, and `archive.mjs`, which keeps games and the pace in the local storage and carries games to other browsers in files and on the clipboard. `ci/scripts/assemble-web.sh` puts all of it, except the page, into a folder of `_site/` named after the contents, so that browsers never mix the cached files of two versions
 - `card/`: the picture that other sites show for a link to the game. `ci/scripts/draw-card.sh` draws it from `card.html` and the title in `texts/ja.yaml`; run it after changing either, and commit the picture. The description is in `static/index.html`
 
-`cabal run central-bank-simulator -- assignments|difficulty|council|situations|incidents|levers|parties|governance|survival|waves|powers|doctrine` reproduces the numbers in `docs/DESIGN.md` §6. `waves` measures mode A and `powers` mode C, both without and with waves of wage demands, like `council` for mode B. `doctrine` measures how hard the sandbox is by how far people follow standard economics. `assignments`, `difficulty`, `council`, `waves`, `powers` and `doctrine` accept names of countries, such as `difficulty Ordinary CurrencyCrisis`, so that several can run at the same time. After changing an equation or coefficient, run it and update the tables.
+`cabal run central-bank-simulator -- assignments|difficulty|council|situations|incidents|levers|parties|governance|survival|waves|powers|doctrine|revival` reproduces the numbers in `docs/DESIGN.md` §6. `waves` measures mode A and `powers` mode C, both without and with waves of wage demands, like `council` for mode B. `doctrine` measures how hard the sandbox is by how far people follow standard economics. `revival` measures how well the statistics alone bring back a country (§8.9). `assignments`, `difficulty`, `council`, `waves`, `powers`, `doctrine` and `revival` accept names of countries, such as `difficulty Ordinary CurrencyCrisis`, so that several can run at the same time. After changing an equation or coefficient, run it and update the tables.
 
 ## Architecture rules
 

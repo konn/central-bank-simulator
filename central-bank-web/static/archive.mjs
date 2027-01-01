@@ -64,7 +64,9 @@ function store(name, text, key) {
       localStorage.setItem(name, text);
       return;
     } catch (problem) {
-      if (problem?.name !== "QuotaExceededError" || !removeOldest(key)) throw problem;
+      if (problem?.name !== "QuotaExceededError") throw problem;
+      if (localStorage.getItem(BACKUP) !== null) localStorage.removeItem(BACKUP);
+      else if (!removeOldest(key)) throw problem;
     }
   }
 }
