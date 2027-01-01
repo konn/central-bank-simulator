@@ -11,6 +11,7 @@ where
 
 import Control.DeepSeq (NFData)
 import GHC.Generics (Generic, Generic1, Generically1 (..))
+import Linear.Vector (Additive, (*^), (^+^))
 
 {- | The state variables, or their time derivatives. Money amounts are nominal.
 
@@ -61,20 +62,19 @@ data State a = State
     -- ^ How far investors have lost faith in public debt. Nobody buys it at 1.
   }
   deriving (Show, Eq, Functor, Foldable, Traversable, Generic, Generic1)
-  deriving anyclass (NFData)
   deriving (Applicative) via Generically1 State
+  deriving anyclass (NFData, Additive)
 
--- | One step of the classical fourth-order Runge–Kutta method.
-rungeKutta4
-  :: Double -> (State Double -> State Double) -> State Double -> State Double
-rungeKutta4 h f s = combine <$> s <*> k1 <*> k2 <*> k3 <*> k4
+-- | One step of the classical fourth-order Runge–Kutta method. Kept games are replayed, so that even
+-- the order of the additions matters to them.
+rungeKutta4 :: (Additive f, Fractional a) => a -> (f a -> f a) -> f a -> f a
+rungeKutta4 h f x = x ^+^ (h / 6) *^ (k1 ^+^ 2 *^ k2 ^+^ 2 *^ k3 ^+^ k4)
   where
-    k1 = f s
-    k2 = f (along (h / 2) k1)
-    k3 = f (along (h / 2) k2)
-    k4 = f (along h k3)
-    along step slope = (\x d -> x + step * d) <$> s <*> slope
-    combine x a b c d = x + h / 6 * (a + 2 * b + 2 * c + d)
+    k1 = f x
+    k2 = f (x ^+^ (h / 2) *^ k1)
+    k3 = f (x ^+^ (h / 2) *^ k2)
+    k4 = f (x ^+^ h *^ k3)
+{-# INLINE rungeKutta4 #-}
 
 isFinite :: Double -> Bool
 isFinite x = not (isNaN x || isInfinite x)

@@ -86,6 +86,7 @@ library
   build-depends:
     deepseq >=1.4 && <1.6,
     dunai >=0.14 && <0.15,
+    linear >=1.23 && <1.24,
     splitmix >=0.1 && <0.2,
 
 executable central-bank-simulator
