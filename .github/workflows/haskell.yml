@@ -146,7 +146,8 @@ jobs:
             echo "--------"
             echo "Running: ${TEST}"
             set +e
-            ${{env.artifact}}/tests/"${TEST}"
+            # In the folder of its package, like `cabal test`, to find its files.
+            (cd "${TEST%-test}" && "${GITHUB_WORKSPACE}/${{env.artifact}}/tests/${TEST}")
             RESL=$?
             set -e
             if [ ${RESL} -eq 0 ]; then
