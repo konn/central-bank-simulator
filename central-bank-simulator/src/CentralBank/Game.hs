@@ -76,7 +76,7 @@ import Data.List.NonEmpty (NonEmpty (..))
 import Data.List.NonEmpty qualified as NonEmpty
 import Data.Maybe (isJust)
 import GHC.Generics (Generic)
-import System.Random.SplitMix (nextDouble)
+import System.Random (uniformRs)
 
 import CentralBank.Bubble (Craze (..), Fad, Fever, Stir (..), visible)
 import CentralBank.Council
@@ -597,13 +597,10 @@ aboutTaxes = \case
   ReliefExpired TaxCut -> True
   _ -> False
 
--- | A number in [0, 1) that decides about the reappointment after the given term.
+-- | A number in [0, 1] that decides about the reappointment after the given term.
 luckOfTerm :: Seed -> Int -> Double
 luckOfTerm seed term =
-  fst
-    ( iterate (nextDouble . snd) (nextDouble (streams seed).renewalStream)
-        !! (term - 1)
-    )
+  uniformRs (0, 1) (streams seed).renewalStream !! (term - 1)
 
 -- | Accept another term, and open the meeting that is due.
 stay :: Game -> Game

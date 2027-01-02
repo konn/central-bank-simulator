@@ -45,7 +45,7 @@ import Control.DeepSeq (NFData)
 import Data.Functor.Identity (Identity)
 import Data.MonadicStreamFunction (MSF, mealy)
 import GHC.Generics (Generic)
-import System.Random.SplitMix (SMGen, nextDouble)
+import System.Random (StdGen, uniformR)
 
 import CentralBank.Economy
 import CentralBank.Economy.Dynamics
@@ -242,7 +242,7 @@ fiscal
   -> Double
   -- ^ How firmly the government keeps its debt stable, see 'budgetRule'.
   -> Calibration
-  -> Streams
+  -> Streams StdGen
   -> MSF
        Identity
        (Maybe Snapshot, FiscalInput, Appeal, Rapport)
@@ -258,7 +258,7 @@ data Cabinet = Cabinet
   deriving (Show, Generic)
   deriving anyclass (Keep)
 
-installed :: Authority -> Streams -> Cabinet
+installed :: Authority -> Streams StdGen -> Cabinet
 installed authority gens =
   Cabinet
     { office =
@@ -474,7 +474,7 @@ data Office = Office
   , measures :: ![Relief]
   , debtTax :: !Double
     -- ^ What is added to the tax rate because of public debt.
-  , budgetLuck, votingLuck :: !SMGen
+  , budgetLuck, votingLuck :: !StdGen
   , tick :: !Int
   }
   deriving (Show, Generic)
@@ -518,8 +518,8 @@ vote turnover seen office
       decided{party = winner, platform = platformOf winner}
   | otherwise = decided
   where
-    (luck, g1) = nextDouble office.votingLuck
-    (swing, g2) = nextDouble g1
+    (luck, g1) = uniformR (0, 1) office.votingLuck
+    (swing, g2) = uniformR (0, 1) g1
     decided = office{votingLuck = g2}
     candidates = successors office.party seen
     winner = pick (swing * sum (map snd candidates)) candidates
@@ -536,12 +536,11 @@ budget seen office
       decided{measures = relief : office.measures}
   | otherwise = decided
   where
-    (luck, g1) = nextDouble office.budgetLuck
-    (taste, g2) = nextDouble g1
-    (ambition, g3) = nextDouble g2
+    (luck, g1) = uniformR (0, 1) office.budgetLuck
+    (taste, g2) = uniformR (0, 1) g1
+    (size, g3) = uniformR (0.005, 0.025) g2
     decided = office{budgetLuck = g3}
     mind = office.platform.temperament
-    size = 0.005 + 0.02 * ambition
     relief
       | taste < mind.cashPreference =
           Relief{kind = CashPayment, size, expires = seen.time + 1}

@@ -22,7 +22,8 @@ where
 import Control.Applicative ((<|>))
 import Data.Bits (shiftL, (.|.))
 import Data.Char (digitToInt, intToDigit, isHexDigit)
-import Data.List.NonEmpty (NonEmpty)
+import Data.List (intercalate)
+import Data.List.NonEmpty (NonEmpty (..))
 import Data.List.NonEmpty qualified as NonEmpty
 import Data.Map.Strict (Map)
 import Data.Map.Strict qualified as Map
@@ -31,7 +32,13 @@ import Data.Proxy (Proxy (..))
 import Data.Word (Word64)
 import GHC.Generics
 import Numeric (showIntAtBase)
-import System.Random.SplitMix (SMGen, seedSMGen', unseedSMGen)
+import System.Random
+  ( StdGen
+  , fromSeed
+  , nonEmptyFromSeed
+  , nonEmptyToSeed
+  , toSeed
+  )
 
 -- | What can be written into any file.
 data Value
@@ -98,21 +105,30 @@ instance Keep Bool where
     Just (Flag x) -> Just x
     _ -> fallback
 
--- | The algorithm is part of it, because other ones cannot go on with its numbers.
-instance Keep SMGen where
+{- | The algorithm is part of it, because other ones cannot go on with its numbers. The one
+of "System.Random" is SplitMix, whose state is two words.
+-}
+instance Keep StdGen where
   outline _ = [" generator"]
-  keep gen = Text ("splitmix:" <> hex a <> ":" <> hex b)
+  keep gen =
+    Text
+      ( intercalate
+          ":"
+          ( "splitmix"
+              : map hex (NonEmpty.toList (nonEmptyFromSeed (toSeed gen)))
+          )
+      )
     where
-      (a, b) = unseedSMGen gen
       hex :: Word64 -> String
       hex x = showIntAtBase 16 intToDigit x ""
   recall fallback = \case
     Just (Text text)
       | ("splitmix", ':' : rest) <- break (== ':') text
       , (a, ':' : b) <- break (== ':') rest ->
-          (curry seedSMGen' <$> word a <*> word b) <|> fallback
+          (restored <$> word a <*> word b) <|> fallback
     _ -> fallback
     where
+      restored a b = fromSeed (nonEmptyToSeed (a :| [b]))
       word digits
         | not (null digits)
         , length digits <= 16

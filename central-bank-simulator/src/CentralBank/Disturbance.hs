@@ -33,7 +33,9 @@ where
 import Control.DeepSeq (NFData)
 import Data.List (unfoldr)
 import GHC.Generics (Generic)
-import System.Random.SplitMix (SMGen, nextDouble)
+import System.Random (StdGen, uniformR)
+import System.Random.MWC.Distributions (exponential)
+import System.Random.Stateful (runStateGen)
 
 import CentralBank.Economy.Dynamics (Disturbance (..), calm)
 import CentralBank.Economy.Dynamics qualified as Dynamics
@@ -237,7 +239,7 @@ randomIncidents
   -- ^ Whether the country trades with others.
   -> Volatility
   -> Double
-  -> SMGen
+  -> StdGen
   -> [Incident]
 randomIncidents trades volatility start
   | volatility.incidentsPerYear <= 0 = const []
@@ -248,23 +250,23 @@ randomIncidents trades volatility start
        in Just (x, (x.begins, g'))
 
 -- | What happens next, given when the last thing did.
-nextIncident :: Bool -> Volatility -> Double -> SMGen -> (Incident, SMGen)
+nextIncident :: Bool -> Volatility -> Double -> StdGen -> (Incident, StdGen)
 nextIncident trades volatility before g0 = (Incident{..}, g3)
   where
-    (wait, g1) = nextDouble g0
-    (pick, g2) = nextDouble g1
-    (strength, g3) = nextDouble g2
+    (wait, g1) = runStateGen g0 (exponential 1)
+    (pick, g2) = uniformR (0, 1) g1
+    (strength, g3) = uniformR (0.6, 1.4) g2
     -- Never two at almost the same time.
     begins =
       before
-        + (0.25 - 0.75 * log (1 - wait))
+        + (0.25 + 0.75 * wait)
           / ( volatility.incidentsPerYear
                 * (1 + 0.5 * escalationAt volatility before)
             )
     heat = escalationAt volatility begins
     kind =
       choose [(x, if dramatic x then 1 + heat else 1) | x <- kinds] pick
-    severity = (0.6 + 0.8 * strength) * (1 + 0.3 * heat)
+    severity = strength * (1 + 0.3 * heat)
     kinds =
       [ x
       | x <- [minBound .. maxBound]
@@ -272,7 +274,7 @@ nextIncident trades volatility before g0 = (Incident{..}, g3)
       , x `notElem` [Mania, BubbleBurst]
       ]
 
--- | Pick by relative weights, given a number in [0, 1).
+-- | Pick by relative weights, given a number in [0, 1].
 choose :: [(IncidentKind, Double)] -> Double -> IncidentKind
 choose weighted pick = go weighted (pick * sum (map snd weighted))
   where
@@ -319,13 +321,13 @@ data Chronicle = Chronicle
     -- ^ Certain to happen, in chronological order.
   , coming :: !(Maybe Incident)
     -- ^ The next one that happens by chance.
-  , incidentLuck :: !SMGen
+  , incidentLuck :: !StdGen
   }
   deriving (Show, Generic)
   deriving anyclass (Keep)
 
 -- | Nothing has happened by the given time.
-unwritten :: Bool -> Volatility -> [Incident] -> Double -> SMGen -> Chronicle
+unwritten :: Bool -> Volatility -> [Incident] -> Double -> StdGen -> Chronicle
 unwritten trades volatility arranged start gen
   | volatility.incidentsPerYear <= 0 =
       Chronicle{happened = [], arranged, coming = Nothing, incidentLuck = gen}
@@ -372,7 +374,7 @@ data Noise = Noise
   deriving (Show, Generic)
   deriving anyclass (Keep)
 
-hushed :: Streams -> Noise
+hushed :: Streams StdGen -> Noise
 hushed gens =
   Noise
     { consumption = atRest gens.consumptionStream

@@ -35,7 +35,7 @@ Package `central-bank-simulator`, the pure core, under `src/CentralBank`:
 - `Wages`: waves of wage demands, which spread while prices rise and workers are scarce (`docs/DESIGN.md` §5.21). They depend on the player, too, and only the later stages prompt meetings. The true momentum belongs into spoiler mode
 - `Markets`: the prices of shares and land, which mirror the economy and never affect it
 - `Foresight`: three forecasters with different beliefs, and how people divide their attention among them. They must never see future events
-- `Disturbance`, `Random`: supply shocks, fluctuations, incidents, and seeded random streams
+- `Disturbance`, `Random`: supply shocks, fluctuations, incidents, and seeded random streams, with `random` and `mwc-random`. Which numbers come out is not part of the specification. Kept games go on all the same (§8.9)
 - `Simulation`: closes the loop between all of the above and the player's actions
 - `Scenarios`: the focal situations of §6 as controlled experiments
 - `Countries`: the same situations as countries to govern in the sandbox

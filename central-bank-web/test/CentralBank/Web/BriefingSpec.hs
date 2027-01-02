@@ -214,12 +214,13 @@ atRate rate =
       , appeal = silent
       }
 
+-- | Nothing is left to chance here, not even relief by the government.
 calmReport :: IO Report
 calmReport =
   either (assertFailure . show) (pure . latestReport) $
     begin
       ( Setup
-          (sandbox Ordinary CentralBankOnly still Unshakeable)
+          (sandbox Ordinary WholeGovernment still Unshakeable)
           (Seed 0)
           Endless
           Exact

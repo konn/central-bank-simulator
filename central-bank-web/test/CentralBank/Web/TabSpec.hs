@@ -49,12 +49,13 @@ test_tab =
     marked lending x =
       [(t, v) | t <- tabsFor True, let v = concern lending x t, v /= Normal]
 
+-- | Nothing is left to chance here, not even relief by the government.
 calmReport :: IO Report
 calmReport =
   either (assertFailure . show) (pure . latestReport) $
     begin
       ( Setup
-          (trading (sandbox Ordinary CentralBankOnly still Unshakeable))
+          (trading (sandbox Ordinary WholeGovernment still Unshakeable))
           (Seed 0)
           Endless
           Exact

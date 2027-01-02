@@ -31,7 +31,7 @@ import Data.Functor.Identity (Identity)
 import Data.List (unfoldr)
 import Data.MonadicStreamFunction (MSF, mealy)
 import GHC.Generics (Generic)
-import System.Random.SplitMix (SMGen, nextDouble, splitSMGen)
+import System.Random (StdGen, splitGen, uniformRs)
 
 import CentralBank.Economy
 import CentralBank.Economy.Dynamics
@@ -70,7 +70,7 @@ data Beliefs = Beliefs
   deriving anyclass (Keep)
 
 -- | Schools differ in kind, and every world has its own variant of each.
-beliefsOf :: SMGen -> School -> Beliefs
+beliefsOf :: StdGen -> School -> Beliefs
 beliefsOf gen school = case school of
   Record ->
     common
@@ -102,8 +102,8 @@ beliefsOf gen school = case school of
         , reaction = 0
         }
     dice =
-      unfoldr (Just . nextDouble) (generators !! fromEnum school)
-    generators = unfoldr (Just . splitSMGen) gen
+      uniformRs (0, 1) (generators !! fromEnum school)
+    generators = unfoldr (Just . splitGen) gen
     from :: Int -> (Double, Double) -> Double
     n `from` (lo, hi) = lo + (hi - lo) * dice !! n
 
@@ -223,11 +223,11 @@ data Forecast = Forecast{inflation, gap :: !Double}
 {- | The outlook on the economy, given its latest state. Forecasts are made once a month
 and judged a year later. If nobody looks ahead, nobody asks.
 -}
-foresee :: Params -> SMGen -> MSF Identity (Maybe Snapshot) Outlook
+foresee :: Params -> StdGen -> MSF Identity (Maybe Snapshot) Outlook
 foresee q = mealy (consult q) . convened
 
 -- | Nobody has said anything yet.
-convened :: SMGen -> Forum
+convened :: StdGen -> Forum
 convened gen =
   Forum
     { schools = map (beliefsOf gen) everybody

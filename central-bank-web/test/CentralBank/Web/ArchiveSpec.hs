@@ -107,7 +107,10 @@ test_archive =
                 , Just former <- decodeDetails (ms d) ->
                     case reopen old.conditions former of
                       Nothing -> assertFailure "cannot be reopened"
-                      Just (_, g) -> do
+                      Just (how, g) -> do
+                        -- Since 2027 the state is kept, which needs no guesses.
+                        isJust former.state @?= (version /= "2026-12")
+                        (how == Intact) @?= isJust former.state
                         elapsed g @?= former.course.tick
                         abs ((latestReport g).trust - (NonEmpty.head former.reports).trust) < 1e-4
                           @? "trust"
@@ -116,7 +119,7 @@ test_archive =
                           isJust (reopen old.conditions former{state, reports = fmap (\x -> x{inflation = x.inflation + 0.001}) former.reports})
                             @? "estimated"
               _ -> assertFailure "cannot be read"
-        | version <- ["2026-12"]
+        | version <- ["2026-12", "2027-01"]
         , name <- ["independent", "council", "government", "scenario"]
         ]
     , testCase "a game from before the council goes on without demands, and with a country that never changes" $ do

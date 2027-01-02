@@ -15,7 +15,7 @@ module CentralBank.Markets
 where
 
 import GHC.Generics (Generic)
-import System.Random.SplitMix (SMGen)
+import System.Random (StdGen)
 
 import CentralBank.Disturbance (Fluctuation (..))
 import CentralBank.Economy
@@ -42,7 +42,7 @@ data Trading = Trading
   deriving (Show, Generic)
   deriving anyclass (Keep)
 
-opening :: SMGen -> Trading
+opening :: StdGen -> Trading
 opening luck =
   Trading
     { records = Nothing

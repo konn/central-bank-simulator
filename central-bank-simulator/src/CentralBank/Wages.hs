@@ -29,7 +29,7 @@ import Control.DeepSeq (NFData)
 import Data.Functor.Identity (Identity)
 import Data.MonadicStreamFunction (MSF, mealy)
 import GHC.Generics (Generic)
-import System.Random.SplitMix (SMGen, nextDouble)
+import System.Random (StdGen, uniformR)
 
 import CentralBank.Disturbance
 import CentralBank.Economy
@@ -65,11 +65,11 @@ data Phase
   deriving anyclass (Keep)
 
 -- | Everything that matters for the future.
-data Movement = Movement{phase :: !Phase, luck :: !SMGen}
+data Movement = Movement{phase :: !Phase, luck :: !StdGen}
   deriving (Show, Generic)
   deriving anyclass (Keep)
 
-content :: SMGen -> Movement
+content :: StdGen -> Movement
 content = Movement (Restful 0)
 
 {- | How strongly the state of the economy drives a wave. Rising prices and scarce workers
@@ -101,7 +101,7 @@ wave
   :: Double
   -- ^ Time step, in years.
   -> Volatility
-  -> SMGen
+  -> StdGen
   -> MSF Identity (Double, Maybe Snapshot, Bool) Wave
 wave dt volatility = mealy (rally dt volatility) . content
 
@@ -123,7 +123,7 @@ rally dt volatility (now, seen, bubbling) movement
       )
   where
     phase = movement.phase
-    (luck, luck') = nextDouble movement.luck
+    (luck, luck') = uniformR (0, 1) movement.luck
     (next, stages) = case (phase, seen) of
       (Restful wary, Just x)
         | now > 0

@@ -29,6 +29,7 @@ import Data.List.NonEmpty (NonEmpty (..))
 import Data.List.NonEmpty qualified as NonEmpty
 import Data.MonadicStreamFunction (MSF, mealy)
 import GHC.Generics (Generic)
+import System.Random (StdGen)
 
 import CentralBank.Economy (Snapshot, stepsPerYear, timeStep)
 import CentralBank.Keep (Keep)
@@ -53,7 +54,7 @@ data Errors = Errors
   deriving anyclass (NFData, Keep)
 
 -- | Errors that change slowly, so that a wrong picture can last for some months.
-measurement :: Streams -> MSF Identity () Errors
+measurement :: Streams StdGen -> MSF Identity () Errors
 measurement = mealy (const measure) . staffed
 
 -- | How wrong the statistics office happens to be, for each of its surveys.
@@ -61,7 +62,7 @@ data Bureau = Bureau{prices, jobs, output :: !Wobble}
   deriving (Show, Generic)
   deriving anyclass (Keep)
 
-staffed :: Streams -> Bureau
+staffed :: Streams StdGen -> Bureau
 staffed gens =
   Bureau
     { prices = atRest gens.priceSurveyStream

@@ -37,7 +37,7 @@ import Control.DeepSeq (NFData)
 import Data.Functor.Identity (Identity)
 import Data.MonadicStreamFunction (MSF, mealy)
 import GHC.Generics (Generic)
-import System.Random.SplitMix (SMGen, nextDouble)
+import System.Random (StdGen, uniformR)
 
 import CentralBank.Disturbance
 import CentralBank.Economy
@@ -128,13 +128,13 @@ data Fever = Fever
     -- ^ The bubbles that burst lately, newest first.
   , count :: !Int
     -- ^ How many fads there were.
-  , bubbleLuck, fashionLuck :: !SMGen
+  , bubbleLuck, fashionLuck :: !StdGen
   }
   deriving (Show, Generic)
   deriving anyclass (Keep)
 
 -- | Nothing is going on, and nobody remembers a bubble.
-sober :: Streams -> Fever
+sober :: Streams StdGen -> Fever
 sober gens =
   Fever
     { phase = Sober 0 0 Nothing
@@ -178,7 +178,7 @@ bubble
   :: Double
   -- ^ Time step, in years.
   -> Volatility
-  -> Streams
+  -> Streams StdGen
   -> MSF Identity (Double, Maybe Snapshot) Bubble
 bubble dt volatility = mealy (swell dt volatility) . sober
 
@@ -211,8 +211,8 @@ swell dt volatility (now, seen) fever
       )
   where
     Fever{phase, bursts, count} = fever
-    (u, bubbleLuck) = nextDouble fever.bubbleLuck
-    (v, fashionLuck) = nextDouble fever.fashionLuck
+    (u, bubbleLuck) = uniformR (0, 1) fever.bubbleLuck
+    (v, fashionLuck) = uniformR (0, 1) fever.fashionLuck
     within luck rate = luck < 1 - exp (-(rate * dt))
     happens = within u
     passing =

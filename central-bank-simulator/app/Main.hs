@@ -9,7 +9,7 @@ import Data.List (find, sort, unfoldr)
 import Data.List.NonEmpty qualified as NonEmpty
 import Data.Maybe (fromMaybe, isNothing)
 import System.Environment (getArgs)
-import System.Random.SplitMix (mkSMGen, nextDouble)
+import System.Random (mkStdGen, uniformRs)
 import Text.Printf (printf)
 
 import CentralBank.Assignments
@@ -924,9 +924,9 @@ parties = mapM_ party [minBound .. maxBound]
         d :: (Snapshot -> Double) -> Double
         d f = 100 * (f x - f y)
 
--- | Numbers in [0, 1), reproducible from an index.
+-- | Numbers in [0, 1], reproducible from an index.
 uniforms :: Int -> [Double]
-uniforms = unfoldr (Just . nextDouble) . mkSMGen . fromIntegral
+uniforms = uniformRs (0, 1) . mkStdGen
 
 between :: Double -> Double -> Double -> Double
 between lo hi u = lo + (hi - lo) * u

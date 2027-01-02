@@ -18,7 +18,7 @@ import Data.Either (isRight)
 import Data.List (minimumBy, unfoldr)
 import Data.Ord (comparing)
 import GHC.Generics (Generic)
-import System.Random.SplitMix (SMGen, nextDouble, splitSMGen)
+import System.Random (StdGen, splitGen, uniformRs)
 
 import CentralBank.Countries (Mandate (..), empowered, predecessorYears)
 import CentralBank.Disturbance
@@ -109,7 +109,7 @@ assign assignment mandate seed
       map
         (empowered mandate . draw assignment)
         (take 200 (generators (streams seed).countryStream))
-    generators = unfoldr (Just . splitSMGen)
+    generators = unfoldr (Just . splitGen)
 
 plain :: Scenario
 plain =
@@ -120,7 +120,7 @@ plain =
     , priorYears = predecessorYears
     }
 
-draw :: Assignment -> SMGen -> Scenario
+draw :: Assignment -> StdGen -> Scenario
 draw assignment gen = case assignment of
   IndebtedState ->
     plain
@@ -285,7 +285,7 @@ draw assignment gen = case assignment of
               }
       }
   where
-    dice = unfoldr (Just . nextDouble) gen
+    dice = uniformRs (0, 1) gen :: [Double]
     coin = dice !! 0 < 0.5
     -- The nth number, scaled to an interval.
     from :: Int -> (Double, Double) -> Double
